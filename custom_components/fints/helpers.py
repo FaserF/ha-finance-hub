@@ -149,7 +149,7 @@ def get_bank_device_id(
             return getattr(bank_info, attr, default)
         if isinstance(bank_info, dict):
             return bank_info.get(attr, default)
-        return getattr(bank_info, attr, default)
+        return default
 
     device = dev_reg.async_get_or_create(
         config_entry_id=entry.entry_id,
