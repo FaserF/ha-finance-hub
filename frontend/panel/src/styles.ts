@@ -143,4 +143,16 @@ export const panelStyles = css`
   .banner.err { border-color: rgba(239, 68, 68, 0.4); background: rgba(239, 68, 68, 0.1); color: var(--neg); }
   .banner.ok { border-color: rgba(16, 185, 129, 0.4); background: rgba(16, 185, 129, 0.1); color: var(--pos); }
   .empty { color: var(--muted); font-size: 0.85rem; padding: 12px 0; }
+
+  .filter-bar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 10px; padding: 10px 14px; margin-bottom: 14px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 13px;
+  }
+  .filter-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .filter-label {
+    font-size: 0.72rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.05em; color: var(--muted);
+  }
+  .filter-bar select { padding: 5px 10px; font-size: 0.81rem; border-radius: 8px; }
 `;

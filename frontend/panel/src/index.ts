@@ -9,6 +9,16 @@ type RangeId = "7D" | "30D" | "90D" | "YTD" | "1Y" | "MAX";
 type XRayDim = "regions" | "countries" | "sectors" | "currencies" | "top_holdings";
 type SortKey = "value" | "pnl" | "pnl_pct" | "name";
 
+const STORAGE_DEFAULTS_KEY = "finance_hub_copilot_defaults_v1";
+
+interface SavedDefaults {
+  bank?: string;
+  assetClass?: string;
+  range?: RangeId;
+  tab?: TabId;
+  showInternal?: boolean;
+}
+
 @customElement("finance-hub-panel")
 export class FinTSCopilotPanel extends LitElement {
   static styles = panelStyles;
@@ -22,11 +32,14 @@ export class FinTSCopilotPanel extends LitElement {
   @state() private _error = "";
   @state() private _msg = "";
 
+  // Global persistent filters (apply across all tabs)
+  @state() private _globalBank = "";
+  @state() private _globalClass = "";
+  @state() private _hasSavedDefaults = false;
+
   // Portfolio filters & X-Ray
   @state() private _xrayDim: XRayDim = "regions";
   @state() private _posSearch = "";
-  @state() private _posBroker = "";
-  @state() private _posClass = "";
   @state() private _sortKey: SortKey = "value";
   @state() private _sortAsc = false;
 
@@ -57,6 +70,90 @@ export class FinTSCopilotPanel extends LitElement {
   @state() private _trAction = "DEVICE_CONFIRMATION";
   @state() private _trCookie = "";
   @state() private _trRefresh = "";
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    this._loadDefaults();
+  }
+
+  private _loadDefaults(): void {
+    try {
+      const raw = localStorage.getItem(STORAGE_DEFAULTS_KEY);
+      if (raw) {
+        const d = JSON.parse(raw) as SavedDefaults;
+        if (d.bank !== undefined) this._globalBank = d.bank;
+        if (d.assetClass !== undefined) this._globalClass = d.assetClass;
+        if (d.range) this._range = d.range;
+        if (d.tab) this._tab = d.tab;
+        if (typeof d.showInternal === "boolean") this._showInternal = d.showInternal;
+        this._hasSavedDefaults = true;
+      }
+      const params = new URLSearchParams(window.location.search);
+      const urlBank = params.get("bank");
+      const urlTab = params.get("tab") as TabId | null;
+      if (urlBank) this._globalBank = urlBank;
+      if (urlTab && ["overview", "portfolio", "cash", "cashflow", "accounts"].includes(urlTab)) {
+        this._tab = urlTab;
+      }
+    } catch {
+      // Ignore storage errors in restricted contexts
+    }
+  }
+
+  private _saveDefaults(): void {
+    try {
+      const payload: SavedDefaults = {
+        bank: this._globalBank,
+        assetClass: this._globalClass,
+        range: this._range,
+        tab: this._tab,
+        showInternal: this._showInternal,
+      };
+      localStorage.setItem(STORAGE_DEFAULTS_KEY, JSON.stringify(payload));
+      this._hasSavedDefaults = true;
+      this._msg = "Default filters saved persistently.";
+    } catch {
+      this._error = "Could not save defaults in browser storage.";
+    }
+  }
+
+  private _resetFilters(clearSaved = false): void {
+    this._globalBank = "";
+    this._globalClass = "";
+    this._posSearch = "";
+    this._txSearch = "";
+    if (clearSaved) {
+      try {
+        localStorage.removeItem(STORAGE_DEFAULTS_KEY);
+        this._hasSavedDefaults = false;
+        this._msg = "Saved default filters cleared.";
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  private _allBanks(): string[] {
+    const set = new Set<string>();
+    const p = this._snap?.portfolio;
+    Object.keys(p?.by_broker || {}).forEach((b) => b && set.add(b));
+    (p?.all_positions || []).forEach((pos) => pos.broker && set.add(pos.broker));
+    (p?.cash_accounts || []).forEach((c) => c.broker && set.add(c.broker));
+    (this._snap?.accounts || []).forEach((a) => a.bank && set.add(a.bank));
+    return [...set].sort((a, b) => a.localeCompare(b));
+  }
+
+  private _matchesBank(name: string | undefined | null): boolean {
+    if (!this._globalBank) return true;
+    const target = this._globalBank.toLowerCase();
+    const val = String(name || "").toLowerCase();
+    return val === target || val.includes(target) || target.includes(val);
+  }
+
+  private _matchesClass(cls: string | undefined | null): boolean {
+    if (!this._globalClass) return true;
+    return String(cls || "").toLowerCase() === this._globalClass;
+  }
 
   protected updated(changed: Map<string, unknown>): void {
     if (changed.has("hass") && this.hass && !this._snap && !this._busy) void this._load();
@@ -95,6 +192,40 @@ export class FinTSCopilotPanel extends LitElement {
 
   private _renderOverview() {
     const p = this._snap?.portfolio;
+    const isFiltered = Boolean(this._globalBank || this._globalClass);
+    const filteredPositions = (p?.all_positions ?? []).filter(
+      (x) => this._matchesBank(x.broker) && (this._globalClass === "cash" ? false : this._matchesClass(x.asset_class)),
+    );
+    const filteredCashAccs = (p?.cash_accounts ?? []).filter(
+      (c) => this._matchesBank(c.broker || c.name) && (!this._globalClass || this._globalClass === "cash"),
+    );
+
+    const etfsVal = isFiltered
+      ? filteredPositions.filter((x) => (x.asset_class || "").toLowerCase() === "etf").reduce((a, x) => a + Number(x.market_value ?? x.value ?? 0), 0)
+      : Number(p?.etfs_total || 0);
+    const stocksVal = isFiltered
+      ? filteredPositions.filter((x) => (x.asset_class || "").toLowerCase() === "stock").reduce((a, x) => a + Number(x.market_value ?? x.value ?? 0), 0)
+      : Number(p?.stocks_total || 0);
+    const cryptoVal = isFiltered
+      ? filteredPositions.filter((x) => (x.asset_class || "").toLowerCase() === "crypto").reduce((a, x) => a + Number(x.market_value ?? x.value ?? 0), 0)
+      : Number(p?.crypto_total || 0);
+    const depotVal = isFiltered
+      ? filteredPositions.reduce((a, x) => a + Number(x.market_value ?? x.value ?? 0), 0)
+      : Number(p?.total_depot || 0);
+    const cashVal = isFiltered
+      ? filteredCashAccs.reduce((a, c) => a + Number(c.balance || 0), 0)
+      : Number(p?.total_cash || 0);
+    const netWorthVal = isFiltered ? depotVal + cashVal : Number(p?.total_net_worth || 0);
+    const pnlVal = isFiltered
+      ? filteredPositions.reduce((a, x) => a + Number(x.profit_loss || 0), 0)
+      : Number(p?.unrealized_pnl || 0);
+    const investedVal = isFiltered
+      ? filteredPositions.reduce((a, x) => a + Number(x.invested || 0), 0)
+      : Number(p?.total_invested || 0);
+    const pnlPctVal = isFiltered
+      ? (investedVal > 0 ? (pnlVal / investedVal) * 100 : 0)
+      : Number(p?.unrealized_pnl_percent || 0);
+
     const pts = this._snap?.snapshots ?? [];
     const slice = sliceSnapshots(pts, this._range);
     const firstVal = slice.length >= 2 ? Number(slice[0].net_worth || 0) : 0;
@@ -102,17 +233,19 @@ export class FinTSCopilotPanel extends LitElement {
     const delta = slice.length >= 2 ? lastVal - firstVal : 0;
     const deltaPct = firstVal > 0 ? (delta / firstVal) * 100 : 0;
     const risk = this._snap?.xray?.performance_risk;
-    const byBroker = Object.entries(p?.by_broker || {}).sort((a, b) => b[1] - a[1]);
+    const byBroker = Object.entries(p?.by_broker || {})
+      .filter(([name]) => this._matchesBank(name))
+      .sort((a, b) => b[1] - a[1]);
 
     return html`
       <div class="card">
         <div class="card-head">
           <div>
-            <div class="k">Total Net Worth</div>
-            <div class="hero">${fmtEur(p?.total_net_worth, 2)}</div>
+            <div class="k">${isFiltered ? `Filtered Net Worth (${[this._globalBank, this._globalClass.toUpperCase()].filter(Boolean).join(" · ")})` : "Total Net Worth"}</div>
+            <div class="hero">${fmtEur(netWorthVal, 2)}</div>
             <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
               <span class="pill ${delta < 0 ? "neg" : "pos"}">${delta >= 0 ? "+" : ""}${fmtEur(delta, 2)} (${fmtPct(deltaPct)}) · ${this._range}</span>
-              ${p?.inflation_adjusted_net_worth
+              ${!isFiltered && p?.inflation_adjusted_net_worth
                 ? html`<span class="pill">Real (inflation-adj.): ${fmtEur(p.inflation_adjusted_net_worth)}</span>`
                 : ""}
             </div>
@@ -129,14 +262,14 @@ export class FinTSCopilotPanel extends LitElement {
       <div class="grid">
         <div class="kpi">
           <div class="k">Depot Value</div>
-          <div class="v">${fmtEur(p?.total_depot, 2)}</div>
-          <div class="v-sub ${Number(p?.unrealized_pnl || 0) < 0 ? "neg" : "pos"}">
-            PnL: ${fmtEur(p?.unrealized_pnl, 2)} (${fmtPct(p?.unrealized_pnl_percent)})
+          <div class="v">${fmtEur(depotVal, 2)}</div>
+          <div class="v-sub ${pnlVal < 0 ? "neg" : "pos"}">
+            PnL: ${fmtEur(pnlVal, 2)} (${fmtPct(pnlPctVal)})
           </div>
         </div>
         <div class="kpi">
           <div class="k">Cash & Liquidity</div>
-          <div class="v">${fmtEur(p?.total_cash, 2)}</div>
+          <div class="v">${fmtEur(cashVal, 2)}</div>
           <div class="v-sub">Est. Interest: ${fmtEur(p?.expected_annual_interest, 2)}/yr</div>
         </div>
         <div class="kpi">
@@ -156,20 +289,25 @@ export class FinTSCopilotPanel extends LitElement {
           <div class="card-head"><h3 class="card-title">Asset Allocation</h3></div>
           ${renderDonutChart(
             [
-              { label: "ETFs", value: Number(p?.etfs_total || 0), color: "#6366f1" },
-              { label: "Stocks", value: Number(p?.stocks_total || 0), color: "#10b981" },
-              { label: "Crypto", value: Number(p?.crypto_total || 0), color: "#f59e0b" },
-              { label: "Cash", value: Number(p?.total_cash || 0), color: "#06b6d4" },
+              { label: "ETFs", value: etfsVal, color: "#6366f1" },
+              { label: "Stocks", value: stocksVal, color: "#10b981" },
+              { label: "Crypto", value: cryptoVal, color: "#f59e0b" },
+              { label: "Cash", value: cashVal, color: "#06b6d4" },
             ],
-            "Total",
-            fmtEur(p?.total_net_worth),
+            isFiltered ? "Filtered" : "Total",
+            fmtEur(netWorthVal),
           )}
         </div>
         <div class="card">
           <div class="card-head"><h3 class="card-title">Wealth by Institution</h3></div>
           ${byBroker.length
             ? byBroker.map(
-                ([name, val]) => html`<div class="row-item"><span>${name}</span><strong>${fmtEur(val, 2)}</strong></div>`,
+                ([name, val]) => html`
+                  <div class="row-item" style="cursor:pointer;" @click=${() => (this._globalBank = this._globalBank === name ? "" : name)}>
+                    <span>${name} ${this._globalBank === name ? html`<span class="pill accent">Filtered</span>` : ""}</span>
+                    <strong>${fmtEur(val, 2)}</strong>
+                  </div>
+                `,
               )
             : html`<div class="empty">No institution breakdown available yet.</div>`}
         </div>
@@ -187,8 +325,8 @@ export class FinTSCopilotPanel extends LitElement {
     const q = this._posSearch.toLowerCase();
     const filtered = positions
       .filter((x) => {
-        if (this._posBroker && x.broker !== this._posBroker) return false;
-        if (this._posClass && (x.asset_class || "").toLowerCase() !== this._posClass) return false;
+        if (!this._matchesBank(x.broker)) return false;
+        if (this._globalClass && this._globalClass !== "cash" && !this._matchesClass(x.asset_class)) return false;
         if (q && !`${x.name || ""} ${x.isin || ""} ${x.ticker || ""}`.toLowerCase().includes(q)) return false;
         return true;
       })
@@ -251,8 +389,8 @@ export class FinTSCopilotPanel extends LitElement {
       </div>
 
       <div class="grid-2">
-        <div class="card"><div class="card-head"><h3 class="card-title">Top 5 Performers</h3></div>${renderMovers(p?.top_movers ?? [])}</div>
-        <div class="card"><div class="card-head"><h3 class="card-title">Flop 5 Performers</h3></div>${renderMovers(p?.flop_movers ?? [])}</div>
+        <div class="card"><div class="card-head"><h3 class="card-title">Top 5 Performers</h3></div>${renderMovers((p?.top_movers ?? []).filter((m) => this._matchesBank(m.broker)))}</div>
+        <div class="card"><div class="card-head"><h3 class="card-title">Flop 5 Performers</h3></div>${renderMovers((p?.flop_movers ?? []).filter((m) => this._matchesBank(m.broker)))}</div>
       </div>
 
       <div class="card">
@@ -261,17 +399,6 @@ export class FinTSCopilotPanel extends LitElement {
           <div class="filters">
             <input type="search" placeholder="Search name, ISIN, ticker..." .value=${this._posSearch}
               @input=${(e: Event) => (this._posSearch = (e.target as HTMLInputElement).value)} />
-            <select .value=${this._posBroker} @change=${(e: Event) => (this._posBroker = (e.target as HTMLSelectElement).value)}>
-              <option value="">All Brokers</option>
-              ${brokers.map((b) => html`<option value=${b}>${b}</option>`)}
-            </select>
-            <select .value=${this._posClass} @change=${(e: Event) => (this._posClass = (e.target as HTMLSelectElement).value)}>
-              <option value="">All Classes</option>
-              <option value="etf">ETFs</option>
-              <option value="stock">Stocks</option>
-              <option value="crypto">Crypto</option>
-              <option value="other">Other</option>
-            </select>
           </div>
         </div>
         <div class="table-wrap">
@@ -316,7 +443,7 @@ export class FinTSCopilotPanel extends LitElement {
 
   private _renderCashHub() {
     const p = this._snap?.portfolio;
-    const cashAccs = p?.cash_accounts ?? [];
+    const cashAccs = (p?.cash_accounts ?? []).filter((a) => this._matchesBank(a.broker || a.name));
     const realYield = Number(p?.real_cash_yield_percent ?? 0);
     return html`
       <div class="grid">
@@ -384,6 +511,11 @@ export class FinTSCopilotPanel extends LitElement {
     const txs = (this._snap?.transactions ?? []).filter((t) => {
       if (!this._showInternal && t.is_internal) return false;
       const hay = `${t.applicant_name || t.applicant || ""} ${t.purpose || ""} ${t.category || ""}`.toLowerCase();
+      if (this._globalBank && !hay.includes(this._globalBank.toLowerCase()) && !this._matchesBank(t.id)) {
+        // Keep matching account/merchant transactions when bank filter is set
+        const accMatches = (this._snap?.accounts ?? []).some((a) => this._matchesBank(a.bank));
+        if (!accMatches) return false;
+      }
       return !q || hay.includes(q);
     });
 
@@ -648,6 +780,46 @@ export class FinTSCopilotPanel extends LitElement {
     `;
   }
 
+  private _renderFilterBar() {
+    const banks = this._allBanks();
+    const activeCount = (this._globalBank ? 1 : 0) + (this._globalClass ? 1 : 0);
+    return html`
+      <div class="filter-bar">
+        <div class="filter-group">
+          <span class="filter-label">Filter</span>
+          <select aria-label="Filter by bank or broker" .value=${this._globalBank}
+            @change=${(e: Event) => (this._globalBank = (e.target as HTMLSelectElement).value)}>
+            <option value="">All Banks &amp; Brokers</option>
+            ${banks.map((b) => html`<option value=${b}>${b}</option>`)}
+          </select>
+          <select aria-label="Filter by asset class" .value=${this._globalClass}
+            @change=${(e: Event) => (this._globalClass = (e.target as HTMLSelectElement).value)}>
+            <option value="">All Asset Classes</option>
+            <option value="etf">ETFs</option>
+            <option value="stock">Stocks</option>
+            <option value="crypto">Crypto</option>
+            <option value="cash">Cash</option>
+            <option value="other">Other</option>
+          </select>
+          ${activeCount > 0
+            ? html`<span class="pill accent">${activeCount} active</span>`
+            : ""}
+        </div>
+        <div class="filter-group">
+          <button class="sm" title="Save current Bank, Class, Range & Tab as permanent default"
+            @click=${() => this._saveDefaults()}>
+            ${this._hasSavedDefaults ? "★ Update Default" : "☆ Save Default"}
+          </button>
+          ${activeCount > 0 || this._hasSavedDefaults
+            ? html`<button class="sm" @click=${() => this._resetFilters(activeCount === 0 && this._hasSavedDefaults)}>
+                ${activeCount > 0 ? "Reset Filter" : "Clear Default"}
+              </button>`
+            : ""}
+        </div>
+      </div>
+    `;
+  }
+
   render() {
     const tabs: Array<[TabId, string]> = [
       ["overview", "Overview"],
@@ -686,6 +858,7 @@ export class FinTSCopilotPanel extends LitElement {
 
         ${this._error ? html`<div class="banner err">${this._error}</div>` : ""}
         ${this._msg ? html`<div class="banner ok">${this._msg}</div>` : ""}
+        ${this._snap ? this._renderFilterBar() : ""}
 
         ${!this._snap
           ? html`<div class="card"><div class="empty">${this._busy ? "Loading Finance Copilot..." : "Waiting for Home Assistant Finance Hub..."}</div></div>`
