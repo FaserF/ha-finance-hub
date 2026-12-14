@@ -1,5 +1,11 @@
 export interface HassLike {
   callWS<T = unknown>(msg: Record<string, unknown>): Promise<T>;
+  callService?(
+    domain: string,
+    service: string,
+    data?: Record<string, unknown>,
+    target?: Record<string, unknown>,
+  ): Promise<unknown>;
   states?: Record<string, { state: string; attributes: Record<string, unknown> }>;
   user?: { is_admin?: boolean; name?: string };
 }
