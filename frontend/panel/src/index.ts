@@ -77,6 +77,7 @@ export class FinTSCopilotPanel extends LitElement {
   @state() private _txCat = "Groceries";
   @state() private _txAcc = "Bargeld";
   @state() private _txNote = "";
+  @state() private _txEditId = "";
   @state() private _recName = "";
   @state() private _recAmt = "";
   @state() private _recCadence: "monthly" | "quarterly" | "yearly" | "weekly" | "daily" = "monthly";
@@ -1048,8 +1049,9 @@ export class FinTSCopilotPanel extends LitElement {
 
       <div class="card">
         <div class="card-head">
-          <h3 class="card-title">Neue Buchung (MoneyManager Mini-App) ${infoTip("Create permanent Expense, Income, or Transfer entries stored in Finance Hub.")}</h3>
+          <h3 class="card-title">${this._txEditId ? "Buchung bearbeiten" : "Neue Buchung"} ${infoTip("Create or edit permanent Expense, Income, or Transfer entries stored in Finance Hub.")}</h3>
           <div class="pills">
+            ${this._txEditId ? html`<button class="sm" @click=${() => { this._txEditId = ""; this._txAmt = ""; this._txNote = ""; }}>Abbrechen</button>` : ""}
             <button class="sm ${this._txType === "expense" ? "active" : ""}" @click=${() => (this._txType = "expense")}>Ausgabe</button>
             <button class="sm ${this._txType === "income" ? "active" : ""}" @click=${() => (this._txType = "income")}>Einnahme</button>
             <button class="sm ${this._txType === "transfer" ? "active" : ""}" @click=${() => (this._txType = "transfer")}>Umbuchung</button>
@@ -1065,16 +1067,17 @@ export class FinTSCopilotPanel extends LitElement {
             @click=${async () => {
               if (await this._callAction({
                 type: "finance_hub/add_manual_transaction",
+                id: this._txEditId,
                 tx_type: this._txType,
                 amount: Number(this._txAmt),
                 date: this._txDate,
                 category: this._txCat,
                 account: this._txAcc,
                 note: this._txNote,
-              }, "Buchung gespeichert.")) {
-                this._txAmt = ""; this._txNote = "";
+              }, this._txEditId ? "Buchung aktualisiert." : "Buchung gespeichert.")) {
+                this._txEditId = ""; this._txAmt = ""; this._txNote = "";
               }
-            }}>Speichern</button>
+            }}>${this._txEditId ? "Aktualisieren" : "Speichern"}</button>
         </div>
       </div>
 
@@ -1176,7 +1179,7 @@ export class FinTSCopilotPanel extends LitElement {
                   <td class="sub">${String(t.purpose || "").slice(0, 80)}</td>
                   <td><span class="pill">${t.category || "Other"}</span></td>
                   <td class="num ${Number(t.amount || 0) >= 0 ? "pos" : "neg"}"><strong>${fmtEur(t.amount, 2)}</strong></td>
-                  <td>${t.id && !isRev ? html`<button class="sm" title="Als geprüft markieren" @click=${() => this._callAction({ type: "finance_hub/mark_tx_reviewed", tx_ids: [t.id] }, "Geprüft.")}>✓</button>` : html`<span class="pill pos">✓</span>`}</td>
+                  <td>${t.id && !isRev ? html`<button class="sm" title="Als geprüft markieren" @click=${() => this._callAction({ type: "finance_hub/mark_tx_reviewed", tx_ids: [t.id] }, "Geprüft.")}>✓</button>` : html`<span class="pill pos">✓</span>`} ${t.id ? html`<button class="sm" title="Bearbeiten" @click=${() => this._startEditTx(t)}>✎</button><button class="sm" title="Löschen" @click=${() => this._callAction({ type: "finance_hub/delete_manual_transaction", id: t.id }, "Buchung gelöscht.")}>✕</button>` : ""}</td>
                 </tr>
               `;
               })}
@@ -1206,6 +1209,17 @@ export class FinTSCopilotPanel extends LitElement {
         </div>
       </div>
     `;
+  }
+
+  private _startEditTx(t: CopilotSnapshot["transactions"][number]) {
+    const amt = Number(t.amount || 0);
+    this._txEditId = t.id || "";
+    this._txType = t.is_internal ? "transfer" : amt >= 0 ? "income" : "expense";
+    this._txAmt = String(Math.abs(amt));
+    this._txDate = String(t.date || "").slice(0, 10) || new Date().toISOString().slice(0, 10);
+    this._txCat = t.category || "Other";
+    this._txNote = t.applicant_name || t.applicant || "";
+    this.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   private _shiftLedgerMonth(delta: number) {
@@ -1283,7 +1297,8 @@ export class FinTSCopilotPanel extends LitElement {
                       <span><span class="pill">${t.category || "Other"}</span> <strong>${t.applicant_name || t.applicant || "—"}</strong><div class="sub">${String(t.purpose || "").slice(0, 70)}</div></span>
                       <div style="display:flex;align-items:center;gap:6px;">
                         <strong class="${Number(t.amount || 0) >= 0 ? "pos" : "neg"}">${fmtEur(t.amount, 2)}</strong>
-                        ${t.id && !isRev ? html`<button class="sm" @click=${() => this._callAction({ type: "finance_hub/mark_tx_reviewed", tx_ids: [t.id] }, "Geprüft.")}>✓</button>` : ""}
+                        ${t.id && !isRev ? html`<button class="sm" title="Als geprüft markieren" @click=${() => this._callAction({ type: "finance_hub/mark_tx_reviewed", tx_ids: [t.id] }, "Geprüft.")}>✓</button>` : ""}
+                        ${t.id ? html`<button class="sm" title="Bearbeiten" @click=${() => this._startEditTx(t)}>✎</button><button class="sm" title="Löschen" @click=${() => this._callAction({ type: "finance_hub/delete_manual_transaction", id: t.id }, "Buchung gelöscht.")}>✕</button>` : ""}
                       </div>
                     </div>
                   `;

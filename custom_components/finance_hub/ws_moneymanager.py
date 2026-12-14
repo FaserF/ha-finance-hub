@@ -82,6 +82,30 @@ def async_register_moneymanager_ws(hass: HomeAssistant, websocket_api: Any) -> N
 
     @websocket_api.websocket_command(
         {
+            "type": "finance_hub/delete_manual_transaction",
+            vol.Required("id"): str,
+        }
+    )
+    @websocket_api.require_admin
+    @websocket_api.async_response
+    async def ws_delete_manual_tx(
+        hass: HomeAssistant,
+        connection: websocket_api.ActiveConnection,
+        msg: dict[str, Any],
+    ) -> None:
+        hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
+        if hub is None:
+            connection.send_error(msg["id"], "not_ready", "Finance Hub is not loaded")
+            return
+        await hub.history_store.async_load()
+        txs = hub.history_store.data.get("transactions")
+        if isinstance(txs, dict):
+            txs.pop(str(msg["id"]), None)
+        await hub.async_recompute()
+        connection.send_result(msg["id"], {"ok": True})
+
+    @websocket_api.websocket_command(
+        {
             "type": "finance_hub/set_recurring_rule",
             vol.Required("id"): str,
             vol.Required("name"): str,
@@ -437,6 +461,7 @@ def async_register_moneymanager_ws(hass: HomeAssistant, websocket_api: Any) -> N
 
     for cmd in (
         ws_add_manual_tx,
+        ws_delete_manual_tx,
         ws_set_recurring_rule,
         ws_delete_recurring_rule,
         ws_import_from_mm,
