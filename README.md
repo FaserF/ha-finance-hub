@@ -23,7 +23,7 @@ A unified, privacy-focused Home Assistant **Finance & Banking Hub** (`finance_hu
 
 | | | | |
 | :--- | :--- | :--- | :--- |
-| [🏦 Providers](#-supported-providers) | [✨ Features](#-features) | [🔀 Deduplication](#-5-tier-cross-source-deduplication) | [🚀 Installation](#-installation) |
+| [🏦 Providers](#-supported-providers) | [✨ Features](#-features) | [🔀 Deduplication](#-cross-source-deduplication) | [🚀 Installation](#-installation) |
 | [⚙️ Configuration](#️-configuration) | [📊 Entities](#-entities) | [🛠️ Services](#️-services) | [🤖 Automations](#-automation-examples) |
 | [🛡️ Security](SECURITY.md) | [❓ Troubleshooting](#-troubleshooting) | [👨‍💻 Development](AGENTS.md) | [📄 License](LICENSE) |
 
@@ -54,7 +54,7 @@ A unified, privacy-focused Home Assistant **Finance & Banking Hub** (`finance_hu
 
 ---
 
-## 🔀 5-Tier Cross-Source Deduplication
+## 🔀 Cross-Source Deduplication
 
 Multiple providers for the same institution (e.g., Native Trade Republic + Trade Republic PSD2 + Finanzfluss) can run simultaneously without double-counting:
 
@@ -239,7 +239,7 @@ action:
 
 - **Trade Republic `HTTP 401` after restart**: Re-authenticate once via the Reauth prompt so `TradeRepublicWSKeeper` stores a fresh `tr_refresh` token; subsequent restarts rotate automatically.
 - **FinTS Rate Limits / `9010` errors**: Keep `update_interval` ≥ 1800 s and avoid rapid manual `sync` calls.
-- **Duplicate Accounts**: The 5-tier deduplication engine automatically merges overlapping institutions; you can also exclude individual entries in **Options Flow**.
+- **Duplicate Accounts**: Cross-source deduplication merges overlapping institutions; you can also exclude individual entries in **Options Flow**.
 
 </details>
 
