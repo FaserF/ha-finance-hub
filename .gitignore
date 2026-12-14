@@ -71,3 +71,7 @@ CHANGELOG_BODY.md
 updated_draft_body.md
 *.zip
 apply_standing_dialog.py
+
+# Built frontend assets (packaged on release)
+custom_components/*/static/
+node_modules/
