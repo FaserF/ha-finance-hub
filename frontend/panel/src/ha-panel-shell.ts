@@ -8,6 +8,7 @@ export const haPanelShellStyles = css`
   :host {
     display: block;
     min-height: 100vh;
+    color-scheme: light dark;
     background: var(--primary-background-color, #111827);
     color: var(--primary-text-color, #f3f4f6);
     font-family: var(

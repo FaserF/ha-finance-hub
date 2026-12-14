@@ -25,6 +25,7 @@ from ..const import (
 from . import (
     CONNECTION_TYPE_ALPACA,
     CONNECTION_TYPE_FINANZFLUSS,
+    CONNECTION_TYPE_MONEYMANAGER,
     CONNECTION_TYPE_TRADING212,
 )
 
@@ -55,6 +56,7 @@ async def async_migrate_legacy_integrations(hass: HomeAssistant) -> int:
         "trading212",
         "alpaca_markets",
         "finanzfluss",
+        "moneymanager",
     )
     for leg_domain in legacy_domains:
         if leg_domain == DOMAIN:
@@ -146,6 +148,11 @@ async def async_migrate_legacy_integrations(hass: HomeAssistant) -> int:
                 if not new_data.get(CONF_CONNECTION_TYPE):
                     new_data[CONF_CONNECTION_TYPE] = CONNECTION_TYPE_FINTS
                 uid = old.unique_id or f"fints_{old.entry_id}"
+            elif leg_domain == "moneymanager":
+                new_data[CONF_CONNECTION_TYPE] = CONNECTION_TYPE_MONEYMANAGER
+                host = str(old.data.get("host") or "127.0.0.1").strip()
+                port = int(old.data.get("port") or 8888)
+                uid = f"moneymanager_{host}_{port}"
 
             if uid in existing_uids:
                 await hass.config_entries.async_remove(old.entry_id)

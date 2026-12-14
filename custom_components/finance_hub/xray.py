@@ -363,8 +363,12 @@ class FinTSXRayEngine:
         ]
         depot_vals.sort(key=lambda x: x[0])
 
-        total_val = sum(float(p.get("value") or 0.0) for p in positions)
-        total_pnl = sum(float(p.get("pnl") or 0.0) for p in positions)
+        total_val = sum(
+            float(p.get("market_value") or p.get("value") or 0.0) for p in positions
+        )
+        total_pnl = sum(
+            float(p.get("profit_loss") or p.get("pnl") or 0.0) for p in positions
+        )
         cost_basis = total_val - total_pnl
         izf_pct = round((total_pnl / cost_basis * 100.0), 2) if cost_basis > 0 else 0.0
 
@@ -382,10 +386,22 @@ class FinTSXRayEngine:
                 returns.append((val - depot_vals[i - 1][1]) / depot_vals[i - 1][1])
 
         ttwror_pct = izf_pct
+        cagr_pct = izf_pct
         if len(depot_vals) >= 2 and depot_vals[0][1] > 0:
             ttwror_pct = round(
                 (depot_vals[-1][1] - depot_vals[0][1]) / depot_vals[0][1] * 100.0, 2
             )
+            try:
+                d0 = datetime.fromisoformat(depot_vals[0][0][:10])
+                d1 = datetime.fromisoformat(depot_vals[-1][0][:10])
+                days = max((d1 - d0).days, 1)
+                if days >= 30:
+                    ratio = depot_vals[-1][1] / depot_vals[0][1]
+                    cagr_pct = round(((ratio ** (365.0 / days)) - 1.0) * 100.0, 2)
+                else:
+                    cagr_pct = ttwror_pct
+            except ValueError:
+                cagr_pct = ttwror_pct
 
         vol_pct = 0.0
         if len(returns) >= 2:
@@ -410,8 +426,10 @@ class FinTSXRayEngine:
 
         return {
             "ttwror_pct": ttwror_pct,
+            "cagr_pct": cagr_pct,
             "izf_pct": izf_pct,
             "volatility_pct": vol_pct,
+            "volatility_1y_pct": vol_pct,
             "sharpe_ratio": sharpe,
             "max_drawdown_pct": round(max_dd, 2),
             "timeframes": {
@@ -430,18 +448,21 @@ class FinTSXRayEngine:
         ecb_deposit_rate: float = 2.5,
     ) -> dict[str, Any]:
         """Compute full X-Ray & Risk/Performance payload when enabled in HA."""
+        perf = self._compute_performance_risk(positions, snapshots, ecb_deposit_rate)
         if not self.is_xray_enabled():
-            return {"enabled": False}
+            return {"enabled": False, "performance": perf}
 
         await self._ensure_loaded()
         enriched: list[tuple[dict[str, Any], dict[str, Any], float]] = []
         depots: set[str] = set()
         for pos in positions:
-            val = float(pos.get("value") or 0.0)
+            val = float(pos.get("market_value") or pos.get("value") or 0.0)
             if val <= 0:
                 continue
             meta = await self._get_security_xray(pos)
-            src = str(pos.get("source") or pos.get("bank_name") or "Depot")
+            src = str(
+                pos.get("broker") or pos.get("source") or pos.get("bank_name") or "Depot"
+            )
             depots.add(src)
             enriched.append((pos, meta, val))
 

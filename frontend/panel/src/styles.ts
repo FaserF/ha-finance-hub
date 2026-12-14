@@ -49,7 +49,10 @@ export const panelStyles = [
   .pill.pos { background: rgba(16, 185, 129, 0.14); color: var(--pos); }
   .pill.neg { background: rgba(239, 68, 68, 0.14); color: var(--neg); }
   .pill.warn { background: rgba(245, 158, 11, 0.14); color: var(--warn); }
-  .pill.accent { background: rgba(99, 102, 241, 0.16); color: var(--accent); }
+  .pill.accent {
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    color: color-mix(in srgb, var(--accent) 75%, var(--primary-text-color));
+  }
   .pos { color: var(--pos); }
   .neg { color: var(--neg); }
 
@@ -97,6 +100,7 @@ export const panelStyles = [
     background: var(--surface-2); color: var(--primary-text-color);
     font: inherit; font-size: 0.84rem;
   }
+  select option { background: var(--surface); color: var(--primary-text-color); }
   textarea { width: 100%; resize: vertical; font-family: monospace; font-size: 0.8rem; }
   .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-top: 10px; }
   .form-stack { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
@@ -120,5 +124,20 @@ export const panelStyles = [
     letter-spacing: 0.05em; color: var(--muted);
   }
   .filter-bar select { padding: 5px 10px; font-size: 0.81rem; border-radius: 8px; }
+  .info-btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 16px; height: 16px; min-width: 16px; padding: 0; margin-left: 5px;
+    border-radius: 50%; border: 1px solid var(--border);
+    background: var(--surface-2); color: var(--muted);
+    font-size: 0.66rem; font-weight: 700; line-height: 1; text-transform: lowercase;
+    vertical-align: middle; cursor: help;
+  }
+  .info-btn:hover { border-color: var(--accent); color: var(--primary-text-color); }
+  .info-pop {
+    margin-top: 6px; padding: 7px 10px; border-radius: 8px;
+    background: var(--surface-2); border: 1px solid var(--border);
+    color: var(--primary-text-color); font-size: 0.76rem; font-weight: 400;
+    line-height: 1.35; text-transform: none; letter-spacing: 0;
+  }
 `,
 ];

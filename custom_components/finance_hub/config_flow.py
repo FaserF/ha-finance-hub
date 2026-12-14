@@ -53,6 +53,7 @@ from .options_flow import FinTSOptionsFlowHandler  # noqa: F401
 from .providers import (
     CONNECTION_TYPE_ALPACA,
     CONNECTION_TYPE_FINANZFLUSS,
+    CONNECTION_TYPE_MONEYMANAGER,
     CONNECTION_TYPE_TRADING212,
 )
 from .providers.flows import ProvidersFlowMixin
@@ -130,6 +131,10 @@ class FinTSConfigFlow(
                 value="native_finanzfluss",
                 label="⭐ Finanzfluss Copilot (Multi-Bank Aggregator)",
             ),
+            SelectOptionDict(
+                value="native_moneymanager",
+                label="⭐ MoneyManager (PC Manager / Cash & Ledger)",
+            ),
         ]
         popular_keys = (
             "ing",
@@ -194,6 +199,11 @@ class FinTSConfigFlow(
                 "finanzfluss copilot",
             ):
                 return await self.async_step_finanzfluss()
+            if key == "native_moneymanager" or q_low in (
+                "moneymanager",
+                "money manager",
+            ):
+                return await self.async_step_moneymanager()
             if key == "psd2_traderepublic" or q_low in (
                 "trade republic",
                 "traderepublic",
@@ -551,6 +561,8 @@ class FinTSConfigFlow(
             if r_ctype == CONNECTION_TYPE_FINANZFLUSS:
                 self._ff_email = str(self._reauth_entry.data.get("email") or "")
                 return await self.async_step_finanzfluss()
+            if r_ctype == CONNECTION_TYPE_MONEYMANAGER:
+                return await self.async_step_moneymanager()
         return await self.async_step_reauth_confirm()
 
     async def async_step_reauth_confirm(

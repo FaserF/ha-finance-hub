@@ -107,7 +107,17 @@ DEFAULT_CATEGORY_RULES: list[tuple[str, tuple[str, ...]]] = [
     ),
     (
         "Investments",
-        ("sparplan", "wertpapier", "etf", "depot", "dividende", "ausschüttung"),
+        (
+            "sparplan",
+            "wertpapier",
+            "etf",
+            "depot",
+            "dividende",
+            "zins/dividende",
+            "zinsgutschrift",
+            "ausschüttung",
+            "kapitalertrag",
+        ),
     ),
     (
         "Shopping",
@@ -199,8 +209,65 @@ def categorize_transaction(
         if any(kw in haystack for kw in keywords):
             return category
 
+    mm_cat = str(tx.get("mm_category") or "").strip()
+    if mm_cat:
+        return mm_cat
+
     amount = float(tx.get("amount") or 0.0)
     return "Other Income" if amount > 0 else "Other"
+
+
+_VISA_MERCHANT_RE = re.compile(r"^visa\s+(.+?)(?:\s+nr\s+xxxx|\s+dekaufumsatz|$)", re.I)
+_DIVIDEND_ISIN_RE = re.compile(r"zins/dividende\s*isin\s+[a-z0-9]{12}\s+(.+)", re.I)
+
+
+def extract_counterparty_fallback(tx: dict[str, Any]) -> str:
+    """Derive a readable counterparty when applicant_name is empty."""
+    existing = str(tx.get("applicant_name") or "").strip()
+    if existing:
+        return existing
+    purpose = " ".join(str(tx.get("purpose") or "").split())
+    if not purpose:
+        return ""
+    low = purpose.lower()
+    if "wp.abrechnung" in low or "wertpapierabrechnung" in low:
+        return "Wertpapierabrechnung"
+    if m := _DIVIDEND_ISIN_RE.search(purpose):
+        return m.group(1).strip()[:40]
+    if m := _VISA_MERCHANT_RE.search(purpose):
+        return m.group(1).strip()[:40]
+    return purpose[:36]
+
+
+def enrich_transactions(
+    transactions: list[dict[str, Any]],
+    *,
+    own_ibans: set[str],
+    own_names: set[str] | None = None,
+    custom_rules: list[dict[str, str]] | None = None,
+) -> list[dict[str, Any]]:
+    """Attach computed applicant_name fallback, category, and is_internal to transactions."""
+    matched_ids = _find_matched_transfer_ids(transactions)
+    out: list[dict[str, Any]] = []
+    for tx in transactions:
+        internal = (
+            bool(tx.get("is_internal"))
+            or str(tx.get("id") or "") in matched_ids
+            or is_internal_transfer(tx, own_ibans, own_names)
+        )
+        applicant = extract_counterparty_fallback(tx)
+        category = (
+            "Internal" if internal else categorize_transaction(tx, custom_rules)
+        )
+        out.append(
+            {
+                **tx,
+                "applicant_name": applicant,
+                "category": category,
+                "is_internal": internal,
+            }
+        )
+    return out
 
 
 _MERCHANT_PREFIX_RE = re.compile(

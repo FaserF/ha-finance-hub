@@ -34,11 +34,13 @@ from .llm_api import async_setup_llm_api
 from .providers import (
     CONNECTION_TYPE_ALPACA,
     CONNECTION_TYPE_FINANZFLUSS,
+    CONNECTION_TYPE_MONEYMANAGER,
     CONNECTION_TYPE_TRADING212,
 )
 from .providers.alpaca import AlpacaCoordinator
 from .providers.finanzfluss import FinanzflussCoordinator
 from .providers.migration import async_migrate_legacy_integrations
+from .providers.moneymanager import MoneyManagerCoordinator
 from .providers.trading212 import Trading212Coordinator
 from .services import async_setup_services, async_unload_services
 from .traderepublic_coordinator import TradeRepublicNativeCoordinator
@@ -55,6 +57,7 @@ _LEGACY_MARKETPLACE_REPOS = (
     "faserf/ha-alpaca-markets",
     "faserf/ha-finanzfluss",
     "faserf/ha-fints",
+    "faserf/ha-moneymanager",
 )
 
 
@@ -281,6 +284,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         ff_coord = FinanzflussCoordinator(hass, entry)
         await ff_coord.async_config_entry_first_refresh()
         domain_data[entry.entry_id] = ff_coord
+    elif ctype == CONNECTION_TYPE_MONEYMANAGER:
+        mm_coord = MoneyManagerCoordinator(hass, entry)
+        await mm_coord.async_load_cache()
+        await mm_coord.async_refresh()
+        domain_data[entry.entry_id] = mm_coord
     elif ctype == CONNECTION_TYPE_TR_NATIVE:
         tr_coord = TradeRepublicNativeCoordinator(hass, entry)
         await tr_coord.async_load_cache()

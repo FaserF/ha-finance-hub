@@ -183,8 +183,17 @@ def resolve_account_interest_rate(
     bank_name: str = "",
     explicit_rate: float | str | None = None,
     ecb_deposit_rate: float = 0.0,
+    *,
+    iban: str = "",
+    rate_overrides: dict[str, float] | None = None,
 ) -> tuple[float, str]:
     """Resolve annual interest rate (%) and source for an account."""
+    overrides = rate_overrides or {}
+    clean_iban = iban.replace(" ", "").upper()
+    if clean_iban and clean_iban in overrides:
+        return round(float(overrides[clean_iban]), 2), "configured"
+    if name and name in overrides:
+        return round(float(overrides[name]), 2), "configured"
     if isinstance(explicit_rate, str) and explicit_rate.strip().lower() == "ecb":
         return round(float(ecb_deposit_rate), 2), "ECB Deposit Rate"
     if explicit_rate is not None and str(explicit_rate).strip() != "":
@@ -195,6 +204,8 @@ def resolve_account_interest_rate(
     haystack = f"{name} {bank_name}".lower()
     if "trade republic" in haystack:
         return round(float(ecb_deposit_rate), 2), "ECB Deposit Rate (Trade Republic)"
+    if "extra-konto" in haystack or "extra konto" in haystack:
+        return 1.0, "ING Extra-Konto default"
     return 0.0, "none"
 
 
@@ -236,6 +247,7 @@ def compute_portfolio_analytics(
     asset_overrides: dict[str, str] | None = None,
     inflation_rate: float = 2.2,
     ecb_deposit_rate: float = 0.0,
+    interest_rate_overrides: dict[str, float] | None = None,
 ) -> dict[str, Any]:
     """Aggregate cash, depots, asset classes, interest, and Top/Flop movers across all sources."""
     tr_broker = (external_data.get("brokers") or {}).get("trade_republic") or {}
@@ -267,8 +279,14 @@ def compute_portfolio_analytics(
         cat = classify_cash_account_type(
             acc_name, bank_name, str(a.get("account_type") or "")
         )
+        acc_iban = str(a.get("iban") or "")
         rate, rate_src = resolve_account_interest_rate(
-            acc_name, bank_name, a.get("interest_rate"), ecb_deposit_rate
+            acc_name,
+            bank_name,
+            a.get("interest_rate"),
+            ecb_deposit_rate,
+            iban=acc_iban,
+            rate_overrides=interest_rate_overrides,
         )
         provider = (
             "psd2_fallback"
@@ -278,6 +296,7 @@ def compute_portfolio_analytics(
         cash_accounts.append(
             {
                 "name": acc_name,
+                "iban": acc_iban,
                 "broker": bank_name,
                 "account_category": cat,
                 "balance": bal,
@@ -394,6 +413,9 @@ def compute_portfolio_analytics(
             ca.get("balance") or 0.0
         )
         expected_annual_interest += float(ca.get("annual_interest") or 0.0)
+        broker_name = str(ca.get("broker") or "").strip()
+        if broker_name:
+            by_broker[broker_name] += float(ca.get("balance") or 0.0)
 
     expected_monthly_interest = expected_annual_interest / 12.0
     weighted_cash_rate = (

@@ -15,6 +15,42 @@ export const fmtPct = (n: number | undefined | null, signed = true): string => {
   return `${sign}${v.toFixed(2)}%`;
 };
 
+export const fmtDate = (iso: string | undefined | null, locale = "de-DE"): string => {
+  if (!iso) return "—";
+  const raw = String(iso).slice(0, 10);
+  const parts = raw.split("-");
+  if (parts.length !== 3) return raw;
+  const dt = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+  if (Number.isNaN(dt.getTime())) return raw;
+  return new Intl.DateTimeFormat(locale || "de-DE", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).format(dt);
+};
+
+export const infoTip = (text: string): TemplateResult => html`
+  <button
+    type="button"
+    class="info-btn"
+    title=${text}
+    aria-label=${text}
+    @click=${(e: Event) => {
+      e.stopPropagation();
+      const btn = e.currentTarget as HTMLElement;
+      const existing = btn.parentElement?.querySelector(".info-pop");
+      if (existing) {
+        existing.remove();
+        return;
+      }
+      const pop = document.createElement("div");
+      pop.className = "info-pop";
+      pop.textContent = text;
+      btn.insertAdjacentElement("afterend", pop);
+    }}
+  >i</button>
+`;
+
 export interface DonutSegment {
   label: string;
   value: number;
@@ -71,7 +107,7 @@ export function renderNetWorthChart(
   return html`
     <div class="chart-wrap">
       <div class="chart-tooltip">
-        <strong>${active.p.date}</strong>
+        <strong>${fmtDate(active.p.date)}</strong>
         <span>Net Worth: <strong>${fmtEur(active.p.net_worth, 2)}</strong></span>
         ${active.p.total_depot !== undefined ? html`<span>Depot: <strong>${fmtEur(active.p.total_depot)}</strong></span>` : ""}
         ${active.p.total_cash !== undefined ? html`<span>Cash: <strong>${fmtEur(active.p.total_cash)}</strong></span>` : ""}
@@ -91,13 +127,13 @@ export function renderNetWorthChart(
           <path d=${area} fill="url(#fhGrad)" />
           <path d=${line} fill="none" stroke="var(--accent)" stroke-width="2.6" stroke-linejoin="round" />
           <line x1="${active.x}" y1="0" x2="${active.x}" y2="${h}" stroke="var(--accent)" stroke-opacity="0.45" stroke-dasharray="3 3" />
-          <circle cx="${active.x}" cy="${active.y}" r="5" fill="var(--accent)" stroke="#fff" stroke-width="2" />
+          <circle cx="${active.x}" cy="${active.y}" r="5" fill="var(--accent)" stroke="var(--surface)" stroke-width="2" />
         </svg>
       `}
       <div style="display:flex;justify-content:space-between;font-size:0.74rem;color:var(--muted);margin-top:4px;">
-        <span>${slice[0].date}</span>
+        <span>${fmtDate(slice[0].date)}</span>
         <span>Min: ${fmtEur(min)} · Max: ${fmtEur(max)}</span>
-        <span>${slice[slice.length - 1].date}</span>
+        <span>${fmtDate(slice[slice.length - 1].date)}</span>
       </div>
     </div>
   `;
@@ -131,8 +167,8 @@ export function renderDonutChart(segments: DonutSegment[], centerLabel: string, 
                 transform="rotate(-90 76 76)" />
             `;
           })}
-          <text x="76" y="72" text-anchor="middle" fill="var(--muted)" font-size="10">${centerLabel}</text>
-          <text x="76" y="90" text-anchor="middle" fill="var(--primary-text-color)" font-size="13" font-weight="700">${centerValue}</text>
+          <text x="76" y="72" text-anchor="middle" fill="currentColor" opacity="0.68" font-size="10">${centerLabel}</text>
+          <text x="76" y="90" text-anchor="middle" fill="currentColor" font-size="13" font-weight="700">${centerValue}</text>
         </svg>
       `}
       <div class="donut-legend">

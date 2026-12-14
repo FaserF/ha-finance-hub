@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any
 import voluptuous as vol
 from homeassistant.core import callback
 
+from .analytics import enrich_transactions
 from .const import (
     CONF_CONNECTION_TYPE,
     CONF_PIN,
@@ -27,6 +28,7 @@ from .hub_coordinator import HUB_COORDINATOR_KEY
 from .providers import (
     CONNECTION_TYPE_ALPACA,
     CONNECTION_TYPE_FINANZFLUSS,
+    CONNECTION_TYPE_MONEYMANAGER,
     CONNECTION_TYPE_TRADING212,
 )
 from .traderepublic_api import CannotConnectError, InvalidAuthError, OTPRequiredError
@@ -192,6 +194,21 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
                         }
                     )
                 continue
+            if ctype == CONNECTION_TYPE_MONEYMANAGER:
+                for item in (cdata.get("dashboard_data") or {}).get("assetRatio") or []:
+                    if not isinstance(item, dict) or not item.get("assetName"):
+                        continue
+                    accounts.append(
+                        {
+                            "name": str(item["assetName"]),
+                            "bank": "MoneyManager",
+                            "type": ctype,
+                            "balance": float(str(item.get("assetMoney") or 0).replace(",", "") or 0),
+                            "currency": "EUR",
+                            "online": bool(getattr(coord, "server_available", False)),
+                        }
+                    )
+                continue
             bank = str(cdata.get("bank_name") or entry.title or "FinTS")
             for acc in (coord.data.get("accounts") or {}).values():
                 acc_label = str(
@@ -212,7 +229,13 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
                 )
 
         snapshots = hub.history_store.get_recent_snapshots(365)
-        txs = hub.history_store.get_all_transactions()[:200]
+        raw_txs = (data.get("transactions") or hub.history_store.get_all_transactions())[:200]
+        txs = enrich_transactions(
+            raw_txs,
+            own_ibans=set(data.get("own_ibans") or []),
+            own_names=set(data.get("own_names") or []),
+            custom_rules=list(hub.history_store.data.get("category_rules") or []),
+        )
         manual_accounts = [
             {
                 **acc,

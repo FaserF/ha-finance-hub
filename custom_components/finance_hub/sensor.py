@@ -67,6 +67,7 @@ from .helpers import (
 from .providers import (
     CONNECTION_TYPE_ALPACA,
     CONNECTION_TYPE_FINANZFLUSS,
+    CONNECTION_TYPE_MONEYMANAGER,
     CONNECTION_TYPE_TRADING212,
 )
 from .providers.alpaca import ALPACA_SENSOR_SPECS, AlpacaCoordinator, AlpacaSensor
@@ -75,6 +76,8 @@ from .providers.finanzfluss import (
     FinanzflussCoordinator,
     FinanzflussSensor,
 )
+from .providers.moneymanager import MoneyManagerCoordinator
+from .providers.moneymanager_entities import build_moneymanager_sensors
 from .providers.trading212 import (
     T212_SENSOR_SPECS,
     Trading212Coordinator,
@@ -162,6 +165,10 @@ async def async_setup_entry(
                 for spec in FF_SENSOR_SPECS
             ]
         )
+        return
+    if conn_type == CONNECTION_TYPE_MONEYMANAGER:
+        mm_coord: MoneyManagerCoordinator = hass.data[DOMAIN][entry.entry_id]
+        async_add_entities(build_moneymanager_sensors(mm_coord, entry))
         return
     if conn_type == CONNECTION_TYPE_TR_NATIVE:
         tr_coord: TradeRepublicNativeCoordinator = hass.data[DOMAIN][entry.entry_id]

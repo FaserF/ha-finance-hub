@@ -1,7 +1,7 @@
 import { LitElement, html, nothing, svg } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import type { CopilotSnapshot, HassLike, PositionItem, XRayDimensionItem } from "../../shared/types";
-import { fmtEur, fmtPct, renderDonutChart, renderHorizontalBars, renderNetWorthChart, sliceSnapshots } from "./charts";
+import { fmtDate, fmtEur, fmtPct, infoTip, renderDonutChart, renderHorizontalBars, renderNetWorthChart, sliceSnapshots } from "./charts";
 import { type HaNavItem, renderHaNav, renderHaTopBar } from "./ha-panel-shell";
 import { panelStyles } from "./styles";
 
@@ -264,7 +264,15 @@ export class FinTSCopilotPanel extends LitElement {
     const lastVal = slice.length >= 2 ? Number(slice[slice.length - 1].net_worth || 0) : Number(p?.total_net_worth || 0);
     const delta = slice.length >= 2 ? lastVal - firstVal : 0;
     const deltaPct = firstVal > 0 ? (delta / firstVal) * 100 : 0;
-    const risk = this._snap?.xray?.performance_risk;
+    const spanDays = slice.length >= 2 && slice[0].date && slice[slice.length - 1].date
+      ? Math.max(1, Math.round((new Date(slice[slice.length - 1].date).getTime() - new Date(slice[0].date).getTime()) / 86400000))
+      : 0;
+    const rangeTargetDays: Record<RangeId, number> = { "7D": 7, "30D": 30, "90D": 90, YTD: 365, "1Y": 365, MAX: 0 };
+    const locale = this.hass?.locale?.language || "de-DE";
+    const rangeLabel = spanDays > 0 && rangeTargetDays[this._range] > spanDays
+      ? `${spanDays}D (seit ${fmtDate(slice[0].date, locale)})`
+      : this._range;
+    const risk = this._snap?.xray?.performance ?? this._snap?.xray?.performance_risk;
     const byBroker = Object.entries(p?.by_broker || {})
       .filter(([name]) => this._matchesBank(name))
       .sort((a, b) => b[1] - a[1]);
@@ -273,10 +281,10 @@ export class FinTSCopilotPanel extends LitElement {
       <div class="card">
         <div class="card-head">
           <div>
-            <div class="k">${isFiltered ? `Filtered Net Worth (${[this._globalBank, this._globalClass.toUpperCase()].filter(Boolean).join(" · ")})` : "Total Net Worth"}</div>
+            <div class="k">${isFiltered ? `Filtered Net Worth (${[this._globalBank, this._globalClass.toUpperCase()].filter(Boolean).join(" · ")})` : "Total Net Worth"} ${infoTip("Sum of all deduplicated cash accounts, securities depots, and supplemental manual accounts.")}</div>
             <div class="hero">${fmtEur(netWorthVal, 2)}</div>
             <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
-              <span class="pill ${delta < 0 ? "neg" : "pos"}">${delta >= 0 ? "+" : ""}${fmtEur(delta, 2)} (${fmtPct(deltaPct)}) · ${this._range}</span>
+              <span class="pill ${delta < 0 ? "neg" : "pos"}">${delta >= 0 ? "+" : ""}${fmtEur(delta, 2)} (${fmtPct(deltaPct)}) · ${rangeLabel}</span>
               ${!isFiltered && p?.inflation_adjusted_net_worth
                 ? html`<span class="pill">Real (inflation-adj.): ${fmtEur(p.inflation_adjusted_net_worth)}</span>`
                 : ""}
@@ -284,7 +292,10 @@ export class FinTSCopilotPanel extends LitElement {
           </div>
           <div class="pills">
             ${(["7D", "30D", "90D", "YTD", "1Y", "MAX"] as RangeId[]).map(
-              (r) => html`<button class="sm ${this._range === r ? "active" : ""}" @click=${() => { this._range = r; this._hoverIdx = null; }}>${r}</button>`,
+              (r) => {
+                const tooLong = pts.length > 1 && rangeTargetDays[r] > pts.length;
+                return html`<button class="sm ${this._range === r ? "active" : ""}" style=${tooLong ? "opacity:0.55" : ""} title=${tooLong ? `Only ${pts.length} days of snapshot history available so far` : r} @click=${() => { this._range = r; this._hoverIdx = null; }}>${r}</button>`;
+              },
             )}
           </div>
         </div>
@@ -293,24 +304,24 @@ export class FinTSCopilotPanel extends LitElement {
 
       <div class="grid">
         <div class="kpi">
-          <div class="k">Depot Value</div>
+          <div class="k">Depot Value ${infoTip("Current market value of all deduplicated ETF, stock, and crypto positions across brokers.")}</div>
           <div class="v">${fmtEur(depotVal, 2)}</div>
           <div class="v-sub ${pnlVal < 0 ? "neg" : "pos"}">
             PnL: ${fmtEur(pnlVal, 2)} (${fmtPct(pnlPctVal)})
           </div>
         </div>
         <div class="kpi">
-          <div class="k">Cash & Liquidity</div>
+          <div class="k">Cash &amp; Liquidity ${infoTip("Sum of all deduplicated Giro, Tagesgeld, Festgeld, and broker settlement accounts. Annual interest is estimated from configured/ECB rates.")}</div>
           <div class="v">${fmtEur(cashVal, 2)}</div>
           <div class="v-sub">Est. Interest: ${fmtEur(p?.expected_annual_interest, 2)}/yr</div>
         </div>
         <div class="kpi">
-          <div class="k">CAGR / TWROR</div>
+          <div class="k">CAGR / TWROR ${infoTip("Annualized growth rate (CAGR, >=30d snapshots) or Time-Weighted Return (TWROR) / cost-basis return (IZF). 1Y Vol is annualized daily return volatility.")}</div>
           <div class="v">${risk?.cagr_pct != null ? fmtPct(risk.cagr_pct) : risk?.twror_pct != null ? fmtPct(risk.twror_pct) : "—"}</div>
           <div class="v-sub">1Y Vol: ${risk?.volatility_1y_pct != null ? `${risk.volatility_1y_pct.toFixed(1)}%` : "—"}</div>
         </div>
         <div class="kpi">
-          <div class="k">Sharpe / Max DD</div>
+          <div class="k">Sharpe / Max DD ${infoTip("Sharpe Ratio = (Return - ECB Deposit Rate) / Volatility. Max Drawdown is the largest peak-to-trough depot drop in stored snapshots.")}</div>
           <div class="v">${risk?.sharpe_ratio != null ? risk.sharpe_ratio.toFixed(2) : "—"}</div>
           <div class="v-sub">Max Drawdown: ${risk?.max_drawdown_pct != null ? `${risk.max_drawdown_pct.toFixed(1)}%` : "—"}</div>
         </div>
@@ -318,7 +329,7 @@ export class FinTSCopilotPanel extends LitElement {
 
       <div class="grid-2">
         <div class="card">
-          <div class="card-head"><h3 class="card-title">Asset Allocation</h3></div>
+          <div class="card-head"><h3 class="card-title">Asset Allocation ${infoTip("Breakdown of total net worth across ETFs, Stocks, Crypto, and Cash.")}</h3></div>
           ${renderDonutChart(
             [
               { label: "ETFs", value: etfsVal, color: "#6366f1" },
@@ -331,7 +342,7 @@ export class FinTSCopilotPanel extends LitElement {
           )}
         </div>
         <div class="card">
-          <div class="card-head"><h3 class="card-title">Wealth by Institution</h3></div>
+          <div class="card-head"><h3 class="card-title">Wealth by Institution ${infoTip("Total depot + cash balance per bank or broker after cross-source deduplication. Click a row to filter.")}</h3></div>
           ${byBroker.length
             ? byBroker.map(
                 ([name, val]) => html`
@@ -572,10 +583,10 @@ export class FinTSCopilotPanel extends LitElement {
 
     return html`
       <div class="grid">
-        <div class="kpi"><div class="k">Income (30d)</div><div class="v pos">${fmtEur(income, 2)}</div></div>
-        <div class="kpi"><div class="k">Expenses (30d)</div><div class="v neg">${fmtEur(expenses, 2)}</div></div>
-        <div class="kpi"><div class="k">Net Cashflow</div><div class="v ${net >= 0 ? "pos" : "neg"}">${fmtEur(net, 2)}</div></div>
-        <div class="kpi"><div class="k">Savings Rate</div><div class="v">${savingsRate.toFixed(1)}%</div></div>
+        <div class="kpi"><div class="k">Income (30d) ${infoTip("External inflows over the last 30 days (excluding internal transfers between own accounts).")}</div><div class="v pos">${fmtEur(income, 2)}</div></div>
+        <div class="kpi"><div class="k">Expenses (30d) ${infoTip("External outflows over the last 30 days (excluding internal transfers & securities settlements).")}</div><div class="v neg">${fmtEur(expenses, 2)}</div></div>
+        <div class="kpi"><div class="k">Net Cashflow ${infoTip("Income (30d) minus Expenses (30d).")}</div><div class="v ${net >= 0 ? "pos" : "neg"}">${fmtEur(net, 2)}</div></div>
+        <div class="kpi"><div class="k">Savings Rate ${infoTip("(Income - Expenses) / Income over the last 30 days. 0.0% when expenses exceed income or no income was recorded in the 30d window.")}</div><div class="v">${savingsRate.toFixed(1)}%</div></div>
       </div>
 
       <div class="grid-2">
@@ -607,7 +618,7 @@ export class FinTSCopilotPanel extends LitElement {
               }}>Save Budget</button>
           </div>
           <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;" />
-          <h4 class="card-title" style="margin-bottom:8px;">Detected Subscriptions (${subs.length})</h4>
+          <h4 class="card-title" style="margin-bottom:8px;">Detected Subscriptions (${subs.length}) ${infoTip("Automatically detected recurring debits (>=2 occurrences in monthly, quarterly, or yearly intervals within +-15% amount tolerance).")}</h4>
           ${subs.length
             ? subs.map((s) => html`<div class="row-item"><span>${s.name || s.merchant} <span class="pill">${s.cadence || "monthly"}</span></span><strong>${fmtEur(s.monthly_cost ?? s.amount, 2)}/mo</strong></div>`)
             : html`<div class="empty">No recurring subscriptions detected yet.</div>`}
@@ -616,7 +627,7 @@ export class FinTSCopilotPanel extends LitElement {
 
       <div class="card">
         <div class="card-head">
-          <h3 class="card-title">Transaction Ledger (${txs.length})</h3>
+          <h3 class="card-title">Transaction Ledger (${txs.length}) ${infoTip("Combined FinTS & supplemental MoneyManager transactions. Internal transfers & securities settlements (e.g. WP.ABRECHNUNG) are hidden by default.")}</h3>
           <div class="filters">
             <input type="search" placeholder="Search counterparty, purpose..." .value=${this._txSearch}
               @input=${(e: Event) => (this._txSearch = (e.target as HTMLInputElement).value)} />
@@ -632,7 +643,7 @@ export class FinTSCopilotPanel extends LitElement {
             <tbody>
               ${txs.slice(0, 100).map((t) => html`
                 <tr>
-                  <td>${t.date || "—"}</td>
+                  <td>${fmtDate(t.date, this.hass?.locale?.language || "de-DE")}</td>
                   <td>${t.applicant_name || t.applicant || "—"}</td>
                   <td class="sub">${String(t.purpose || "").slice(0, 80)}</td>
                   <td><span class="pill">${t.category || "Other"}</span></td>
@@ -647,7 +658,7 @@ export class FinTSCopilotPanel extends LitElement {
             <div class="ha-mobile-row">
               <div style="min-width:0">
                 <div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${t.applicant_name || t.applicant || "—"}</div>
-                <div class="sub">${t.date || "—"} · ${t.category || "Other"}</div>
+                <div class="sub">${fmtDate(t.date, this.hass?.locale?.language || "de-DE")} · ${t.category || "Other"}</div>
               </div>
               <div class="num ${Number(t.amount || 0) >= 0 ? "pos" : "neg"}"><strong>${fmtEur(t.amount, 2)}</strong></div>
             </div>

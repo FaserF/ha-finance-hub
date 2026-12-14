@@ -19,8 +19,10 @@ from .helpers import get_bank_device_info, get_integration_version
 from .providers import (
     CONNECTION_TYPE_ALPACA,
     CONNECTION_TYPE_FINANZFLUSS,
+    CONNECTION_TYPE_MONEYMANAGER,
     CONNECTION_TYPE_TRADING212,
 )
+from .providers.moneymanager_entities import MoneyManagerUpdateButton
 
 
 async def async_setup_entry(
@@ -29,6 +31,11 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up FinTS button entities."""
+    if entry.data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_MONEYMANAGER:
+        async_add_entities(
+            [MoneyManagerUpdateButton(hass.data[DOMAIN][entry.entry_id], entry)]
+        )
+        return
     if entry.data.get(CONF_CONNECTION_TYPE) in (
         CONNECTION_TYPE_HUB,
         CONNECTION_TYPE_TR_NATIVE,

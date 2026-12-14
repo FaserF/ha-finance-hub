@@ -31,10 +31,16 @@ from .const import (
     DEFAULT_MARIADB_USER,
     DOMAIN,
 )
+from .dedup import deduplicate_transactions
 from .discovery import discover_external_brokers
 from .history_store import FinTSHistoryStore
 from .mariadb_sync import async_sync_mariadb
 from .portfolio import compute_portfolio_analytics
+from .providers import CONNECTION_TYPE_MONEYMANAGER
+from .providers.moneymanager import (
+    extract_moneymanager_accounts,
+    extract_moneymanager_transactions,
+)
 from .xray import FinTSXRayEngine
 
 _LOGGER = logging.getLogger(__name__)
@@ -167,6 +173,27 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         merged_holdings: dict[str, dict[str, Any]] = {}
         own_ibans: set[str] = set()
         own_names: set[str] = set()
+        mm_transactions: list[dict[str, Any]] = []
+
+        # Collect supplemental MoneyManager coordinators separately (lowest priority)
+        domain_data = self.hass.data.get(DOMAIN, {})
+        for entry_id, coord in domain_data.items():
+            if entry_id.startswith("_") or entry_id in excluded_ids:
+                continue
+            if getattr(coord, "connection_type", None) != CONNECTION_TYPE_MONEYMANAGER:
+                continue
+            mm_data = getattr(coord, "data", None) or {}
+            if not mm_data:
+                continue
+            mm_transactions.extend(extract_moneymanager_transactions(mm_data))
+            for mm_acc in extract_moneymanager_accounts(mm_data):
+                acc_name_low = mm_acc["name"].lower()
+                # Only include non-bank supplemental accounts (cash/wallet/credit card)
+                if any(
+                    kw in acc_name_low
+                    for kw in ("bargeld", "cash", "wallet", "kreditkarte", "credit")
+                ):
+                    merged_accounts[f"{entry_id}_{mm_acc['name']}"] = mm_acc
 
         for entry_id, coord in bank_coords:
             if entry_id in excluded_ids:
@@ -264,7 +291,9 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ecb_deposit_rate=ecb_deposit_rate,
         )
 
-        all_txs = self.history_store.get_all_transactions()
+        all_txs = deduplicate_transactions(
+            self.history_store.get_all_transactions() + mm_transactions
+        )
         analytics = compute_cashflow_analytics(
             all_txs,
             own_ibans=own_ibans,
@@ -329,6 +358,9 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "manual_accounts": dict(self.history_store.data.get("manual_accounts", {})),
             "snapshots_30d": self.history_store.get_recent_snapshots(30),
             "inflation_source": inflation_source,
+            "transactions": all_txs,
+            "own_ibans": sorted(own_ibans),
+            "own_names": sorted(own_names),
         }
         self.async_set_updated_data(payload)
         return payload

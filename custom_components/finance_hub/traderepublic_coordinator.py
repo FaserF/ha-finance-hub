@@ -133,6 +133,8 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     raise InvalidAuthError(
                         "Trade Republic session could not be verified"
                     )
+                if keeper is not None:
+                    keeper.last_ok = True
                 interest = float(
                     self.config_entry.options.get(
                         CONF_TR_INTEREST_RATE,
@@ -165,6 +167,8 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                             )
                             await client.connect()
                             if await client.verify_session():
+                                if keeper is not None:
+                                    keeper.last_ok = True
                                 interest = float(
                                     self.config_entry.options.get(
                                         CONF_TR_INTEREST_RATE,

@@ -1,0 +1,157 @@
+"""Tests for MoneyManager migration/dedup and portfolio/analytics/xray fixes."""
+
+from __future__ import annotations
+
+from custom_components.finance_hub.analytics import (
+    categorize_transaction,
+    enrich_transactions,
+    extract_counterparty_fallback,
+)
+from custom_components.finance_hub.dedup import deduplicate_transactions
+from custom_components.finance_hub.portfolio import compute_portfolio_analytics
+from custom_components.finance_hub.providers.moneymanager import (
+    extract_moneymanager_accounts,
+    extract_moneymanager_transactions,
+)
+from custom_components.finance_hub.xray import FinTSXRayEngine
+
+
+def test_dual_ing_extra_konten_not_merged_and_have_interest() -> None:
+    """Two ING Extra-Konten with distinct IBANs must stay separate with non-zero rate."""
+    fints_accounts = {
+        "DE62500105175806408409": {
+            "iban": "DE62500105175806408409",
+            "display_name": "ING Extra-Konto ETFs",
+            "bank_name": "ING Deutschland",
+            "balance": 5000.0,
+            "connection_type": "fints",
+        },
+        "DE89500105175806422376": {
+            "iban": "DE89500105175806422376",
+            "display_name": "ING Extra-Konto Aktien",
+            "bank_name": "ING Deutschland",
+            "balance": 3000.0,
+            "connection_type": "fints",
+        },
+    }
+    res = compute_portfolio_analytics(
+        fints_accounts=fints_accounts,
+        fints_holdings_accounts={},
+        external_data={
+            "brokers": {"revolut": {"cash": 200.0}},
+            "accounts": [
+                {
+                    "type": "cash",
+                    "name": "Revolut EUR",
+                    "broker": "Revolut",
+                    "balance": 200.0,
+                }
+            ],
+            "positions": [],
+        },
+        manual_accounts={},
+    )
+    assert len(res["cash_accounts"]) == 3
+    ing_accs = [c for c in res["cash_accounts"] if "Extra-Konto" in c["name"]]
+    assert len(ing_accs) == 2
+    assert all(c["interest_rate"] > 0 for c in ing_accs)
+    assert res["by_broker"]["ING Deutschland"] == 8000.0
+    assert res["by_broker"]["Revolut"] == 200.0
+
+
+def test_moneymanager_transactions_dedup_against_fints() -> None:
+    """MoneyManager transactions duplicate to FinTS within 2d/0.01 EUR are dropped."""
+    mm_data = {
+        "dashboard_data": {
+            "assetRatio": [
+                {"assetName": "Bargeld", "assetMoney": "150.00"},
+                {"assetName": "ING Girokonto", "assetMoney": "1000.00"},
+            ]
+        },
+        "transactions": [
+            {
+                "id": "1",
+                "mbDate": "2026-12-02",
+                "mbCash": "81.59",
+                "inOutType": "Expense",
+                "inOutCode": "1",
+                "mbCategory": "Groceries",
+                "mbContent": "Aldi",
+                "payType": "ING Girokonto",
+            },
+            {
+                "id": "2",
+                "mbDate": "2026-12-05",
+                "mbCash": "12.50",
+                "inOutType": "Expense",
+                "inOutCode": "1",
+                "mbCategory": "Dining",
+                "mbContent": "Bakery",
+                "payType": "Bargeld",
+            },
+        ],
+    }
+    accs = extract_moneymanager_accounts(mm_data)
+    assert len(accs) == 2
+
+    mm_txs = extract_moneymanager_transactions(mm_data)
+    fints_txs = [
+        {
+            "id": "fints_1",
+            "date": "2026-12-02",
+            "amount": -81.59,
+            "applicant_name": "VISA ALDI SUED",
+            "purpose": "Einkauf",
+            "source": "fints",
+        }
+    ]
+    merged = deduplicate_transactions(fints_txs + mm_txs)
+    assert len(merged) == 2
+    assert {t["id"] for t in merged} == {"fints_1", "mm_2"}
+
+
+def test_transaction_enrichment_and_counterparty_fallback() -> None:
+    """WP.ABRECHNUNG is internal, Zins/Dividende is Investments, empty applicant gets fallback."""
+    txs = [
+        {
+            "id": "1",
+            "date": "2026-12-10",
+            "amount": -500.0,
+            "applicant_name": "",
+            "purpose": "WP.ABRECHNUNG 0506590741001Kauf ISINIE00BG0J4C88ISHSIV",
+        },
+        {
+            "id": "2",
+            "date": "2026-12-11",
+            "amount": 25.4,
+            "applicant_name": "",
+            "purpose": "Zins/DividendeISIN JP3122400009 ADVANTEST",
+        },
+    ]
+    enriched = enrich_transactions(txs, own_ibans=set())
+    assert enriched[0]["is_internal"] is True
+    assert enriched[0]["applicant_name"] == "Wertpapierabrechnung"
+    assert enriched[1]["is_internal"] is False
+    assert enriched[1]["category"] == "Investments"
+    assert enriched[1]["applicant_name"] == "ADVANTEST"
+    assert categorize_transaction(txs[1]) == "Investments"
+    assert extract_counterparty_fallback(txs[1]) == "ADVANTEST"
+
+
+def test_xray_performance_risk_reads_market_value() -> None:
+    """_compute_performance_risk should use market_value/profit_loss from portfolio.py."""
+    engine = FinTSXRayEngine.__new__(FinTSXRayEngine)
+    perf = engine._compute_performance_risk(
+        positions=[{"market_value": 11000.0, "profit_loss": 1000.0}],
+        snapshots=[
+            {"date": "2026-12-11", "total_depot": 10000.0},
+            {"date": "2026-12-12", "total_depot": 10500.0},
+            {"date": "2026-12-13", "total_depot": 10200.0},
+            {"date": "2026-12-14", "total_depot": 11000.0},
+        ],
+        ecb_deposit_rate=2.0,
+    )
+    assert perf["ttwror_pct"] == 10.0
+    assert perf["izf_pct"] == 10.0
+    assert perf["volatility_1y_pct"] > 0
+    assert perf["max_drawdown_pct"] > 0

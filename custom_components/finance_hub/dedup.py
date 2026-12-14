@@ -19,6 +19,8 @@ SOURCE_PRIORITY: dict[str, int] = {
     "native_finanzfluss": 4,
     "finanzfluss": 4,
     "manual": 5,
+    "native_moneymanager": 6,
+    "moneymanager": 6,
 }
 
 _INSTITUTION_ALIASES: tuple[tuple[str, str], ...] = (
@@ -158,8 +160,55 @@ def deduplicate_cash_accounts(
                 f"{primary.get('broker', 'Bank')}: {secondary.get('name', 'Account')} [{sec_prov}] ({sec_bal:.2f} EUR)"
             )
         merged.append(primary)
-
     return merged, dedup_labels
+
+
+def deduplicate_transactions(
+    transactions: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Deduplicate transactions across sources; FinTS/PSD2 always wins over MoneyManager."""
+    primary_sigs: list[tuple[str, float]] = []
+    seen_ids: set[str] = set()
+    kept: list[dict[str, Any]] = []
+
+    ordered = sorted(
+        transactions,
+        key=lambda t: (
+            1 if str(t.get("source") or "").lower() == "moneymanager" else 0,
+            str(t.get("date") or ""),
+        ),
+    )
+    for tx in ordered:
+        tx_id = str(tx.get("id") or "")
+        if tx_id and tx_id in seen_ids:
+            continue
+        src = str(tx.get("source") or "").lower()
+        date_str = str(tx.get("date") or "")[:10]
+        amt = round(float(tx.get("amount") or 0.0), 2)
+        if src == "moneymanager" and date_str:
+            is_dup = any(
+                abs(p_amt - amt) <= 0.01 and abs(_date_diff_days(p_date, date_str)) <= 2
+                for p_date, p_amt in primary_sigs
+            )
+            if is_dup:
+                continue
+        else:
+            if date_str:
+                primary_sigs.append((date_str, amt))
+        if tx_id:
+            seen_ids.add(tx_id)
+        kept.append(tx)
+    kept.sort(key=lambda t: str(t.get("date") or ""), reverse=True)
+    return kept
+
+
+def _date_diff_days(a: str, b: str) -> int:
+    try:
+        from datetime import date
+
+        return (date.fromisoformat(a) - date.fromisoformat(b)).days
+    except ValueError:
+        return 999
 
 
 def deduplicate_positions(positions: list[dict[str, Any]]) -> list[dict[str, Any]]:

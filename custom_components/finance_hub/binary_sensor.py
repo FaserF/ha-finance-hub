@@ -27,9 +27,11 @@ from .helpers import get_bank_device_info, get_integration_version
 from .providers import (
     CONNECTION_TYPE_ALPACA,
     CONNECTION_TYPE_FINANZFLUSS,
+    CONNECTION_TYPE_MONEYMANAGER,
     CONNECTION_TYPE_TRADING212,
 )
 from .providers.alpaca import AlpacaCoordinator, AlpacaMarketOpenBinarySensor
+from .providers.moneymanager_entities import MoneyManagerServerBinarySensor
 
 
 async def async_setup_entry(
@@ -47,6 +49,11 @@ async def async_setup_entry(
                     alp_coord, entry, get_integration_version(hass)
                 )
             ]
+        )
+        return
+    if ctype == CONNECTION_TYPE_MONEYMANAGER:
+        async_add_entities(
+            [MoneyManagerServerBinarySensor(hass.data[DOMAIN][entry.entry_id], entry)]
         )
         return
     if ctype in (
