@@ -1,0 +1,303 @@
+"""Config flow and Options flow for FinTS Banking."""
+
+from __future__ import annotations
+
+import logging
+from datetime import UTC, datetime
+from typing import Any
+
+import voluptuous as vol
+from homeassistant import config_entries
+from homeassistant.helpers.selector import (
+    SelectOptionDict,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
+)
+
+from .const import (
+    CONF_CONNECTION_TYPE,
+    CONF_DISCOVER_TRADEREPUBLIC,
+    CONF_DISCOVER_TRADING212,
+    CONF_ENABLE_GRANULAR_ENTITIES,
+    CONF_FETCH_TRANSACTIONS,
+    CONF_INFLATION_MODE,
+    CONF_INFLATION_RATE,
+    CONF_MARIADB_DATABASE,
+    CONF_MARIADB_ENABLED,
+    CONF_MARIADB_HOST,
+    CONF_MARIADB_PASSWORD,
+    CONF_MARIADB_PORT,
+    CONF_MARIADB_USER,
+    CONF_PRODUCT_ID,
+    CONF_SCAN_INTERVAL,
+    CONF_TAN_MEDIUM,
+    CONF_TRANSACTION_DAYS,
+    CONNECTION_TYPE_ENABLE_BANKING,
+    CONNECTION_TYPE_TR_NATIVE,
+    DEFAULT_FETCH_TRANSACTIONS,
+    DEFAULT_INFLATION_MODE,
+    DEFAULT_INFLATION_RATE,
+    DEFAULT_MARIADB_DATABASE,
+    DEFAULT_MARIADB_HOST,
+    DEFAULT_MARIADB_PORT,
+    DEFAULT_MARIADB_USER,
+    DEFAULT_PRODUCT_ID,
+    DEFAULT_PSD2_SCAN_INTERVAL,
+    DEFAULT_SCAN_INTERVAL,
+    DEFAULT_TR_SCAN_INTERVAL,
+    DEFAULT_TRANSACTION_DAYS,
+    DOMAIN,
+    MIN_PSD2_SCAN_INTERVAL,
+    MIN_SCAN_INTERVAL,
+    MIN_TR_SCAN_INTERVAL,
+)
+from .hub_coordinator import (
+    CONF_INCLUDED_FINTS_ENTRIES,
+    ECB_DE_HICP_URL,
+    HUB_COORDINATOR_KEY,
+    async_fetch_ecb_rate,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+
+class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
+    """Handle options for FinTS Banking."""
+
+    def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
+        """Initialize options flow."""
+        super().__init__()
+        self._config_entry = config_entry
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """Manage the FinTS options."""
+        hub_coord = self.hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
+        if user_input is not None:
+            updated = dict(user_input)
+            if updated.get(CONF_INFLATION_MODE, DEFAULT_INFLATION_MODE) == "auto":
+                live_rate = await async_fetch_ecb_rate(self.hass, ECB_DE_HICP_URL)
+                if live_rate is not None:
+                    updated[CONF_INFLATION_RATE] = live_rate
+                    if hub_coord is not None:
+                        hub_coord.history_store.data["inflation_cache"] = {
+                            "rate": live_rate,
+                            "fetched_at": datetime.now(UTC).isoformat(),
+                            "source": "ECB (DE HICP)",
+                        }
+                        await hub_coord.history_store.async_save()
+            return self.async_create_entry(title="", data=updated)
+
+        is_psd2 = (
+            self._config_entry.data.get(CONF_CONNECTION_TYPE)
+            == CONNECTION_TYPE_ENABLE_BANKING
+        )
+        is_tr_native = (
+            self._config_entry.data.get(CONF_CONNECTION_TYPE)
+            == CONNECTION_TYPE_TR_NATIVE
+        )
+        default_interval = (
+            DEFAULT_TR_SCAN_INTERVAL
+            if is_tr_native
+            else (DEFAULT_PSD2_SCAN_INTERVAL if is_psd2 else DEFAULT_SCAN_INTERVAL)
+        )
+        min_interval = (
+            MIN_TR_SCAN_INTERVAL
+            if is_tr_native
+            else (MIN_PSD2_SCAN_INTERVAL if is_psd2 else MIN_SCAN_INTERVAL)
+        )
+        current_interval = self._config_entry.options.get(
+            CONF_SCAN_INTERVAL,
+            self._config_entry.data.get(CONF_SCAN_INTERVAL, default_interval),
+        )
+        current_product_id = self._config_entry.options.get(
+            CONF_PRODUCT_ID,
+            self._config_entry.data.get(CONF_PRODUCT_ID, DEFAULT_PRODUCT_ID),
+        )
+        current_tan_medium = self._config_entry.options.get(
+            CONF_TAN_MEDIUM,
+            self._config_entry.data.get(CONF_TAN_MEDIUM, ""),
+        )
+
+        current_days = self._config_entry.options.get(
+            CONF_TRANSACTION_DAYS,
+            self._config_entry.data.get(
+                CONF_TRANSACTION_DAYS, DEFAULT_TRANSACTION_DAYS
+            ),
+        )
+
+        detected_labels: list[str] = []
+        fints_entries = [
+            e
+            for e in self.hass.config_entries.async_entries(DOMAIN)
+            if e.disabled_by is None
+        ]
+        tr_entries = [
+            e
+            for e in self.hass.config_entries.async_entries("traderepublic")
+            if e.disabled_by is None
+        ]
+        t212_entries = [
+            e
+            for e in self.hass.config_entries.async_entries("trading212")
+            if e.disabled_by is None
+        ]
+        if fints_entries:
+            detected_labels.extend(
+                e.title or f"FinTS ({e.entry_id[:6]})" for e in fints_entries
+            )
+        if tr_entries:
+            detected_labels.extend(e.title or "Trade Republic" for e in tr_entries)
+        if t212_entries:
+            detected_labels.extend(e.title or "Trading 212" for e in t212_entries)
+        detected_summary = (
+            ", ".join(detected_labels) if detected_labels else "None detected"
+        )
+
+        fints_options = [
+            SelectOptionDict(
+                value=e.entry_id,
+                label=str(e.title or f"FinTS ({e.entry_id[:6]})"),
+            )
+            for e in fints_entries
+        ]
+        default_included = self._config_entry.options.get(
+            CONF_INCLUDED_FINTS_ENTRIES,
+            [e.entry_id for e in fints_entries],
+        )
+
+        schema_dict: dict[Any, Any] = {
+            vol.Optional(
+                CONF_SCAN_INTERVAL,
+                default=max(current_interval, min_interval),
+            ): vol.All(vol.Coerce(int), vol.Range(min=min_interval)),
+            vol.Optional(
+                CONF_TRANSACTION_DAYS,
+                default=max(current_days, 1),
+            ): vol.All(vol.Coerce(int), vol.Range(min=1, max=365)),
+            vol.Optional(
+                CONF_FETCH_TRANSACTIONS,
+                default=self._config_entry.options.get(
+                    CONF_FETCH_TRANSACTIONS, DEFAULT_FETCH_TRANSACTIONS
+                ),
+            ): bool,
+            vol.Optional(
+                CONF_PRODUCT_ID,
+                default=current_product_id,
+            ): str,
+            vol.Optional(
+                CONF_TAN_MEDIUM,
+                default=current_tan_medium,
+            ): str,
+        }
+        opts = self._config_entry.options
+        if fints_options:
+            schema_dict[
+                vol.Optional(CONF_INCLUDED_FINTS_ENTRIES, default=default_included)
+            ] = SelectSelector(
+                SelectSelectorConfig(
+                    options=fints_options,
+                    multiple=True,
+                    mode=SelectSelectorMode.DROPDOWN,
+                )
+            )
+        if tr_entries:
+            schema_dict[
+                vol.Optional(
+                    CONF_DISCOVER_TRADEREPUBLIC,
+                    default=opts.get(CONF_DISCOVER_TRADEREPUBLIC, True),
+                )
+            ] = bool
+        if t212_entries:
+            schema_dict[
+                vol.Optional(
+                    CONF_DISCOVER_TRADING212,
+                    default=opts.get(CONF_DISCOVER_TRADING212, True),
+                )
+            ] = bool
+
+        current_inflation_mode = opts.get(CONF_INFLATION_MODE, DEFAULT_INFLATION_MODE)
+        current_inflation_rate = opts.get(CONF_INFLATION_RATE, DEFAULT_INFLATION_RATE)
+        if current_inflation_mode == "auto":
+            live_rate = await async_fetch_ecb_rate(self.hass, ECB_DE_HICP_URL)
+            if live_rate is not None:
+                current_inflation_rate = live_rate
+            elif hub_coord is not None:
+                cached = hub_coord.history_store.data.get("inflation_cache")
+                if isinstance(cached, dict) and "rate" in cached:
+                    current_inflation_rate = float(cached["rate"])
+
+        schema_dict[
+            vol.Optional(CONF_INFLATION_MODE, default=current_inflation_mode)
+        ] = SelectSelector(
+            SelectSelectorConfig(
+                options=[
+                    SelectOptionDict(value="auto", label="Auto (ECB Germany HICP)"),
+                    SelectOptionDict(value="manual", label="Manual fixed rate"),
+                ],
+                mode=SelectSelectorMode.DROPDOWN,
+            )
+        )
+        schema_dict[
+            vol.Optional(CONF_INFLATION_RATE, default=current_inflation_rate)
+        ] = vol.All(vol.Coerce(float), vol.Range(min=0.0, max=50.0))
+        schema_dict[
+            vol.Optional(
+                CONF_ENABLE_GRANULAR_ENTITIES,
+                default=opts.get(CONF_ENABLE_GRANULAR_ENTITIES, False),
+            )
+        ] = bool
+        schema_dict[
+            vol.Optional(
+                CONF_MARIADB_ENABLED, default=opts.get(CONF_MARIADB_ENABLED, False)
+            )
+        ] = bool
+        schema_dict[
+            vol.Optional(
+                CONF_MARIADB_HOST,
+                default=self._config_entry.options.get(
+                    CONF_MARIADB_HOST, DEFAULT_MARIADB_HOST
+                ),
+            )
+        ] = str
+        schema_dict[
+            vol.Optional(
+                CONF_MARIADB_PORT,
+                default=self._config_entry.options.get(
+                    CONF_MARIADB_PORT, DEFAULT_MARIADB_PORT
+                ),
+            )
+        ] = vol.All(vol.Coerce(int), vol.Range(min=1, max=65535))
+        schema_dict[
+            vol.Optional(
+                CONF_MARIADB_DATABASE,
+                default=self._config_entry.options.get(
+                    CONF_MARIADB_DATABASE, DEFAULT_MARIADB_DATABASE
+                ),
+            )
+        ] = str
+        schema_dict[
+            vol.Optional(
+                CONF_MARIADB_USER,
+                default=self._config_entry.options.get(
+                    CONF_MARIADB_USER, DEFAULT_MARIADB_USER
+                ),
+            )
+        ] = str
+        schema_dict[
+            vol.Optional(
+                CONF_MARIADB_PASSWORD,
+                default=self._config_entry.options.get(CONF_MARIADB_PASSWORD, ""),
+            )
+        ] = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
+
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(schema_dict),
+            description_placeholders={"detected_integrations": detected_summary},
+        )

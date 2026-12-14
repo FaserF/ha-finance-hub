@@ -30,10 +30,18 @@ from .hub_coordinator import (
     FinTSPortfolioHubCoordinator,
 )
 from .llm_api import async_setup_llm_api
+from .providers import (
+    CONNECTION_TYPE_ALPACA,
+    CONNECTION_TYPE_FINANZFLUSS,
+    CONNECTION_TYPE_TRADING212,
+)
+from .providers.alpaca import AlpacaCoordinator
+from .providers.finanzfluss import FinanzflussCoordinator
+from .providers.migration import async_migrate_legacy_integrations
+from .providers.trading212 import Trading212Coordinator
 from .services import async_setup_services, async_unload_services
 from .traderepublic_coordinator import TradeRepublicNativeCoordinator
 from .traderepublic_keeper import TradeRepublicWSKeeper
-from .traderepublic_migration import async_migrate_legacy_traderepublic
 from .ws_api import async_setup_ws_api
 
 _LOGGER = logging.getLogger(__name__)
@@ -134,9 +142,22 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         entry.async_on_unload(entry.add_update_listener(async_update_listener))
         return True
 
-    await async_migrate_legacy_traderepublic(hass)
+    await async_migrate_legacy_integrations(hass)
 
-    if entry.data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_TR_NATIVE:
+    ctype = entry.data.get(CONF_CONNECTION_TYPE)
+    if ctype == CONNECTION_TYPE_TRADING212:
+        t212_coord = Trading212Coordinator(hass, entry)
+        await t212_coord.async_config_entry_first_refresh()
+        domain_data[entry.entry_id] = t212_coord
+    elif ctype == CONNECTION_TYPE_ALPACA:
+        alp_coord = AlpacaCoordinator(hass, entry)
+        await alp_coord.async_config_entry_first_refresh()
+        domain_data[entry.entry_id] = alp_coord
+    elif ctype == CONNECTION_TYPE_FINANZFLUSS:
+        ff_coord = FinanzflussCoordinator(hass, entry)
+        await ff_coord.async_config_entry_first_refresh()
+        domain_data[entry.entry_id] = ff_coord
+    elif ctype == CONNECTION_TYPE_TR_NATIVE:
         tr_coord = TradeRepublicNativeCoordinator(hass, entry)
         await tr_coord.async_load_cache()
         await tr_coord.async_config_entry_first_refresh()

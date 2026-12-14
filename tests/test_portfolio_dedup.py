@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from custom_components.fints.portfolio import compute_portfolio_analytics
+from custom_components.finance_hub.portfolio import compute_portfolio_analytics
 
 
 def test_traderepublic_primary_deduplicates_psd2_cash() -> None:

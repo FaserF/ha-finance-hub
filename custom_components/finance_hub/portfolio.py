@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections import defaultdict
 from typing import Any
 
+from .dedup import deduplicate_cash_accounts, deduplicate_positions
+
 ETF_KEYWORDS = (
     "etf",
     "ucits",
@@ -343,8 +345,12 @@ def compute_portfolio_analytics(
         else:
             manual_other += bal
 
-    positions = _normalize_fints_holdings(fints_holdings_accounts) + list(
-        external_data.get("positions", [])
+    cash_accounts, dedup_extra = deduplicate_cash_accounts(cash_accounts)
+    deduplicated_accounts.extend(dedup_extra)
+
+    positions = deduplicate_positions(
+        _normalize_fints_holdings(fints_holdings_accounts)
+        + list(external_data.get("positions", []))
     )
 
     by_class: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -365,10 +371,25 @@ def compute_portfolio_analytics(
     crypto_total = sum(float(p["market_value"]) for p in by_class["crypto"])
     other_total = sum(float(p["market_value"]) for p in by_class["other"])
 
-    total_cash = fints_cash + ext_cash + manual_cash
-    total_depot = (
-        fints_depot + float(external_data.get("total_depot") or 0.0) + manual_depot
+    has_ext_cash_accounts = any(
+        a.get("type") == "cash" for a in external_data.get("accounts", [])
     )
+    if has_ext_cash_accounts:
+        total_cash = sum(float(ca.get("balance") or 0.0) for ca in cash_accounts)
+    else:
+        total_cash = fints_cash + ext_cash + manual_cash
+
+    ext_positions_val = sum(
+        float(p.get("market_value") or 0.0)
+        for p in positions
+        if str(p.get("broker") or "") not in ("FinTS",)
+        and str(p.get("provider") or "") != "fints"
+    )
+    raw_ext_depot = float(external_data.get("total_depot") or 0.0)
+    effective_ext_depot = (
+        ext_positions_val if positions and raw_ext_depot > 0 else raw_ext_depot
+    )
+    total_depot = fints_depot + effective_ext_depot + manual_depot
     net_worth = total_cash + total_depot + manual_other
     inflation_adj = net_worth / (1.0 + max(inflation_rate, 0.0) / 100.0)
 

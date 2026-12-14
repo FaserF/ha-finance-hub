@@ -2,13 +2,13 @@
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from custom_components.fints import (
+from custom_components.finance_hub import (
     async_setup,
     async_setup_entry,
     async_unload_entry,
     async_update_listener,
 )
-from custom_components.fints.const import DOMAIN
+from custom_components.finance_hub.const import DOMAIN
 
 
 async def test_setup_and_unload_entry(mock_hass, mock_config_entry):
@@ -24,19 +24,19 @@ async def test_setup_and_unload_entry(mock_hass, mock_config_entry):
 
     with (
         patch(
-            "custom_components.fints.coordinator.FinTSClient.async_fetch_all_data",
+            "custom_components.finance_hub.coordinator.FinTSClient.async_fetch_all_data",
             AsyncMock(return_value=sample_data),
         ),
         patch(
-            "custom_components.fints.async_setup_services",
+            "custom_components.finance_hub.async_setup_services",
             AsyncMock(),
         ) as mock_setup_svc,
         patch(
-            "custom_components.fints.async_unload_services",
+            "custom_components.finance_hub.async_unload_services",
             AsyncMock(),
         ) as mock_unload_svc,
         patch(
-            "custom_components.fints.hub_coordinator.FinTSPortfolioHubCoordinator.async_recompute",
+            "custom_components.finance_hub.hub_coordinator.FinTSPortfolioHubCoordinator.async_recompute",
             AsyncMock(),
         ),
     ):

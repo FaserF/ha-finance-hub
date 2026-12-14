@@ -5,23 +5,23 @@ from __future__ import annotations
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from custom_components.fints.analytics import (
+from custom_components.finance_hub.analytics import (
     categorize_transaction,
     compute_cashflow_analytics,
     detect_subscriptions,
     is_internal_transfer,
 )
-from custom_components.fints.analytics_sensor import ANALYTICS_SENSOR_DESCRIPTIONS
-from custom_components.fints.discovery import (
+from custom_components.finance_hub.analytics_sensor import ANALYTICS_SENSOR_DESCRIPTIONS
+from custom_components.finance_hub.discovery import (
     async_discover_nginx_wealth_ui,
     discover_external_brokers,
 )
-from custom_components.fints.history_store import (
+from custom_components.finance_hub.history_store import (
     FinTSHistoryStore,
     compute_transaction_id,
     parse_csv_transactions,
 )
-from custom_components.fints.portfolio import (
+from custom_components.finance_hub.portfolio import (
     classify_asset,
     compute_portfolio_analytics,
 )
@@ -307,11 +307,11 @@ async def test_discover_nginx_wealth_ui() -> None:
     with (
         patch.dict("os.environ", {"SUPERVISOR_TOKEN": "tok"}),
         patch(
-            "custom_components.fints.discovery.async_get_clientsession",
+            "custom_components.finance_hub.discovery.async_get_clientsession",
             return_value=_FakeSession(),
         ),
         patch(
-            "custom_components.fints.discovery.get_url",
+            "custom_components.finance_hub.discovery.get_url",
             return_value="https://ha.example.com",
         ),
     ):
@@ -321,7 +321,7 @@ async def test_discover_nginx_wealth_ui() -> None:
 
 def test_detect_subscriptions_clusters_multi_policy_and_strips_prefixes() -> None:
     """Multiple policies under one merchant and VISA-prefixed charges should both be detected."""
-    from custom_components.fints.analytics import detect_subscriptions
+    from custom_components.finance_hub.analytics import detect_subscriptions
 
     txs = [
         {
@@ -375,7 +375,7 @@ def test_detect_subscriptions_clusters_multi_policy_and_strips_prefixes() -> Non
 
 def test_classify_cash_account_type_traderepublic_checking_fallback() -> None:
     """Trade Republic PSD2 Checking Account fallback must classify as verrechnungskonto."""
-    from custom_components.fints.portfolio import classify_cash_account_type
+    from custom_components.finance_hub.portfolio import classify_cash_account_type
 
     assert (
         classify_cash_account_type("Checking Account", "Trade Republic")
@@ -386,7 +386,7 @@ def test_classify_cash_account_type_traderepublic_checking_fallback() -> None:
 
 def test_internal_transfer_matches_reversed_owner_name() -> None:
     """Owner name 'MUSTERMANN, MAX' must match applicant 'Max Mustermann'."""
-    from custom_components.fints.analytics import is_internal_transfer
+    from custom_components.finance_hub.analytics import is_internal_transfer
 
     tx = {
         "account_id": "DE89370400440532013000",
@@ -399,7 +399,7 @@ def test_internal_transfer_matches_reversed_owner_name() -> None:
 
 def test_detect_subscriptions_skips_groceries_and_strips_ibans() -> None:
     """Groceries must not count as subscriptions and leading IBANs must be stripped."""
-    from custom_components.fints.analytics import detect_subscriptions
+    from custom_components.finance_hub.analytics import detect_subscriptions
 
     txs = [
         {

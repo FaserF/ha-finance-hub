@@ -1,6 +1,6 @@
 {
-  "domain": "fints",
-  "name": "Finance & Banking Hub (FinTS, PSD2, Trade Republic)",
+  "domain": "finance_hub",
+  "name": "Finance & Banking Hub",
   "categories": [
     "finance"
   ],
@@ -12,9 +12,9 @@
     "file_upload",
     "http"
   ],
-  "documentation": "https://github.com/FaserF/ha-fints",
+  "documentation": "https://github.com/FaserF/ha-finance-hub",
   "iot_class": "cloud_polling",
-  "issue_tracker": "https://github.com/FaserF/ha-fints/issues",
+  "issue_tracker": "https://github.com/FaserF/ha-finance-hub/issues",
   "quality_scale": "platinum",
   "requirements": [
     "fints>=3.1.0",

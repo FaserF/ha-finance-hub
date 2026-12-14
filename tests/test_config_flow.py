@@ -5,8 +5,11 @@ from unittest.mock import AsyncMock, patch
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
-from custom_components.fints.config_flow import FinTSConfigFlow, FinTSOptionsFlowHandler
-from custom_components.fints.const import (
+from custom_components.finance_hub.config_flow import (
+    FinTSConfigFlow,
+    FinTSOptionsFlowHandler,
+)
+from custom_components.finance_hub.const import (
     CONF_BANK_CODE,
     CONF_LOGIN,
     CONF_PIN,
@@ -40,7 +43,7 @@ async def test_config_flow_user_success(mock_hass):
     }
 
     with patch(
-        "custom_components.fints.config_flow.FinTSClient.async_connect_and_test",
+        "custom_components.finance_hub.config_flow.FinTSClient.async_connect_and_test",
         AsyncMock(return_value=[]),
     ):
         result = await flow.async_step_fints_setup(user_input)
@@ -62,7 +65,7 @@ async def test_config_flow_user_invalid_auth(mock_hass):
     }
 
     with patch(
-        "custom_components.fints.config_flow.FinTSClient.async_connect_and_test",
+        "custom_components.finance_hub.config_flow.FinTSClient.async_connect_and_test",
         AsyncMock(side_effect=ConfigEntryAuthFailed("Invalid PIN")),
     ):
         result = await flow.async_step_fints_setup(user_input)
@@ -83,7 +86,7 @@ async def test_config_flow_user_cannot_connect(mock_hass):
     }
 
     with patch(
-        "custom_components.fints.config_flow.FinTSClient.async_connect_and_test",
+        "custom_components.finance_hub.config_flow.FinTSClient.async_connect_and_test",
         AsyncMock(side_effect=UpdateFailed("Timeout")),
     ):
         result = await flow.async_step_fints_setup(user_input)
@@ -104,7 +107,7 @@ async def test_config_flow_reauth(mock_hass, mock_config_entry):
     assert result["step_id"] == "reauth_confirm"
 
     with patch(
-        "custom_components.fints.config_flow.FinTSClient.async_connect_and_test",
+        "custom_components.finance_hub.config_flow.FinTSClient.async_connect_and_test",
         AsyncMock(return_value=[]),
     ):
         confirm_result = await flow.async_step_reauth_confirm({CONF_PIN: "new_secret"})
@@ -152,7 +155,7 @@ async def test_config_flow_import_success(mock_hass):
     }
 
     with patch(
-        "custom_components.fints.config_flow.FinTSClient.async_connect_and_test",
+        "custom_components.finance_hub.config_flow.FinTSClient.async_connect_and_test",
         AsyncMock(return_value=[]),
     ):
         result = await flow.async_step_import(yaml_input)

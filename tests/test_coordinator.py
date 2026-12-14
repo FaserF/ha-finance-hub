@@ -3,7 +3,7 @@
 from datetime import timedelta
 from unittest.mock import AsyncMock, patch
 
-from custom_components.fints.coordinator import FinTSDataUpdateCoordinator
+from custom_components.finance_hub.coordinator import FinTSDataUpdateCoordinator
 
 
 async def test_coordinator_init_and_update(mock_hass, mock_config_entry):

@@ -2,8 +2,8 @@
 
 from unittest.mock import MagicMock
 
-from custom_components.fints.fints_banks import resolve_bank_website_url
-from custom_components.fints.helpers import (
+from custom_components.finance_hub.fints_banks import resolve_bank_website_url
+from custom_components.finance_hub.helpers import (
     get_account_device_info,
     get_bank_device_info,
     get_integration_version,
@@ -60,7 +60,7 @@ def test_device_info(mock_config_entry):
     """Test device info builders."""
     bank_info = get_bank_device_info(mock_config_entry, "1.0.0")
     assert (
-        "fints",
+        "finance_hub",
         mock_config_entry.entry_id,
     ) in bank_info["identifiers"]
     assert "37050198" in bank_info["name"]
@@ -74,7 +74,7 @@ def test_device_info(mock_config_entry):
         via_device_id="bank_dev_123",
     )
     assert (
-        "fints",
+        "finance_hub",
         f"{mock_config_entry.entry_id}_DE89370501980000012345",
     ) in acc_info["identifiers"]
     assert acc_info["parent_device_id"] == "bank_dev_123"

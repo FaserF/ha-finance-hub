@@ -23,21 +23,18 @@ from .const import (
     ATTR_ACCOUNT,
     ATTR_ACCOUNT_NUMBER,
     ATTR_ACCOUNT_TYPE,
-    ATTR_APPLICANT_NAME,
     ATTR_BALANCE_DATE,
     ATTR_BANK,
     ATTR_BANK_CODE,
     ATTR_BANK_NAME,
     ATTR_BIC,
     ATTR_CURRENCY,
-    ATTR_DATE,
     ATTR_HOLDINGS,
     ATTR_HOLDINGS_COUNT,
     ATTR_IBAN,
     ATTR_LAST_UPDATE,
     ATTR_OWNER_NAME,
     ATTR_PRODUCT_NAME,
-    ATTR_PURPOSE,
     ATTR_SCHEDULED_DEBITS_COUNT,
     ATTR_STATUS,
     ATTR_SUBACCOUNT,
@@ -52,7 +49,6 @@ from .const import (
     CONF_PIN,
     CONF_PRODUCT_ID,
     CONF_SERVER,
-    CONF_TR_PHONE_NUMBER,
     CONNECTION_TYPE_ENABLE_BANKING,
     CONNECTION_TYPE_HUB,
     CONNECTION_TYPE_TR_NATIVE,
@@ -67,6 +63,27 @@ from .helpers import (
     get_bank_device_info,
     get_integration_version,
     mask_iban,
+)
+from .providers import (
+    CONNECTION_TYPE_ALPACA,
+    CONNECTION_TYPE_FINANZFLUSS,
+    CONNECTION_TYPE_TRADING212,
+)
+from .providers.alpaca import ALPACA_SENSOR_SPECS, AlpacaCoordinator, AlpacaSensor
+from .providers.finanzfluss import (
+    FF_SENSOR_SPECS,
+    FinanzflussCoordinator,
+    FinanzflussSensor,
+)
+from .providers.trading212 import (
+    T212_SENSOR_SPECS,
+    Trading212Coordinator,
+    Trading212Sensor,
+)
+from .sensor_extra import (
+    TR_SENSOR_SPECS,
+    FinTSLastTransactionSensor,  # noqa: F401
+    TradeRepublicNativeSensor,
 )
 from .traderepublic_coordinator import TradeRepublicNativeCoordinator
 
@@ -118,6 +135,33 @@ async def async_setup_entry(
     conn_type = entry.data.get(CONF_CONNECTION_TYPE)
     if conn_type == CONNECTION_TYPE_HUB:
         async_add_entities(build_analytics_sensors(None, entry, version, hass=hass))
+        return
+    if conn_type == CONNECTION_TYPE_TRADING212:
+        t212_coord: Trading212Coordinator = hass.data[DOMAIN][entry.entry_id]
+        async_add_entities(
+            [
+                Trading212Sensor(t212_coord, entry, version, spec)
+                for spec in T212_SENSOR_SPECS
+            ]
+        )
+        return
+    if conn_type == CONNECTION_TYPE_ALPACA:
+        alp_coord: AlpacaCoordinator = hass.data[DOMAIN][entry.entry_id]
+        async_add_entities(
+            [
+                AlpacaSensor(alp_coord, entry, version, spec)
+                for spec in ALPACA_SENSOR_SPECS
+            ]
+        )
+        return
+    if conn_type == CONNECTION_TYPE_FINANZFLUSS:
+        ff_coord: FinanzflussCoordinator = hass.data[DOMAIN][entry.entry_id]
+        async_add_entities(
+            [
+                FinanzflussSensor(ff_coord, entry, version, spec)
+                for spec in FF_SENSOR_SPECS
+            ]
+        )
         return
     if conn_type == CONNECTION_TYPE_TR_NATIVE:
         tr_coord: TradeRepublicNativeCoordinator = hass.data[DOMAIN][entry.entry_id]
@@ -552,197 +596,3 @@ class FinTSHoldingsAccountSensor(
                 attributes[f"{name} profit_loss_pct"] = h.get("profit_loss_percent")
 
         return attributes
-
-
-class FinTSLastTransactionSensor(
-    CoordinatorEntity[FinTSDataUpdateCoordinator], SensorEntity
-):
-    """Sensor tracking the last transaction of an account."""
-
-    _attr_device_class = SensorDeviceClass.MONETARY
-    _attr_icon = "mdi:swap-horizontal"
-
-    def __init__(
-        self,
-        coordinator: FinTSDataUpdateCoordinator,
-        entry: ConfigEntry,
-        account_key: str,
-        version: str,
-    ) -> None:
-        """Initialize the last transaction sensor."""
-        super().__init__(coordinator)
-        self.entry = entry
-        self.account_key = account_key
-        self._attr_unique_id = f"{entry.entry_id}_{account_key}_last_transaction"
-
-        account = (
-            coordinator.data.get("accounts", {}).get(account_key, {})
-            if coordinator.data
-            else {}
-        )
-        iban = account.get("iban", account_key)
-        masked = mask_iban(iban)
-        via_id = (
-            get_bank_device_id(coordinator.hass, entry, version)
-            if coordinator.hass is not None
-            else None
-        )
-        custom_name = entry.data.get("account_names", {}).get(
-            account_key
-        ) or entry.options.get("account_names", {}).get(account_key)
-        if custom_name:
-            self._attr_name = f"Last Transaction {custom_name}"
-        else:
-            self._attr_name = (
-                "Last Transaction"
-                if via_id is not None
-                else f"Last Transaction {masked}"
-            )
-
-        self._attr_device_info = get_account_device_info(
-            entry,
-            iban=iban or account_key,
-            bic=account.get("bic"),
-            bank_code=account.get("blz"),
-            version=version,
-            via_device_id=via_id,
-        )
-
-    @property
-    def available(self) -> bool:
-        """Return True if account exists in coordinator data."""
-        return (
-            self.coordinator.data is not None
-            and self.account_key in self.coordinator.data.get("accounts", {})
-        )
-
-    @property
-    def _account_data(self) -> dict[str, Any]:
-        """Get account dictionary from coordinator data."""
-        if not self.coordinator.data:
-            return {}
-        return self.coordinator.data.get("accounts", {}).get(self.account_key, {})
-
-    @property
-    def _last_tx(self) -> dict[str, Any] | None:
-        """Get last transaction dictionary."""
-        return self._account_data.get("last_transaction")
-
-    @property
-    def native_value(self) -> float:
-        """Return the transaction amount (0.0 if none recorded)."""
-        tx = self._last_tx
-        if not tx:
-            return 0.0
-        return float(tx.get("amount", 0.0))
-
-    @property
-    def native_unit_of_measurement(self) -> str:
-        """Return the transaction currency."""
-        tx = self._last_tx
-        if not tx:
-            return str(self._account_data.get("currency", "EUR"))
-        return str(tx.get("currency", "EUR"))
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """Return transaction details."""
-        tx = self._last_tx or {}
-        return {
-            ATTR_IBAN: mask_iban(self._account_data.get("iban", self.account_key)),
-            ATTR_DATE: tx.get("date") or "None",
-            ATTR_PURPOSE: tx.get("purpose") or "None",
-            ATTR_APPLICANT_NAME: tx.get("applicant_name") or "None",
-        }
-
-
-TR_SENSOR_SPECS: tuple[
-    tuple[str, str, str, str | None, SensorDeviceClass | None], ...
-] = (
-    (
-        "net_value",
-        "Total Account Value",
-        "mdi:chart-line",
-        "EUR",
-        SensorDeviceClass.MONETARY,
-    ),
-    ("available_cash", "Cash Balance", "mdi:cash", "EUR", SensorDeviceClass.MONETARY),
-    (
-        "invested_capital",
-        "Invested Capital",
-        "mdi:piggy-bank",
-        "EUR",
-        SensorDeviceClass.MONETARY,
-    ),
-    (
-        "total_profit",
-        "Total Return",
-        "mdi:trending-up",
-        "EUR",
-        SensorDeviceClass.MONETARY,
-    ),
-    ("total_profit_percent", "Total Return %", "mdi:percent", "%", None),
-    (
-        "exemption_total",
-        "Exemption Limit",
-        "mdi:shield-check",
-        "EUR",
-        SensorDeviceClass.MONETARY,
-    ),
-    (
-        "exemption_used",
-        "Exemption Used",
-        "mdi:shield-half-full",
-        "EUR",
-        SensorDeviceClass.MONETARY,
-    ),
-    ("savings_plans_count", "Active Savings Plans", "mdi:calendar-sync", None, None),
-)
-
-
-class TradeRepublicNativeSensor(
-    CoordinatorEntity[TradeRepublicNativeCoordinator], SensorEntity
-):
-    """Unified sensor for native Trade Republic accounts inside ha-fints."""
-
-    _attr_has_entity_name = True
-
-    def __init__(
-        self,
-        coordinator: TradeRepublicNativeCoordinator,
-        entry: ConfigEntry,
-        version: str,
-        spec: tuple[str, str, str, str | None, SensorDeviceClass | None],
-    ) -> None:
-        super().__init__(coordinator)
-        self._key, name, icon, unit, dev_cls = spec
-        phone = str(entry.data.get(CONF_TR_PHONE_NUMBER, entry.entry_id))
-        self._attr_unique_id = f"{entry.entry_id}_tr_{self._key}"
-        self._attr_name = name
-        self._attr_icon = icon
-        self._attr_native_unit_of_measurement = unit
-        self._attr_device_class = dev_cls
-        if dev_cls == SensorDeviceClass.MONETARY:
-            self._attr_state_class = SensorStateClass.TOTAL
-        elif unit == "%" or unit is None:
-            self._attr_state_class = SensorStateClass.MEASUREMENT
-        self._attr_device_info = get_bank_device_info(
-            bank_code=f"tr_{phone.replace('+', '')}",
-            bank_name=f"Trade Republic ({phone})",
-            version=version,
-        )
-
-    @property
-    def native_value(self) -> Any:
-        if not self.coordinator.data:
-            return None
-        return self.coordinator.data.get(self._key)
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any] | None:
-        if self._key == "net_value" and self.coordinator.data:
-            return {
-                "positions": list(self.coordinator.data.get("positions") or [])[:30],
-                "last_success": self.coordinator.data.get("last_success"),
-            }
-        return None

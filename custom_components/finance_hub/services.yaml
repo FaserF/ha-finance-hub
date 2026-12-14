@@ -221,3 +221,138 @@ get_status_protocol:
       required: false
       selector:
         text: {}
+
+
+trading212_cancel_order:
+  name: Trading 212 Cancel Order
+  description: Cancel a specific open Trading 212 order by order ID.
+  fields:
+    order_id:
+      required: true
+      selector:
+        text: {}
+    entry_id:
+      required: false
+      selector:
+        text: {}
+
+trading212_cancel_all_orders:
+  name: Trading 212 Cancel All Orders
+  description: Cancel all open Trading 212 orders.
+  fields:
+    entry_id:
+      required: false
+      selector:
+        text: {}
+
+alpaca_place_order:
+  name: Alpaca Place Order (Paper Trading default)
+  description: Place a buy or sell order on Alpaca Markets (requires confirm_live=true for live accounts).
+  fields:
+    entry_id:
+      required: false
+      selector:
+        text: {}
+    symbol:
+      required: true
+      selector:
+        text: {}
+    side:
+      required: true
+      selector:
+        select:
+          options: [buy, sell]
+    order_type:
+      required: true
+      selector:
+        select:
+          options: [market, limit, stop, stop_limit]
+    time_in_force:
+      required: true
+      selector:
+        select:
+          options: [day, gtc, ioc, fok]
+    qty:
+      required: false
+      selector:
+        number:
+          min: 0
+          step: 0.001
+          mode: box
+    notional:
+      required: false
+      selector:
+        number:
+          min: 0
+          step: 0.01
+          mode: box
+    limit_price:
+      required: false
+      selector:
+        number:
+          min: 0
+          step: 0.01
+          mode: box
+    stop_price:
+      required: false
+      selector:
+        number:
+          min: 0
+          step: 0.01
+          mode: box
+    confirm_live:
+      required: false
+      default: false
+      selector:
+        boolean: {}
+
+alpaca_cancel_order:
+  name: Alpaca Cancel Order
+  description: Cancel an open Alpaca Markets order by ID.
+  fields:
+    entry_id:
+      required: false
+      selector:
+        text: {}
+    order_id:
+      required: true
+      selector:
+        text: {}
+    confirm_live:
+      required: false
+      default: false
+      selector:
+        boolean: {}
+
+alpaca_close_position:
+  name: Alpaca Close Position
+  description: Close an open Alpaca Markets position.
+  fields:
+    entry_id:
+      required: false
+      selector:
+        text: {}
+    symbol:
+      required: true
+      selector:
+        text: {}
+    qty:
+      required: false
+      selector:
+        number:
+          min: 0
+          step: 0.001
+          mode: box
+    percentage:
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 100
+          step: 1
+          mode: slider
+    confirm_live:
+      required: false
+      default: false
+      selector:
+        boolean: {}

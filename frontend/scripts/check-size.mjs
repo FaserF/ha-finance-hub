@@ -2,8 +2,8 @@ import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 for (const { file, maxKb, label } of [
-  { file: "../custom_components/fints/static/dashboard/fints.js", maxKb: 40, label: "dashboard" },
-  { file: "../custom_components/fints/static/panel/fints-panel.js", maxKb: 80, label: "panel" }
+  { file: "../custom_components/finance_hub/static/dashboard/finance-hub.js", maxKb: 40, label: "dashboard" },
+  { file: "../custom_components/finance_hub/static/panel/finance-hub-panel.js", maxKb: 80, label: "panel" }
 ]) {
   const gz = join(process.cwd(), `${file}.gz`);
   const br = join(process.cwd(), `${file}.br`);

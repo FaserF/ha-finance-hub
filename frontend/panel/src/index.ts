@@ -5,7 +5,7 @@ import type { CopilotSnapshot, HassLike, SnapshotPoint } from "../../shared/type
 const eur = (n: number): string =>
   new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(n || 0);
 
-@customElement("fints-copilot-panel")
+@customElement("finance-hub-panel")
 export class FinTSCopilotPanel extends LitElement {
   @property({ attribute: false }) public hass?: HassLike;
   @state() private _tab: "overview" | "portfolio" | "cashflow" | "accounts" = "overview";
@@ -57,7 +57,7 @@ export class FinTSCopilotPanel extends LitElement {
     this._busy = true;
     this._error = "";
     try {
-      this._snap = await this.hass.callWS<CopilotSnapshot>({ type: "fints/copilot_snapshot" });
+      this._snap = await this.hass.callWS<CopilotSnapshot>({ type: "finance_hub/copilot_snapshot" });
     } catch (err) {
       this._error = err instanceof Error ? err.message : String(err);
     } finally {
@@ -69,7 +69,7 @@ export class FinTSCopilotPanel extends LitElement {
     if (!this.hass) return;
     this._busy = true;
     try {
-      await this.hass.callWS({ type: "fints/sync_now" });
+      await this.hass.callWS({ type: "finance_hub/sync_now" });
       await this._load();
     } finally {
       this._busy = false;
@@ -246,6 +246,16 @@ export class FinTSCopilotPanel extends LitElement {
             </div>
           `
         : ""}
+      ${(this._snap?.portfolio?.deduplicated_accounts?.length ?? 0) > 0
+        ? html`
+            <div class="card">
+              <strong>Deduplicated Sources (Auto-Merged)</strong>
+              <div class="k" style="margin-top:6px;">
+                ${(this._snap?.portfolio?.deduplicated_accounts ?? []).join(" · ")}
+              </div>
+            </div>
+          `
+        : ""}
       <div class="grid">
         ${(this._snap?.accounts ?? []).map((a) => html`
           <div class="card">
@@ -277,7 +287,7 @@ export class FinTSCopilotPanel extends LitElement {
     this._msg = "";
     try {
       const res = await this.hass.callWS<{ process_id: string; required_action?: string }>({
-        type: "fints/tr_login_init",
+        type: "finance_hub/tr_login_init",
         phone_number: phone,
         pin: this._trPin.trim(),
       });
@@ -298,7 +308,7 @@ export class FinTSCopilotPanel extends LitElement {
     this._error = "";
     try {
       await this.hass.callWS({
-        type: "fints/tr_login_verify",
+        type: "finance_hub/tr_login_verify",
         process_id: this._trProcessId,
         code: this._trCode.trim(),
         phone_number: phone,
@@ -321,7 +331,7 @@ export class FinTSCopilotPanel extends LitElement {
     this._error = "";
     try {
       await this.hass.callWS({
-        type: "fints/tr_set_cookie",
+        type: "finance_hub/tr_set_cookie",
         session_token: this._trCookie.trim(),
         refresh_token: this._trRefresh.trim(),
       });

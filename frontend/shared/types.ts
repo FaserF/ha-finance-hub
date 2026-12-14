@@ -32,6 +32,7 @@ export interface CopilotSnapshot {
     stocks_total: number;
     crypto_total: number;
     all_positions?: Array<{ name?: string; isin?: string; value?: number; asset_class?: string; gain_pct?: number }>;
+    deduplicated_accounts?: string[];
   };
   analytics: {
     monthly_income?: number;

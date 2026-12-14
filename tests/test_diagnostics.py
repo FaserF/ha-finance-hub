@@ -2,9 +2,9 @@
 
 from datetime import UTC, datetime
 
-from custom_components.fints.const import DOMAIN
-from custom_components.fints.coordinator import FinTSDataUpdateCoordinator
-from custom_components.fints.diagnostics import async_get_config_entry_diagnostics
+from custom_components.finance_hub.const import DOMAIN
+from custom_components.finance_hub.coordinator import FinTSDataUpdateCoordinator
+from custom_components.finance_hub.diagnostics import async_get_config_entry_diagnostics
 
 
 async def test_diagnostics_redaction(mock_hass, mock_config_entry):

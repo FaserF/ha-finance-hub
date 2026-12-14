@@ -106,6 +106,39 @@
         "data": {
           "code": "Bestätigungscode"
         }
+      },
+      "trading212": {
+        "title": "Trading 212 (Native API)",
+        "description": "Verbinde dein Trading 212 Konto mit API-Key und Secret.",
+        "data": {
+          "api_key": "API-Key",
+          "api_secret": "API-Secret",
+          "environment": "Umgebung"
+        }
+      },
+      "alpaca": {
+        "title": "Alpaca Markets",
+        "description": "Verbinde Alpaca Markets (für Order-/Write-Services wird Paper Trading empfohlen).",
+        "data": {
+          "api_key_id": "API-Key-ID",
+          "api_secret_key": "API-Secret-Key",
+          "trading_mode": "Handelsmodus"
+        }
+      },
+      "finanzfluss": {
+        "title": "Finanzfluss Copilot",
+        "description": "Verbinde Finanzfluss Copilot, um Banken ohne FinTS/PSD2 einzubinden (automatische Deduplizierung aktiv).",
+        "data": {
+          "email": "E-Mail",
+          "password": "Passwort"
+        }
+      },
+      "finanzfluss_otp": {
+        "title": "Finanzfluss 2FA-Bestätigung",
+        "description": "Gib deinen Finanzfluss 2FA-Code ein.",
+        "data": {
+          "otp_code": "OTP-Code"
+        }
       }
     },
     "error": {
@@ -249,6 +282,10 @@
     "tr_migrated_to_fints": {
       "title": "Trade Republic in Finance & Banking Hub migriert",
       "description": "Dein Trade Republic Konto ({phone}) wurde automatisch in **Finance & Banking Hub (`fints`)** migriert und der alte `traderepublic`-Eintrag deaktiviert, um doppelte Abfragen zu vermeiden. Du kannst die alte `ha-traderepublic`-Integration jetzt deinstallieren."
+    },
+    "legacy_migrated": {
+      "title": "In Finance & Banking Hub migriert",
+      "description": "`{source}` wurde automatisch in **Finance & Banking Hub** migriert und der alte Eintrag deaktiviert, um doppelte Abfragen zu vermeiden. Die alte Einzel-Integration kann nun deinstalliert werden."
     }
   },
   "services": {

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-DOMAIN = "fints"
+DOMAIN = "finance_hub"
 
 # Configuration keys
 CONF_BANK_CODE = "bank_code"

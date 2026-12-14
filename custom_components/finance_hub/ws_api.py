@@ -22,6 +22,11 @@ from .const import (
     DOMAIN,
 )
 from .hub_coordinator import HUB_COORDINATOR_KEY
+from .providers import (
+    CONNECTION_TYPE_ALPACA,
+    CONNECTION_TYPE_FINANZFLUSS,
+    CONNECTION_TYPE_TRADING212,
+)
 from .traderepublic_api import CannotConnectError, InvalidAuthError, OTPRequiredError
 from .traderepublic_auth import async_web_login_init, async_web_login_verify
 
@@ -74,7 +79,7 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
     except ImportError:
         return
 
-    @websocket_api.websocket_command({"type": "fints/copilot_snapshot"})
+    @websocket_api.websocket_command({"type": "finance_hub/copilot_snapshot"})
     @websocket_api.async_response
     async def ws_copilot_snapshot(
         hass: HomeAssistant,
@@ -138,7 +143,51 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
 
             if coord is None or not getattr(coord, "data", None):
                 continue
-            bank = str(coord.data.get("bank_name") or entry.title or "FinTS")
+            cdata = coord.data
+            if ctype == CONNECTION_TYPE_TRADING212:
+                accounts.append(
+                    {
+                        "name": entry.title or "Trading 212 Cash",
+                        "bank": "Trading 212",
+                        "type": ctype,
+                        "balance": float(cdata.get("free_cash") or 0),
+                        "currency": str(cdata.get("currency") or "EUR"),
+                        "online": online,
+                    }
+                )
+                continue
+            if ctype == CONNECTION_TYPE_ALPACA:
+                accounts.append(
+                    {
+                        "name": entry.title or "Alpaca Cash",
+                        "bank": "Alpaca Markets",
+                        "type": ctype,
+                        "balance": float(cdata.get("cash") or 0),
+                        "currency": str(cdata.get("currency") or "USD"),
+                        "online": online,
+                    }
+                )
+                continue
+            if ctype == CONNECTION_TYPE_FINANZFLUSS:
+                for acc in cdata.get("accounts") or []:
+                    if not isinstance(acc, dict):
+                        continue
+                    accounts.append(
+                        {
+                            "name": str(acc.get("name") or "Finanzfluss Account"),
+                            "bank": str(
+                                acc.get("institution")
+                                or acc.get("bank_name")
+                                or "Finanzfluss"
+                            ),
+                            "type": ctype,
+                            "balance": float(acc.get("balance") or 0),
+                            "currency": str(acc.get("currency") or "EUR"),
+                            "online": online,
+                        }
+                    )
+                continue
+            bank = str(cdata.get("bank_name") or entry.title or "FinTS")
             for acc in (coord.data.get("accounts") or {}).values():
                 accounts.append(
                     {
@@ -167,7 +216,7 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
             },
         )
 
-    @websocket_api.websocket_command({"type": "fints/sync_now"})
+    @websocket_api.websocket_command({"type": "finance_hub/sync_now"})
     @websocket_api.async_response
     async def ws_sync_now(
         hass: HomeAssistant,
@@ -182,7 +231,7 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
         connection.send_result(msg["id"], {"ok": True})
 
     login_init_schema: dict[Any, Any] = {
-        "type": "fints/tr_login_init",
+        "type": "finance_hub/tr_login_init",
         vol.Required("phone_number"): str,
         vol.Required("pin"): str,
     }
@@ -239,7 +288,7 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
             keeper.update_tokens(session_token, refresh_token or None)
 
     login_verify_schema: dict[Any, Any] = {
-        "type": "fints/tr_login_verify",
+        "type": "finance_hub/tr_login_verify",
         vol.Required("process_id"): str,
         vol.Optional("code", default=""): str,
         vol.Optional("phone_number", default=""): str,
@@ -285,7 +334,7 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
         connection.send_result(msg["id"], {"ok": True})
 
     set_cookie_schema: dict[Any, Any] = {
-        "type": "fints/tr_set_cookie",
+        "type": "finance_hub/tr_set_cookie",
         vol.Required("session_token"): str,
         vol.Optional("refresh_token", default=""): str,
         vol.Optional("entry_id"): str,

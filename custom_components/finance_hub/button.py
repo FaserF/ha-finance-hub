@@ -16,6 +16,11 @@ from .const import (
 )
 from .coordinator import FinTSDataUpdateCoordinator
 from .helpers import get_bank_device_info, get_integration_version
+from .providers import (
+    CONNECTION_TYPE_ALPACA,
+    CONNECTION_TYPE_FINANZFLUSS,
+    CONNECTION_TYPE_TRADING212,
+)
 
 
 async def async_setup_entry(
@@ -27,6 +32,9 @@ async def async_setup_entry(
     if entry.data.get(CONF_CONNECTION_TYPE) in (
         CONNECTION_TYPE_HUB,
         CONNECTION_TYPE_TR_NATIVE,
+        CONNECTION_TYPE_TRADING212,
+        CONNECTION_TYPE_ALPACA,
+        CONNECTION_TYPE_FINANZFLUSS,
     ):
         return
     coordinator: FinTSDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]

@@ -3,10 +3,10 @@
 from datetime import UTC, datetime
 from unittest.mock import MagicMock
 
-from custom_components.fints.binary_sensor import FinTSConnectionBinarySensor
-from custom_components.fints.const import DOMAIN
-from custom_components.fints.coordinator import FinTSDataUpdateCoordinator
-from custom_components.fints.sensor import (
+from custom_components.finance_hub.binary_sensor import FinTSConnectionBinarySensor
+from custom_components.finance_hub.const import DOMAIN
+from custom_components.finance_hub.coordinator import FinTSDataUpdateCoordinator
+from custom_components.finance_hub.sensor import (
     FinTSAccountBalanceSensor,
     FinTSHoldingsAccountSensor,
     FinTSLastTransactionSensor,

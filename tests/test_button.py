@@ -2,9 +2,9 @@
 
 from unittest.mock import AsyncMock
 
-from custom_components.fints.button import FinTSSyncButton, async_setup_entry
-from custom_components.fints.const import DOMAIN
-from custom_components.fints.coordinator import FinTSDataUpdateCoordinator
+from custom_components.finance_hub.button import FinTSSyncButton, async_setup_entry
+from custom_components.finance_hub.const import DOMAIN
+from custom_components.finance_hub.coordinator import FinTSDataUpdateCoordinator
 
 
 async def test_button_setup_and_press(mock_hass, mock_config_entry):

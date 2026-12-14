@@ -1,5 +1,5 @@
 [project]
-name = "ha-fints"
+name = "ha-finance-hub"
 version = "1.0.0"
 description = "Home Assistant integration for FinTS / HBCI online banking."
 authors = [

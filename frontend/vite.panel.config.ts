@@ -4,10 +4,10 @@ import { compression } from "vite-plugin-compression2";
 export default defineConfig({
   base: "./",
   build: {
-    outDir: "../custom_components/fints/static/panel",
+    outDir: "../custom_components/finance_hub/static/panel",
     emptyOutDir: true,
     target: "es2021",
-    lib: { entry: "panel/src/index.ts", formats: ["es"], fileName: () => "fints-panel.js" },
+    lib: { entry: "panel/src/index.ts", formats: ["es"], fileName: () => "finance-hub-panel.js" },
     rollupOptions: { output: { chunkFileNames: "chunks/[name]-[hash].js" } }
   },
   plugins: [

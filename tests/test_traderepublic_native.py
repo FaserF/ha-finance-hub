@@ -9,8 +9,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from custom_components.fints import async_update_listener
-from custom_components.fints.const import (
+from custom_components.finance_hub import async_update_listener
+from custom_components.finance_hub.const import (
     CONF_CONNECTION_TYPE,
     CONF_PIN,
     CONF_TR_PHONE_NUMBER,
@@ -18,9 +18,9 @@ from custom_components.fints.const import (
     CONF_TR_SESSION_TOKEN,
     CONNECTION_TYPE_TR_NATIVE,
 )
-from custom_components.fints.traderepublic_flow import TradeRepublicFlowMixin
-from custom_components.fints.traderepublic_keeper import TradeRepublicWSKeeper
-from custom_components.fints.traderepublic_migration import (
+from custom_components.finance_hub.traderepublic_flow import TradeRepublicFlowMixin
+from custom_components.finance_hub.traderepublic_keeper import TradeRepublicWSKeeper
+from custom_components.finance_hub.traderepublic_migration import (
     async_migrate_legacy_traderepublic,
 )
 
@@ -92,11 +92,11 @@ async def test_migrate_legacy_traderepublic_entry() -> None:
     mock_store.async_load = AsyncMock(return_value=None)
     with (
         patch(
-            "custom_components.fints.traderepublic_migration.storage.Store",
+            "custom_components.finance_hub.traderepublic_migration.storage.Store",
             return_value=mock_store,
         ),
         patch(
-            "custom_components.fints.traderepublic_migration.ir.async_create_issue"
+            "custom_components.finance_hub.traderepublic_migration.ir.async_create_issue"
         ) as mock_issue,
     ):
         count = await async_migrate_legacy_traderepublic(hass)
@@ -128,7 +128,7 @@ async def test_ws_keeper_rotation_and_skip_reload() -> None:
     mock_store = MagicMock()
     mock_store.async_save = AsyncMock()
     with patch(
-        "custom_components.fints.traderepublic_keeper.storage.Store",
+        "custom_components.finance_hub.traderepublic_keeper.storage.Store",
         return_value=mock_store,
     ):
         keeper = TradeRepublicWSKeeper(
@@ -140,7 +140,7 @@ async def test_ws_keeper_rotation_and_skip_reload() -> None:
             refresh_token="ref_1",
         )
     with patch(
-        "custom_components.fints.traderepublic_keeper.async_refresh_session",
+        "custom_components.finance_hub.traderepublic_keeper.async_refresh_session",
         AsyncMock(return_value={"session_token": "sess_2", "refresh_token": "ref_2"}),
     ):
         ok = await keeper.async_rotate_now()
@@ -170,11 +170,11 @@ async def test_tr_native_flow_push_reauth() -> None:
     with (
         patch.dict(sys.modules, {"homeassistant.helpers.aiohttp_client": MagicMock()}),
         patch(
-            "custom_components.fints.traderepublic_flow.async_get_clientsession",
+            "custom_components.finance_hub.traderepublic_flow.async_get_clientsession",
             return_value=MagicMock(),
         ),
         patch(
-            "custom_components.fints.traderepublic_flow.async_web_login_init",
+            "custom_components.finance_hub.traderepublic_flow.async_web_login_init",
             AsyncMock(
                 return_value={
                     "processId": "proc_1",
@@ -183,7 +183,7 @@ async def test_tr_native_flow_push_reauth() -> None:
             ),
         ),
         patch(
-            "custom_components.fints.traderepublic_flow.async_web_login_verify",
+            "custom_components.finance_hub.traderepublic_flow.async_web_login_verify",
             AsyncMock(
                 return_value={
                     "session_token": "sess_new",

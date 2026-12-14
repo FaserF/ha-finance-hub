@@ -5,14 +5,17 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from homeassistant.exceptions import HomeAssistantError
 
-from custom_components.fints.const import (
+from custom_components.finance_hub.const import (
     DOMAIN,
     SERVICE_GET_HOLDINGS,
     SERVICE_GET_TRANSACTIONS,
     SERVICE_SYNC,
 )
-from custom_components.fints.coordinator import FinTSDataUpdateCoordinator
-from custom_components.fints.services import async_setup_services, async_unload_services
+from custom_components.finance_hub.coordinator import FinTSDataUpdateCoordinator
+from custom_components.finance_hub.services import (
+    async_setup_services,
+    async_unload_services,
+)
 
 
 async def test_services_setup_and_sync(mock_hass, mock_config_entry):
@@ -133,4 +136,4 @@ async def test_services_unload(mock_hass):
     """Test unloading services."""
     mock_hass.data[DOMAIN] = {}
     await async_unload_services(mock_hass)
-    assert mock_hass.services.async_remove.call_count == 10
+    assert mock_hass.services.async_remove.call_count == 15

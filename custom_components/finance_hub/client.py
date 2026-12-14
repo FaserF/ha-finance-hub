@@ -6,11 +6,7 @@ import logging
 from datetime import date, timedelta
 from typing import Any
 
-from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
-from homeassistant.helpers.update_coordinator import UpdateFailed
-
-from fints.client import FinTS3PinTanClient  # type: ignore[attr-defined]
+from fints.client import FinTS3PinTanClient
 from fints.exceptions import (
     FinTSClientPINError,
     FinTSClientTemporaryAuthError,
@@ -19,6 +15,9 @@ from fints.exceptions import (
     FinTSSCARequiredError,
     FinTSUnsupportedOperation,
 )
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
+from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from .const import (
     DEFAULT_FETCH_TRANSACTIONS,
@@ -566,30 +565,28 @@ class FinTSClient:
 
         raw_holdings = client.get_holdings(target_account)
         results = []
-        if isinstance(raw_holdings, list):
-            for h in raw_holdings:
-                isin = getattr(h, "ISIN", "") or ""
-                name = getattr(h, "name", "") or "Securities"
-                pieces = float(getattr(h, "pieces", 0.0) or 0.0)
-                m_val = float(getattr(h, "market_value", 0.0) or 0.0)
-                t_val = float(getattr(h, "total_value", 0.0) or (pieces * m_val))
-                curr = getattr(h, "value_symbol", "EUR") or "EUR"
-                val_date = str(getattr(h, "valuation_date", "") or date.today())
-                acq_price = getattr(h, "acquisitionprice", None)
-                acq_float = float(acq_price) if acq_price is not None else None
-
-                results.append(
-                    {
-                        "isin": isin,
-                        "name": name,
-                        "pieces": pieces,
-                        "market_value": m_val,
-                        "total_value": t_val,
-                        "currency": curr,
-                        "valuation_date": val_date,
-                        "acquisition_price": acq_float,
-                    }
-                )
+        for h in raw_holdings if isinstance(raw_holdings, list) else []:
+            pieces = float(getattr(h, "pieces", 0.0) or 0.0)
+            m_val = float(getattr(h, "market_value", 0.0) or 0.0)
+            acq_price = getattr(h, "acquisitionprice", None)
+            results.append(
+                {
+                    "isin": getattr(h, "ISIN", "") or "",
+                    "name": getattr(h, "name", "") or "Securities",
+                    "pieces": pieces,
+                    "market_value": m_val,
+                    "total_value": float(
+                        getattr(h, "total_value", 0.0) or (pieces * m_val)
+                    ),
+                    "currency": getattr(h, "value_symbol", "EUR") or "EUR",
+                    "valuation_date": str(
+                        getattr(h, "valuation_date", "") or date.today()
+                    ),
+                    "acquisition_price": float(acq_price)
+                    if acq_price is not None
+                    else None,
+                }
+            )
         return results
 
     async def async_get_holdings(self, account_identifier: str) -> list[dict[str, Any]]:
@@ -599,7 +596,5 @@ class FinTSClient:
                 self._sync_get_holdings, account_identifier
             )
         except Exception as err:
-            _LOGGER.error(
-                "Failed to fetch holdings for %s: %s", account_identifier, err
-            )
-            raise HomeAssistantError(f"Failed to fetch holdings: {err}") from err
+            _LOGGER.error("Holdings fetch failed (%s): %s", account_identifier, err)
+            raise HomeAssistantError(f"Holdings error: {err}") from err

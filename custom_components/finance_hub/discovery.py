@@ -229,6 +229,10 @@ def _collect_traderepublic(hass: HomeAssistant) -> dict[str, Any]:
             "name": f"{entry.title or 'Trade Republic'} Cash",
             "broker": "Trade Republic",
             "type": "cash",
+            "provider": "native_traderepublic"
+            if ent_domain == DOMAIN
+            else "traderepublic",
+            "online": getattr(coord, "last_update_success", True),
             "balance": round(cash, 2),
             "currency": "EUR",
         }
@@ -248,14 +252,26 @@ def _collect_trading212(hass: HomeAssistant) -> dict[str, Any]:
         "positions": [],
         "accounts": [],
     }
-    entries = hass.config_entries.async_entries("trading212")
-    if not entries:
+    from .const import CONF_CONNECTION_TYPE, DOMAIN
+    from .providers import CONNECTION_TYPE_TRADING212
+
+    native_t212 = [
+        (DOMAIN, e)
+        for e in hass.config_entries.async_entries(DOMAIN)
+        if e.disabled_by is None
+        and e.data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_TRADING212
+    ]
+    legacy_t212 = [
+        ("trading212", e)
+        for e in hass.config_entries.async_entries("trading212")
+        if e.disabled_by is None
+    ]
+    all_t212 = native_t212 + legacy_t212
+    if not all_t212:
         return result
 
-    for entry in entries:
-        if entry.disabled_by is not None:
-            continue
-        coord = _extract_coordinator(hass, "trading212", entry)
+    for ent_domain, entry in all_t212:
+        coord = _extract_coordinator(hass, ent_domain, entry)
         data = getattr(coord, "data", None) if coord is not None else None
         if data is None:
             continue
@@ -296,10 +312,152 @@ def _collect_trading212(hass: HomeAssistant) -> dict[str, Any]:
                 "name": f"{entry.title or 'Trading 212'} Cash",
                 "broker": "Trading 212",
                 "type": "cash",
+                "provider": "native_trading212"
+                if ent_domain == DOMAIN
+                else "trading212",
+                "online": getattr(coord, "last_update_success", True),
                 "balance": round(cash, 2),
                 "currency": "EUR",
             }
         )
+    return result
+
+
+def _collect_alpaca(hass: HomeAssistant) -> dict[str, Any]:
+    """Collect normalized data from active Alpaca Markets entries."""
+    from .const import CONF_CONNECTION_TYPE, DOMAIN
+    from .providers import CONNECTION_TYPE_ALPACA
+
+    result: dict[str, Any] = {
+        "discovered": False,
+        "cash": 0.0,
+        "depot_value": 0.0,
+        "positions": [],
+        "accounts": [],
+    }
+    native = [
+        (DOMAIN, e)
+        for e in hass.config_entries.async_entries(DOMAIN)
+        if e.disabled_by is None
+        and e.data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_ALPACA
+    ]
+    legacy = [
+        ("alpaca_markets", e)
+        for e in hass.config_entries.async_entries("alpaca_markets")
+        if e.disabled_by is None
+    ]
+    for ent_domain, entry in native + legacy:
+        coord = _extract_coordinator(hass, ent_domain, entry)
+        data = getattr(coord, "data", None) if coord is not None else None
+        if not isinstance(data, dict):
+            continue
+        result["discovered"] = True
+        cash = _to_float(data.get("cash"))
+        equity = _to_float(data.get("portfolio_value") or data.get("equity"))
+        depot = max(0.0, equity - cash)
+        raw_pos = data.get("positions") or []
+        positions = [
+            {
+                **_normalize_position(p, "Alpaca Markets"),
+                "provider": "native_alpaca" if ent_domain == DOMAIN else "alpaca",
+            }
+            for p in raw_pos
+            if isinstance(p, dict)
+        ]
+        if depot == 0.0 and positions:
+            depot = sum(float(p["market_value"]) for p in positions)
+        result["cash"] += cash
+        result["depot_value"] += depot
+        result["positions"].extend(positions)
+        result["accounts"].append(
+            {
+                "id": f"alpaca_cash_{entry.entry_id}",
+                "name": f"{entry.title or 'Alpaca'} Cash",
+                "broker": "Alpaca Markets",
+                "type": "cash",
+                "provider": "native_alpaca" if ent_domain == DOMAIN else "alpaca",
+                "online": getattr(coord, "last_update_success", True),
+                "balance": round(cash, 2),
+                "currency": str(data.get("currency") or "USD"),
+            }
+        )
+    return result
+
+
+def _collect_finanzfluss(hass: HomeAssistant) -> dict[str, Any]:
+    """Collect normalized data from active Finanzfluss entries (Tier 4 fallback/enrichment)."""
+    from .const import CONF_CONNECTION_TYPE, DOMAIN
+    from .providers import CONNECTION_TYPE_FINANZFLUSS
+
+    result: dict[str, Any] = {
+        "discovered": False,
+        "cash": 0.0,
+        "depot_value": 0.0,
+        "positions": [],
+        "accounts": [],
+        "exemption_limit": 0.0,
+        "exemption_used": 0.0,
+    }
+    native = [
+        (DOMAIN, e)
+        for e in hass.config_entries.async_entries(DOMAIN)
+        if e.disabled_by is None
+        and e.data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_FINANZFLUSS
+    ]
+    legacy = [
+        ("finanzfluss", e)
+        for e in hass.config_entries.async_entries("finanzfluss")
+        if e.disabled_by is None
+    ]
+    for ent_domain, entry in native + legacy:
+        coord = _extract_coordinator(hass, ent_domain, entry)
+        data = getattr(coord, "data", None) if coord is not None else None
+        if not isinstance(data, dict):
+            continue
+        result["discovered"] = True
+        for acc in data.get("accounts") or []:
+            if not isinstance(acc, dict):
+                continue
+            bal = _to_float(acc.get("balance"))
+            if acc.get("is_depot"):
+                result["depot_value"] += bal
+                continue
+            result["cash"] += bal
+            result["accounts"].append(
+                {
+                    "id": f"ff_{entry.entry_id}_{acc.get('name', 'acc')}",
+                    "name": str(acc.get("name") or "Account"),
+                    "broker": str(acc.get("bank_name") or "Finanzfluss"),
+                    "iban": str(acc.get("iban") or ""),
+                    "account_category": str(acc.get("account_type") or "girokonto"),
+                    "type": "cash",
+                    "provider": "native_finanzfluss"
+                    if ent_domain == DOMAIN
+                    else "finanzfluss",
+                    "online": getattr(coord, "last_update_success", True),
+                    "balance": round(bal, 2),
+                    "currency": str(acc.get("currency") or "EUR"),
+                }
+            )
+        for pos in data.get("positions") or []:
+            if isinstance(pos, dict):
+                result["positions"].append(
+                    {
+                        **_normalize_position(
+                            pos,
+                            str(
+                                pos.get("broker")
+                                or pos.get("bankName")
+                                or "Finanzfluss"
+                            ),
+                        ),
+                        "provider": "native_finanzfluss"
+                        if ent_domain == DOMAIN
+                        else "finanzfluss",
+                    }
+                )
+        result["exemption_limit"] += _to_float(data.get("exemption_total"))
+        result["exemption_used"] += _to_float(data.get("exemption_used"))
     return result
 
 
@@ -349,6 +507,32 @@ def discover_external_brokers(
             total_depot += t212["depot_value"]
             all_positions.extend(t212["positions"])
             all_accounts.extend(t212["accounts"])
+
+    alp = _collect_alpaca(hass)
+    if alp["discovered"]:
+        brokers["alpaca"] = {
+            "cash": round(alp["cash"], 2),
+            "depot_value": round(alp["depot_value"], 2),
+            "positions_count": len(alp["positions"]),
+        }
+        total_cash += alp["cash"]
+        total_depot += alp["depot_value"]
+        all_positions.extend(alp["positions"])
+        all_accounts.extend(alp["accounts"])
+
+    ff = _collect_finanzfluss(hass)
+    if ff["discovered"]:
+        brokers["finanzfluss"] = {
+            "cash": round(ff["cash"], 2),
+            "depot_value": round(ff["depot_value"], 2),
+            "positions_count": len(ff["positions"]),
+        }
+        total_cash += ff["cash"]
+        total_depot += ff["depot_value"]
+        exemption_limit += ff["exemption_limit"]
+        exemption_used += ff["exemption_used"]
+        all_positions.extend(ff["positions"])
+        all_accounts.extend(ff["accounts"])
 
     return {
         "brokers": brokers,

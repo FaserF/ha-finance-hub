@@ -1,0 +1,197 @@
+"""Dynamic cross-source deduplication & field-merge engine."""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+SOURCE_PRIORITY: dict[str, int] = {
+    "native_traderepublic": 1,
+    "native_trading212": 1,
+    "native_alpaca": 1,
+    "traderepublic": 1,
+    "trading212": 1,
+    "alpaca": 1,
+    "fints": 2,
+    "enable_banking": 3,
+    "psd2": 3,
+    "psd2_fallback": 3,
+    "native_finanzfluss": 4,
+    "finanzfluss": 4,
+    "manual": 5,
+}
+
+_INSTITUTION_ALIASES: tuple[tuple[str, str], ...] = (
+    ("traderepublic", "traderepublic"),
+    ("trade republic", "traderepublic"),
+    ("trading212", "trading212"),
+    ("trading 212", "trading212"),
+    ("alpaca", "alpaca"),
+    ("ing-diba", "ing"),
+    ("ing diba", "ing"),
+    ("ing ", "ing"),
+    ("revolut", "revolut"),
+    ("dkb", "dkb"),
+    ("c24", "c24"),
+    ("n26", "n26"),
+    ("comdirect", "comdirect"),
+    ("consors", "consorsbank"),
+    ("sparkasse", "sparkasse"),
+    ("volksbank", "volksbank"),
+    ("deutsche bank", "deutsche_bank"),
+    ("commerzbank", "commerzbank"),
+    ("postbank", "postbank"),
+    ("scalable", "scalable"),
+)
+
+
+def normalize_institution_slug(name: str) -> str:
+    """Map bank/broker display names to canonical lowercase slugs."""
+    low = (name or "").strip().lower()
+    if not low:
+        return "unknown"
+    for needle, slug in _INSTITUTION_ALIASES:
+        if low == needle.strip() or needle in low:
+            return slug
+    cleaned = re.sub(r"[^a-z0-9]+", "_", low).strip("_")
+    return cleaned or "unknown"
+
+
+def _normalize_iban(iban: str | None) -> str:
+    return re.sub(r"\s+", "", str(iban or "")).upper()
+
+
+def _priority_of(record: dict[str, Any]) -> int:
+    provider = str(
+        record.get("provider") or record.get("connection_type") or "manual"
+    ).lower()
+    return SOURCE_PRIORITY.get(provider, 5)
+
+
+def _is_healthy(record: dict[str, Any]) -> bool:
+    if record.get("online") is False:
+        return False
+    return (
+        record.get("balance") is not None
+        or record.get("market_value") is not None
+        or record.get("value") is not None
+    )
+
+
+def _account_match_key(acc: dict[str, Any]) -> str:
+    iban = _normalize_iban(acc.get("iban"))
+    if iban and len(iban) >= 10:
+        return f"iban:{iban}"
+    slug = normalize_institution_slug(
+        str(acc.get("broker") or acc.get("bank_name") or acc.get("name") or "")
+    )
+    cat = str(acc.get("account_category") or acc.get("account_type") or "cash").lower()
+    if cat in ("checking", "giro", "girokonto"):
+        cat = "checking"
+    elif cat in (
+        "savings",
+        "tagesgeld",
+        "extra-konto",
+        "cash",
+        "settlement",
+        "broker_cash",
+    ):
+        cat = "cash"
+    return f"inst:{slug}:{cat}"
+
+
+def _slug_cat_key(acc: dict[str, Any]) -> str:
+    slug = normalize_institution_slug(
+        str(acc.get("broker") or acc.get("bank_name") or acc.get("name") or "")
+    )
+    cat = str(
+        acc.get("account_category")
+        or acc.get("account_type")
+        or acc.get("category")
+        or "cash"
+    ).lower()
+    if cat in ("checking", "giro", "girokonto"):
+        cat = "checking"
+    elif cat in ("savings", "tagesgeld", "sparkonto"):
+        cat = "savings"
+    return f"slug:{slug}:{cat}"
+
+
+def deduplicate_cash_accounts(
+    accounts: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """Merge duplicate cash accounts dynamically by IBAN or (institution, category)."""
+    groups: dict[str, list[dict[str, Any]]] = {}
+    slug_to_iban_key: dict[str, str] = {}
+    for acc in accounts:
+        iban = _normalize_iban(acc.get("iban"))
+        sc_key = _slug_cat_key(acc)
+        if iban and len(iban) >= 10:
+            key = f"iban:{iban}"
+            slug_to_iban_key.setdefault(sc_key, key)
+            if sc_key in groups:
+                groups.setdefault(key, []).extend(groups.pop(sc_key))
+        else:
+            key = slug_to_iban_key.get(sc_key, sc_key)
+        groups.setdefault(key, []).append(acc)
+
+    merged: list[dict[str, Any]] = []
+    dedup_labels: list[str] = []
+
+    for items in groups.values():
+        ordered = sorted(
+            items,
+            key=lambda x: (0 if _is_healthy(x) else 1, _priority_of(x)),
+        )
+        primary = dict(ordered[0])
+        for secondary in ordered[1:]:
+            for field in ("iban", "interest_rate", "currency", "display_name"):
+                if not primary.get(field) and secondary.get(field):
+                    primary[field] = secondary[field]
+            sec_bal = float(secondary.get("balance") or 0.0)
+            sec_prov = str(
+                secondary.get("provider") or secondary.get("broker") or "secondary"
+            )
+            dedup_labels.append(
+                f"{primary.get('broker', 'Bank')}: {secondary.get('name', 'Account')} [{sec_prov}] ({sec_bal:.2f} EUR)"
+            )
+        merged.append(primary)
+
+    return merged, dedup_labels
+
+
+def deduplicate_positions(positions: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Merge duplicate depot positions dynamically by (broker_slug, ISIN/ticker)."""
+    groups: dict[str, list[dict[str, Any]]] = {}
+    ticker_to_isin: dict[str, str] = {}
+    for pos in positions:
+        broker = normalize_institution_slug(str(pos.get("broker") or "unknown"))
+        isin = str(pos.get("isin") or "").strip().upper()
+        ticker = str(pos.get("ticker") or pos.get("symbol") or "").strip().upper()
+        tkey = f"{broker}:T:{ticker}" if ticker else ""
+        if isin:
+            ikey = f"{broker}:I:{isin}"
+            if tkey:
+                ticker_to_isin.setdefault(tkey, ikey)
+                if tkey in groups:
+                    groups.setdefault(ikey, []).extend(groups.pop(tkey))
+            key = ikey
+        elif tkey:
+            key = ticker_to_isin.get(tkey, tkey)
+        else:
+            key = f"{broker}:N:{str(pos.get('name') or 'unknown').strip().lower()}"
+        groups.setdefault(key, []).append(pos)
+
+    merged: list[dict[str, Any]] = []
+    for items in groups.values():
+        ordered = sorted(
+            items,
+            key=lambda x: (0 if _is_healthy(x) else 1, _priority_of(x)),
+        )
+        primary = dict(ordered[0])
+        for secondary in ordered[1:]:
+            for field in ("isin", "ticker", "name", "asset_class", "instrument_type"):
+                if not primary.get(field) and secondary.get(field):
+                    primary[field] = secondary[field]
+        merged.append(primary)
+    return merged

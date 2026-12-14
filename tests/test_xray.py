@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
-from custom_components.fints.xray import (
+from custom_components.finance_hub.xray import (
     FinTSXRayEngine,
     _parse_justetf_table,
     _TableExtractor,

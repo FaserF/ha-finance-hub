@@ -7,8 +7,8 @@ import types
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from custom_components.fints import llm_api
-from custom_components.fints.frontend import (
+from custom_components.finance_hub import llm_api
+from custom_components.finance_hub.frontend import (
     dashboard_bundle,
     panel,
     static_files,
@@ -42,7 +42,7 @@ async def test_panel_and_bundle_cache_keys(tmp_path: Path) -> None:
             "console.log(1)", encoding="utf-8"
         )
         (tmp_path / "dashboard").mkdir(parents=True)
-        (tmp_path / "dashboard" / "fints.js").write_text(
+        (tmp_path / "dashboard" / "finance-hub.js").write_text(
             "console.log(2)", encoding="utf-8"
         )
         assert panel._panel_cache_key() is not None

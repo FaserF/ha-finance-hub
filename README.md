@@ -1,21 +1,23 @@
 ﻿<p align="center">
-  <img src="https://raw.githubusercontent.com/FaserF/ha-fints/main/custom_components/fints/brand/logo.png" alt="FinTS Banking Logo" width="360">
+  <img src="https://raw.githubusercontent.com/FaserF/ha-finance-hub/main/custom_components/finance_hub/brand/logo.png" alt="FinTS Banking Logo" width="360">
 </p>
 
-# Finance & Banking Hub (FinTS, PSD2, Trade Republic) for Home Assistant
+# Finance & Banking Hub for Home Assistant
 
 <!-- ha-marketplace:exclude-start -->
-[![GitHub Release](https://img.shields.io/github/release/FaserF/ha-fints.svg?style=flat-square)](https://github.com/FaserF/ha-fints/releases)
-[![Downloads (Current release)](https://img.shields.io/github/downloads/FaserF/ha-fints/latest/fints.zip?label=Downloads%20(Current%20release)&style=flat-square)](https://github.com/FaserF/ha-fints/releases)
-[![License](https://img.shields.io/github/license/FaserF/ha-fints.svg?style=flat-square)](LICENSE)
+[![GitHub Release](https://img.shields.io/github/release/FaserF/ha-finance-hub.svg?style=flat-square)](https://github.com/FaserF/ha-finance-hub/releases)
+[![Downloads (Current release)](https://img.shields.io/github/downloads/FaserF/ha-finance-hub/latest/finance_hub.zip?label=Downloads%20(Current%20release)&style=flat-square)](https://github.com/FaserF/ha-finance-hub/releases)
+[![License](https://img.shields.io/github/license/FaserF/ha-finance-hub.svg?style=flat-square)](LICENSE)
 [![Home Assistant Marketplace (fka HACS)](https://img.shields.io/badge/Home_Assistant-Marketplace-41BDF5.svg?style=flat-square&logo=homeassistant&logoColor=white)](https://www.home-assistant.io)
-[![CI Orchestrator](https://github.com/FaserF/ha-fints/actions/workflows/ci-orchestrator.yml/badge.svg)](https://github.com/FaserF/ha-fints/actions/workflows/ci-orchestrator.yml)
+[![CI Orchestrator](https://github.com/FaserF/ha-finance-hub/actions/workflows/ci-orchestrator.yml/badge.svg)](https://github.com/FaserF/ha-finance-hub/actions/workflows/ci-orchestrator.yml)
 <!-- ha-marketplace:exclude-end -->
 
-A secure, privacy-focused Home Assistant **Finance & Banking Hub** unifying German/Austrian **FinTS 3.0 / HBCI** online banking, European **PSD2 / Open Banking** (via Enable Banking), and **Trade Republic** (Native v2 App Push/2FA API + WebSocket keep-alive). Connect ING, DKB, Sparkasse, Revolut, N26, C24, and Trade Republic side-by-side in one integration and **Finance Copilot** UI.
+A unified, privacy-focused Home Assistant **Finance & Banking Hub** (`finance_hub`) combining German/Austrian **FinTS 3.0 / HBCI** online banking, European **PSD2 / Open Banking** (Enable Banking), **Trade Republic** (Native v2 App Push/2FA API + WebSocket keep-alive), **Trading 212**, **Alpaca Markets** (Paper & Live with `confirm_live` guard), and **Finanzfluss Copilot** — with a 5-tier dynamic cross-source deduplication engine and the **Finance Copilot** UI.
 
 > [!NOTE]
-> **Trade Republic Integration Consolidated:** The former standalone [`FaserF/ha-traderepublic`](https://github.com/FaserF/ha-traderepublic) integration has been merged directly into `ha-fints` to simplify maintenance and avoid duplicate polling/UI code. Existing `traderepublic` entries are **automatically migrated** on startup. **Native Trade Republic API** is recommended over PSD2 because it provides full Depot positions (ETFs, Stocks, Crypto), unrealized PnL, Savings Plans, and Tax Exemption (`Freistellungsauftrag`) in addition to cash balances.
+> **Unified Finance & Banking Hub (Consolidated):** `FaserF/ha-finance-hub` (formerly `FaserF/ha-fints`) consolidates [`FaserF/ha-traderepublic`](https://github.com/FaserF/ha-traderepublic), [`FaserF/ha-trading212`](https://github.com/FaserF/ha-trading212), [`FaserF/ha-alpaca-markets`](https://github.com/FaserF/ha-alpaca-markets), and [`FaserF/ha-finanzfluss`](https://github.com/FaserF/ha-finanzfluss) into one maintained integration. Active entries from all 5 legacy domains (`fints`, `traderepublic`, `trading212`, `alpaca_markets`, `finanzfluss`) are **automatically migrated** on startup and legacy entries are cleanly disabled.
+>
+> **Dynamic Cross-Source Deduplication:** Multiple providers for the same institution (e.g. Native Trade Republic + Trade Republic PSD2 + Finanzfluss, or FinTS ING + Finanzfluss ING) can remain active simultaneously. The 5-tier priority engine (`Native Broker > FinTS > PSD2 > Finanzfluss > Manual`) automatically merges fields (IBAN, ISIN, interest rate), prevents double-counting, and falls back seamlessly if a primary source goes offline.
 
 ---
 
@@ -37,7 +39,7 @@ A secure, privacy-focused Home Assistant **Finance & Banking Hub** unifying Germ
 - **Aggregated Total Balance**: Automatically tracks the cumulative balance across all accounts at a financial institution.
 - **Transaction Tracking**: Dedicated sensors for recent booking activity, transaction amounts, applicant names, and purpose strings.
 - **Connectivity & TAN Status**: Binary sensors indicate gateway health and alert when PSD2 Two-Factor (SCA / TAN) challenges arise.
-- **On-Demand Synchronization**: Button entity and `fints.sync` service to refresh data outside scheduled intervals.
+- **On-Demand Synchronization**: Button entity and `finance_hub.sync` service to refresh data outside scheduled intervals.
 - **Privacy Masking**: IBANs are masked (`DE89 **** **** **** **12 34`) and credentials (PIN, login) are scrubbed from diagnostics and logs.
 - **Native Trade Republic & Multi-Broker Hub**: Built-in **Native Trade Republic API** (App Push / 2FA, `tr_refresh` restart-survival, full Depot, Savings Plans, Tax Exemption) plus automatic migration from legacy `ha-traderepublic` and auto-discovery of `trading212`.
 - **Finance Copilot UI**: Unified sidebar panel & Lovelace dashboard cards for Net Worth, Portfolio Allocation, Cashflow, Connected Institutions, and inline Trade Republic Re-Auth.
@@ -112,13 +114,13 @@ For **Trade Republic**, we recommend using **[FaserF/ha-traderepublic](https://g
 
 1. Open **Home Assistant Marketplace (fka HACS)** in your Home Assistant dashboard.
 2. Select **Integrations** > **Custom Repositories**.
-3. Add `https://github.com/FaserF/ha-fints` with category **Integration**.
+3. Add `https://github.com/FaserF/ha-finance-hub` with category **Integration**.
 4. Click **Download**, then restart Home Assistant.
 
 ### Manual Installation
 
-1. Download `fints.zip` from the [Latest Release](https://github.com/FaserF/ha-fints/releases).
-2. Extract the archive into your `custom_components/fints` directory:
+1. Download `finance_hub.zip` from the [Latest Release](https://github.com/FaserF/ha-finance-hub/releases).
+2. Extract the archive into your `custom_components/finance_hub` directory:
 
    ```text
    config/
@@ -231,12 +233,12 @@ All entities are grouped under either your **FinTS Bank / Account** devices or t
 
 ## 🧱 Services
 
-### `fints.sync`
+### `finance_hub.sync`
 
 Triggers an immediate data refresh.
 
 ```yaml
-action: fints.sync
+action: finance_hub.sync
 data:
   entry_id: "01JABCDEF1234567" # Optional: omit to sync all accounts
 ```

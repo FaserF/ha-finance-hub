@@ -2,12 +2,12 @@
 
 from datetime import UTC, datetime
 
-from custom_components.fints.binary_sensor import (
+from custom_components.finance_hub.binary_sensor import (
     FinTSConnectionBinarySensor,
     async_setup_entry,
 )
-from custom_components.fints.const import DOMAIN
-from custom_components.fints.coordinator import FinTSDataUpdateCoordinator
+from custom_components.finance_hub.const import DOMAIN
+from custom_components.finance_hub.coordinator import FinTSDataUpdateCoordinator
 
 
 async def test_binary_sensor_setup(mock_hass, mock_config_entry):

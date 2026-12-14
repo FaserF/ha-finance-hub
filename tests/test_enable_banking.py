@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from custom_components.fints.enable_banking import (
+from custom_components.finance_hub.enable_banking import (
     normalize_psd2_product_name,
     select_preferred_balance,
 )
-from custom_components.fints.enable_banking_flow import (
+from custom_components.finance_hub.enable_banking_flow import (
     _extract_app_id_from_filename,
     _extract_auth_code,
     _validate_pem_private_key,

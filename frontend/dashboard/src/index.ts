@@ -5,7 +5,7 @@ import type { HassLike } from "../../shared/types";
 const fmtEur = (n: number): string =>
   new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(n);
 
-@customElement("fints-networth-card")
+@customElement("finance-hub-networth-card")
 export class FinTSNetWorthCard extends LitElement {
   @property({ attribute: false }) public hass?: HassLike;
   @state() private _config: Record<string, unknown> = {};
@@ -37,7 +37,7 @@ export class FinTSNetWorthCard extends LitElement {
       <ha-card>
         <div class="hdr">
           <span style="font-weight:600;">${(this._config.title as string) || "Net Worth"}</span>
-          <a href="/fints-copilot">Open Copilot</a>
+          <a href="/finance-hub">Open Copilot</a>
         </div>
         <div class="hero">${fmtEur(this._num("_net_worth"))}</div>
         <div class="grid">
@@ -49,7 +49,7 @@ export class FinTSNetWorthCard extends LitElement {
   }
 }
 
-@customElement("fints-allocation-card")
+@customElement("finance-hub-allocation-card")
 export class FinTSAllocationCard extends LitElement {
   @property({ attribute: false }) public hass?: HassLike;
   public setConfig(): void {}
@@ -90,7 +90,7 @@ export class FinTSAllocationCard extends LitElement {
   }
 }
 
-@customElement("fints-cashflow-card")
+@customElement("finance-hub-cashflow-card")
 export class FinTSCashflowCard extends LitElement {
   @property({ attribute: false }) public hass?: HassLike;
   public setConfig(): void {}
@@ -113,18 +113,18 @@ export class FinTSCashflowCard extends LitElement {
   }
 }
 
-@customElement("fints-sync-badge")
+@customElement("finance-hub-sync-badge")
 export class FinTSSyncBadge extends LitElement {
   static styles = css`a { display: inline-flex; padding: 4px 10px; border-radius: 999px; background: var(--primary-color); color: var(--text-primary-color, #fff); font-size: 0.8rem; font-weight: 600; text-decoration: none; }`;
   protected render() {
-    return html`<a href="/fints-copilot">FinTS Copilot</a>`;
+    return html`<a href="/finance-hub">Finance Copilot</a>`;
   }
 }
 
 class FinTSPortfolioDashboardStrategy extends HTMLElement {
   static async generate() {
     return {
-      title: "FinTS Copilot",
+      title: "Finance Copilot",
       views: [
         {
           title: "Wealth Overview",
@@ -134,9 +134,9 @@ class FinTSPortfolioDashboardStrategy extends HTMLElement {
             {
               type: "grid",
               cards: [
-                { type: "custom:fints-networth-card", title: "Net Worth" },
-                { type: "custom:fints-allocation-card" },
-                { type: "custom:fints-cashflow-card" }
+                { type: "custom:finance-hub-networth-card", title: "Net Worth" },
+                { type: "custom:finance-hub-allocation-card" },
+                { type: "custom:finance-hub-cashflow-card" }
               ]
             }
           ]
@@ -147,20 +147,20 @@ class FinTSPortfolioDashboardStrategy extends HTMLElement {
 }
 
 if (typeof window !== "undefined") {
-  if (!customElements.get("ll-strategy-dashboard-fints-portfolio-dashboard")) {
-    customElements.define("ll-strategy-dashboard-fints-portfolio-dashboard", FinTSPortfolioDashboardStrategy);
+  if (!customElements.get("ll-strategy-dashboard-finance-hub-portfolio-dashboard")) {
+    customElements.define("ll-strategy-dashboard-finance-hub-portfolio-dashboard", FinTSPortfolioDashboardStrategy);
   }
   const w = window as unknown as { customCards?: unknown[]; customStrategies?: unknown[] };
   w.customCards ??= [];
   w.customCards.push(
-    { type: "fints-networth-card", name: "FinTS Net Worth Card", description: "Copilot-style net worth hero card" },
-    { type: "fints-allocation-card", name: "FinTS Allocation Card", description: "Proportional asset allocation bar" },
-    { type: "fints-cashflow-card", name: "FinTS Cashflow Card", description: "Monthly income, expenses & savings rate" }
+    { type: "finance-hub-networth-card", name: "Finance Hub Net Worth Card", description: "Copilot-style net worth hero card" },
+    { type: "finance-hub-allocation-card", name: "Finance Hub Allocation Card", description: "Proportional asset allocation bar" },
+    { type: "finance-hub-cashflow-card", name: "Finance Hub Cashflow Card", description: "Monthly income, expenses & savings rate" }
   );
   if (!Array.isArray(w.customStrategies)) w.customStrategies = [];
   w.customStrategies.push({
-    type: "fints-portfolio-dashboard",
+    type: "finance-hub-portfolio-dashboard",
     strategyType: "dashboard",
-    name: "FinTS Portfolio Dashboard"
+    name: "Finance Hub Portfolio Dashboard"
   });
 }

@@ -11,7 +11,7 @@ from fints.exceptions import (
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
-from custom_components.fints.client import FinTSClient
+from custom_components.finance_hub.client import FinTSClient
 
 
 @pytest.fixture
@@ -231,7 +231,7 @@ def test_create_raw_client_sets_selected_tan_medium(mock_hass) -> None:
     )
     mock_raw = MagicMock()
     with patch(
-        "custom_components.fints.client.FinTS3PinTanClient",
+        "custom_components.finance_hub.client.FinTS3PinTanClient",
         return_value=mock_raw,
     ) as mock_cls:
         raw = client._create_raw_client()

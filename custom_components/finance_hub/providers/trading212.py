@@ -1,0 +1,213 @@
+"""Native Trading 212 provider client, coordinator, entities & order services."""
+
+from __future__ import annotations
+
+import base64
+import logging
+from datetime import timedelta
+from typing import Any
+
+import aiohttp
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorStateClass,
+)
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.update_coordinator import (
+    CoordinatorEntity,
+    DataUpdateCoordinator,
+    UpdateFailed,
+)
+
+from ..helpers import get_bank_device_info
+
+_LOGGER = logging.getLogger(__name__)
+
+T212_URLS = {
+    "live": "https://live.trading212.com",
+    "demo": "https://demo.trading212.com",
+}
+
+
+class Trading212AuthError(Exception):
+    """Invalid Trading 212 API credentials."""
+
+
+class Trading212Client:
+    """Async Trading 212 REST v0 client."""
+
+    def __init__(
+        self,
+        session: aiohttp.ClientSession,
+        api_key: str,
+        api_secret: str,
+        env: str = "live",
+    ) -> None:
+        self._session = session
+        self._base = T212_URLS.get(env, T212_URLS["live"])
+        token = base64.b64encode(f"{api_key}:{api_secret}".encode()).decode()
+        self._headers = {
+            "Authorization": f"Basic {token}",
+            "Accept": "application/json",
+        }
+
+    async def _request(self, method: str, path: str) -> Any:
+        url = f"{self._base}{path}"
+        async with self._session.request(
+            method, url, headers=self._headers, timeout=aiohttp.ClientTimeout(total=20)
+        ) as resp:
+            if resp.status in (401, 403):
+                raise Trading212AuthError(f"Trading 212 auth failed ({resp.status})")
+            if resp.status == 429:
+                raise UpdateFailed("Trading 212 rate limit (429)")
+            if resp.status >= 400:
+                raise UpdateFailed(f"Trading 212 HTTP {resp.status} on {path}")
+            if resp.content_length == 0:
+                return {}
+            return await resp.json()
+
+    async def verify(self) -> dict[str, Any]:
+        """Verify credentials by fetching account summary/info."""
+        data = await self._request("GET", "/api/v0/equity/account/info")
+        return data if isinstance(data, dict) else {}
+
+    async def fetch_all(self) -> dict[str, Any]:
+        """Fetch cash, summary, positions, pies & open orders."""
+        cash_raw = await self._request("GET", "/api/v0/equity/account/cash")
+        pos_raw = await self._request("GET", "/api/v0/equity/portfolio")
+        orders_raw = await self._request("GET", "/api/v0/equity/orders")
+        pies_raw = await self._request("GET", "/api/v0/equity/pies")
+
+        cash = cash_raw if isinstance(cash_raw, dict) else {}
+        positions = pos_raw if isinstance(pos_raw, list) else []
+        orders = orders_raw if isinstance(orders_raw, list) else []
+        pies = pies_raw if isinstance(pies_raw, list) else []
+
+        free_cash = float(cash.get("free") or 0.0)
+        invested = float(cash.get("invested") or 0.0)
+        ppl = float(cash.get("ppl") or 0.0)
+        total = float(cash.get("total") or (free_cash + invested + ppl))
+        return {
+            "free_cash": round(free_cash, 2),
+            "invested": round(invested, 2),
+            "ppl": round(ppl, 2),
+            "total_value": round(total, 2),
+            "positions": positions,
+            "positions_count": len(positions),
+            "orders": orders,
+            "orders_count": len(orders),
+            "pies": pies,
+            "pies_count": len(pies),
+            "currency": "EUR",
+        }
+
+    async def cancel_order(self, order_id: str) -> None:
+        await self._request("DELETE", f"/api/v0/equity/orders/{order_id}")
+
+    async def cancel_all_orders(self) -> int:
+        orders = await self._request("GET", "/api/v0/equity/orders")
+        if not isinstance(orders, list):
+            return 0
+        count = 0
+        for o in orders:
+            oid = o.get("id") if isinstance(o, dict) else None
+            if oid is not None:
+                await self.cancel_order(str(oid))
+                count += 1
+        return count
+
+
+class Trading212Coordinator(DataUpdateCoordinator[dict[str, Any]]):
+    """Coordinator for native Trading 212 accounts."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        self.config_entry = entry
+        self.connection_type = "native_trading212"
+        env = str(entry.data.get("environment") or "live")
+        interval = max(
+            30,
+            int(
+                entry.options.get("poll_interval", entry.data.get("poll_interval", 60))
+            ),
+        )
+        self.client = Trading212Client(
+            async_get_clientsession(hass),
+            str(entry.data.get("api_key") or ""),
+            str(entry.data.get("api_secret") or ""),
+            env=env,
+        )
+        super().__init__(
+            hass,
+            _LOGGER,
+            config_entry=entry,
+            name=f"Trading 212 ({env})",
+            update_interval=timedelta(seconds=interval),
+        )
+
+    async def _async_update_data(self) -> dict[str, Any]:
+        try:
+            return await self.client.fetch_all()
+        except Trading212AuthError as err:
+            self.config_entry.async_start_reauth(self.hass)
+            raise ConfigEntryAuthFailed(str(err)) from err
+
+
+T212_SENSOR_SPECS: tuple[
+    tuple[str, str, str, str | None, SensorDeviceClass | None], ...
+] = (
+    ("total_value", "Total Value", "mdi:chart-line", "EUR", SensorDeviceClass.MONETARY),
+    ("free_cash", "Free Cash", "mdi:cash", "EUR", SensorDeviceClass.MONETARY),
+    ("invested", "Invested", "mdi:piggy-bank", "EUR", SensorDeviceClass.MONETARY),
+    ("ppl", "Unrealized PnL", "mdi:trending-up", "EUR", SensorDeviceClass.MONETARY),
+    ("positions_count", "Open Positions", "mdi:briefcase", None, None),
+    ("pies_count", "Active Pies", "mdi:chart-pie", None, None),
+    ("orders_count", "Open Orders", "mdi:format-list-bulleted", None, None),
+)
+
+
+class Trading212Sensor(CoordinatorEntity[Trading212Coordinator], SensorEntity):
+    """Declarative sensor for Trading 212."""
+
+    _attr_has_entity_name = True
+
+    def __init__(
+        self,
+        coordinator: Trading212Coordinator,
+        entry: ConfigEntry,
+        version: str,
+        spec: tuple[str, str, str, str | None, SensorDeviceClass | None],
+    ) -> None:
+        super().__init__(coordinator)
+        self._key, name, icon, unit, dev_cls = spec
+        env = str(entry.data.get("environment") or "live")
+        self._attr_unique_id = f"{entry.entry_id}_t212_{self._key}"
+        self._attr_name = name
+        self._attr_icon = icon
+        self._attr_native_unit_of_measurement = unit
+        self._attr_device_class = dev_cls
+        if dev_cls == SensorDeviceClass.MONETARY:
+            self._attr_state_class = SensorStateClass.TOTAL
+        elif unit is None:
+            self._attr_state_class = SensorStateClass.MEASUREMENT
+        self._attr_device_info = get_bank_device_info(
+            bank_code=f"t212_{entry.entry_id[:8]}",
+            bank_name=f"Trading 212 ({env.title()})",
+            version=version,
+        )
+
+    @property
+    def native_value(self) -> Any:
+        return (self.coordinator.data or {}).get(self._key)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        if self._key == "total_value" and self.coordinator.data:
+            return {
+                "positions": (self.coordinator.data.get("positions") or [])[:30],
+                "pies_count": self.coordinator.data.get("pies_count", 0),
+            }
+        return None

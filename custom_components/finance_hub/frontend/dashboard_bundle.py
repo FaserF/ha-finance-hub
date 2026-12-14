@@ -14,11 +14,11 @@ if TYPE_CHECKING:
 
     from homeassistant.core import CALLBACK_TYPE, HomeAssistant
 
-BUNDLE_URL: Final = f"{static_files.STATIC_URL}/dashboard/fints.js"
+BUNDLE_URL: Final = f"{static_files.STATIC_URL}/dashboard/finance-hub.js"
 
 
 def _bundle_file() -> Path:
-    return static_files.STATIC_PATH / "dashboard" / "fints.js"
+    return static_files.STATIC_PATH / "dashboard" / "finance-hub.js"
 
 
 def _bundle_url() -> str | None:

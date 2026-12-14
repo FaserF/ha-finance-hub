@@ -1,7 +1,7 @@
 {
-  "name": "Finance & Banking Hub (FinTS, PSD2, Trade Republic)",
+  "name": "Finance & Banking Hub",
   "render_readme": true,
   "homeassistant": "2026.9.0",
   "zip_release": true,
-  "filename": "fints.zip"
+  "filename": "finance_hub.zip"
 }

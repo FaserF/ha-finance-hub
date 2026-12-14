@@ -28,6 +28,8 @@ from .const import (
 from .coordinator import FinTSDataUpdateCoordinator
 from .history_store import parse_csv_transactions
 from .hub_coordinator import HUB_COORDINATOR_KEY, FinTSPortfolioHubCoordinator
+from .providers.alpaca import AlpacaCoordinator
+from .providers.trading212 import Trading212Coordinator
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -397,6 +399,146 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         schema=SET_ASSET_OVERRIDE_SCHEMA,
     )
 
+    async def async_handle_t212_cancel(call: ServiceCall) -> None:
+        coord = _resolve_provider_coord(
+            hass, Trading212Coordinator, call.data.get("entry_id")
+        )
+        await coord.client.cancel_order(str(call.data["order_id"]))
+        await coord.async_request_refresh()
+
+    async def async_handle_t212_cancel_all(call: ServiceCall) -> None:
+        coord = _resolve_provider_coord(
+            hass, Trading212Coordinator, call.data.get("entry_id")
+        )
+        await coord.client.cancel_all_orders()
+        await coord.async_request_refresh()
+
+    async def async_handle_alpaca_place(call: ServiceCall) -> None:
+        coord = _resolve_provider_coord(
+            hass, AlpacaCoordinator, call.data.get("entry_id")
+        )
+        payload: dict[str, Any] = {
+            "symbol": str(call.data["symbol"]),
+            "side": str(call.data["side"]),
+            "type": str(call.data["order_type"]),
+            "time_in_force": str(call.data["time_in_force"]),
+        }
+        for opt in ("qty", "notional", "limit_price", "stop_price"):
+            if opt in call.data and call.data[opt] is not None:
+                payload[opt] = str(call.data[opt])
+        await coord.client.place_order(
+            payload, confirm_live=bool(call.data.get("confirm_live", False))
+        )
+        await coord.async_request_refresh()
+
+    async def async_handle_alpaca_cancel(call: ServiceCall) -> None:
+        coord = _resolve_provider_coord(
+            hass, AlpacaCoordinator, call.data.get("entry_id")
+        )
+        await coord.client.cancel_order(
+            str(call.data["order_id"]),
+            confirm_live=bool(call.data.get("confirm_live", False)),
+        )
+        await coord.async_request_refresh()
+
+    async def async_handle_alpaca_close(call: ServiceCall) -> None:
+        coord = _resolve_provider_coord(
+            hass, AlpacaCoordinator, call.data.get("entry_id")
+        )
+        await coord.client.close_position(
+            str(call.data["symbol"]),
+            qty=call.data.get("qty"),
+            percentage=call.data.get("percentage"),
+            confirm_live=bool(call.data.get("confirm_live", False)),
+        )
+        await coord.async_request_refresh()
+
+    hass.services.async_register(
+        DOMAIN,
+        "trading212_cancel_order",
+        async_handle_t212_cancel,
+        schema=vol.Schema(
+            {vol.Required("order_id"): cv.string, vol.Optional("entry_id"): cv.string}
+        ),
+    )
+    hass.services.async_register(
+        DOMAIN,
+        "trading212_cancel_all_orders",
+        async_handle_t212_cancel_all,
+        schema=vol.Schema({vol.Optional("entry_id"): cv.string}),
+    )
+    hass.services.async_register(
+        DOMAIN,
+        "alpaca_place_order",
+        async_handle_alpaca_place,
+        schema=vol.Schema(
+            {
+                vol.Optional("entry_id"): cv.string,
+                vol.Required("symbol"): cv.string,
+                vol.Required("side"): vol.In(["buy", "sell"]),
+                vol.Required("order_type"): vol.In(
+                    ["market", "limit", "stop", "stop_limit"]
+                ),
+                vol.Required("time_in_force"): vol.In(["day", "gtc", "ioc", "fok"]),
+                vol.Optional("qty"): vol.Coerce(float),
+                vol.Optional("notional"): vol.Coerce(float),
+                vol.Optional("limit_price"): vol.Coerce(float),
+                vol.Optional("stop_price"): vol.Coerce(float),
+                vol.Optional("confirm_live", default=False): cv.boolean,
+            }
+        ),
+    )
+    hass.services.async_register(
+        DOMAIN,
+        "alpaca_cancel_order",
+        async_handle_alpaca_cancel,
+        schema=vol.Schema(
+            {
+                vol.Optional("entry_id"): cv.string,
+                vol.Required("order_id"): cv.string,
+                vol.Optional("confirm_live", default=False): cv.boolean,
+            }
+        ),
+    )
+    hass.services.async_register(
+        DOMAIN,
+        "alpaca_close_position",
+        async_handle_alpaca_close,
+        schema=vol.Schema(
+            {
+                vol.Optional("entry_id"): cv.string,
+                vol.Required("symbol"): cv.string,
+                vol.Optional("qty"): vol.Coerce(float),
+                vol.Optional("percentage"): vol.Coerce(float),
+                vol.Optional("confirm_live", default=False): cv.boolean,
+            }
+        ),
+    )
+
+
+def _resolve_provider_coord(
+    hass: HomeAssistant, cls: type[Any], entry_id: str | None = None
+) -> Any:
+    domain_data = hass.data.get(DOMAIN, {})
+    if entry_id:
+        coord = domain_data.get(entry_id)
+        if isinstance(coord, cls):
+            return coord
+        raise HomeAssistantError(f"Entry {entry_id} is not a {cls.__name__}")
+    for coord in domain_data.values():
+        if isinstance(coord, cls):
+            return coord
+    raise HomeAssistantError(f"No {cls.__name__} configured")
+
+
+BROKER_SERVICES = (
+    "trading212_cancel_order",
+    "trading212_cancel_all_orders",
+    "alpaca_place_order",
+    "alpaca_cancel_order",
+    "alpaca_close_position",
+)
+
 
 async def async_unload_services(hass: HomeAssistant) -> None:
     """Unload FinTS services if no entries remain."""
@@ -412,5 +554,6 @@ async def async_unload_services(hass: HomeAssistant) -> None:
             SERVICE_SET_CATEGORY_RULE,
             SERVICE_SET_BUDGET,
             SERVICE_SET_ASSET_OVERRIDE,
+            *BROKER_SERVICES,
         ):
             hass.services.async_remove(DOMAIN, svc)

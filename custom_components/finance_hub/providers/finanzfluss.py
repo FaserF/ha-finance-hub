@@ -1,0 +1,337 @@
+"""Native Finanzfluss Copilot provider client, coordinator & sensors."""
+
+from __future__ import annotations
+
+import contextlib
+import logging
+from datetime import timedelta
+from typing import Any
+
+import aiohttp
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorStateClass,
+)
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers import storage
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.update_coordinator import (
+    CoordinatorEntity,
+    DataUpdateCoordinator,
+    UpdateFailed,
+)
+
+from ..const import DOMAIN
+from ..helpers import get_bank_device_info
+
+_LOGGER = logging.getLogger(__name__)
+
+FF_BASE = "https://hippoverse.finanzfluss.de/api"
+
+
+class FinanzflussAuthError(Exception):
+    """Invalid or expired Finanzfluss credentials."""
+
+
+class FinanzflussOTPRequired(Exception):
+    """Finanzfluss 2FA OTP required."""
+
+
+class FinanzflussClient:
+    """Async Finanzfluss Hippoverse REST client."""
+
+    def __init__(self, session: aiohttp.ClientSession) -> None:
+        self._session = session
+
+    def _headers(self, ff_tok: str, wapi_tok: str = "") -> dict[str, str]:
+        h = {"Authorization": f"Bearer {ff_tok}", "Accept": "application/json"}
+        if wapi_tok:
+            h["WAPI-Authorization"] = f"Bearer {wapi_tok}"
+        return h
+
+    async def login(
+        self, email: str, password: str, otp_code: str | None = None
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {"email": email, "password": password}
+        if otp_code:
+            payload["otpCode"] = otp_code
+        async with self._session.post(
+            f"{FF_BASE}/v3/auth/login",
+            json=payload,
+            timeout=aiohttp.ClientTimeout(total=20),
+        ) as resp:
+            if resp.status == 201:
+                data = await resp.json()
+                return data if isinstance(data, dict) else {}
+            data = {}
+            with contextlib.suppress(Exception):
+                data = await resp.json()
+            code = data.get("code") if isinstance(data, dict) else None
+            if code == 40103:
+                raise FinanzflussOTPRequired("OTP required")
+            if code == 40104:
+                raise FinanzflussAuthError("Invalid OTP code")
+            if resp.status in (401, 403):
+                raise FinanzflussAuthError("Invalid Finanzfluss credentials")
+            raise UpdateFailed(f"Finanzfluss login HTTP {resp.status}")
+
+    async def refresh_tokens(self, refresh_token: str) -> dict[str, Any]:
+        async with self._session.post(
+            f"{FF_BASE}/v2/auth/refreshAuth?refresh_token={refresh_token}",
+            timeout=aiohttp.ClientTimeout(total=20),
+        ) as resp:
+            if resp.status == 201:
+                data = await resp.json()
+                return data if isinstance(data, dict) else {}
+            raise FinanzflussAuthError(f"Finanzfluss refresh rejected ({resp.status})")
+
+    async def _get(self, path: str, ff_tok: str, wapi_tok: str = "") -> Any:
+        async with self._session.get(
+            f"{FF_BASE}{path}",
+            headers=self._headers(ff_tok, wapi_tok),
+            timeout=aiohttp.ClientTimeout(total=25),
+        ) as resp:
+            if resp.status in (401, 403):
+                raise FinanzflussAuthError(f"Finanzfluss auth expired ({resp.status})")
+            if resp.status >= 400:
+                return None
+            return await resp.json()
+
+    async def fetch_all(self, ff_tok: str, wapi_tok: str) -> dict[str, Any]:
+        acc_raw = await self._get("/v4/accounts", ff_tok, wapi_tok)
+        inv_raw = await self._get("/v3/investments/breakdown", ff_tok, wapi_tok)
+        cf_raw = await self._get("/v1/cashFlowAnalytics/summary", ff_tok, wapi_tok)
+        ex_raw = await self._get("/v3/exemptionOrders", ff_tok, wapi_tok)
+
+        raw_accounts = (
+            acc_raw
+            if isinstance(acc_raw, list)
+            else (acc_raw.get("accounts", []) if isinstance(acc_raw, dict) else [])
+        )
+        accounts: list[dict[str, Any]] = []
+        cash_total = 0.0
+        depot_total = 0.0
+        for item in raw_accounts:
+            if not isinstance(item, dict):
+                continue
+            bal = float(
+                item.get("balance")
+                or (item.get("currentBalance") or {}).get("amount", 0.0)
+                or 0.0
+            )
+            atype = str(
+                item.get("type") or item.get("accountType") or "checking"
+            ).lower()
+            is_depot = atype in ("depot", "securities", "investment", "brokerage")
+            if is_depot:
+                depot_total += bal
+            else:
+                cash_total += bal
+            accounts.append(
+                {
+                    "name": str(
+                        item.get("name") or item.get("accountName") or "Account"
+                    ),
+                    "bank_name": str(
+                        (item.get("bank") or {}).get("name")
+                        or item.get("bankName")
+                        or item.get("institutionName")
+                        or "Finanzfluss"
+                    ),
+                    "iban": item.get("iban") or "",
+                    "account_type": atype,
+                    "is_depot": is_depot,
+                    "balance": round(bal, 2),
+                    "currency": str(item.get("currency") or "EUR"),
+                }
+            )
+
+        positions: list[dict[str, Any]] = []
+        if isinstance(inv_raw, dict):
+            for pos in inv_raw.get("positions") or inv_raw.get("assets") or []:
+                if isinstance(pos, dict):
+                    positions.append(pos)
+
+        ex_list = (
+            ex_raw.get("exemptionOrders", [])
+            if isinstance(ex_raw, dict)
+            else (ex_raw if isinstance(ex_raw, list) else [])
+        )
+        ex_total = sum(
+            float(x.get("amount") or 0.0) for x in ex_list if isinstance(x, dict)
+        )
+        ex_used = sum(
+            float(x.get("usedAmount") or 0.0) for x in ex_list if isinstance(x, dict)
+        )
+        cf = cf_raw if isinstance(cf_raw, dict) else {}
+
+        return {
+            "net_worth": round(cash_total + depot_total, 2),
+            "cash_total": round(cash_total, 2),
+            "depot_total": round(depot_total, 2),
+            "monthly_income": round(float(cf.get("income") or 0.0), 2),
+            "monthly_expenses": round(float(cf.get("expenses") or 0.0), 2),
+            "exemption_total": round(ex_total, 2),
+            "exemption_used": round(ex_used, 2),
+            "accounts": accounts,
+            "positions": positions,
+        }
+
+
+class FinanzflussCoordinator(DataUpdateCoordinator[dict[str, Any]]):
+    """Coordinator for native Finanzfluss Copilot accounts."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        self.config_entry = entry
+        self.connection_type = "native_finanzfluss"
+        self.client = FinanzflussClient(async_get_clientsession(hass))
+        self._token_store: storage.Store[dict[str, str]] = storage.Store(
+            hass, 1, f"{DOMAIN}_ff_tokens_{entry.entry_id}"
+        )
+        interval = max(
+            600,
+            int(
+                entry.options.get(
+                    "scan_interval", entry.data.get("scan_interval", 86400)
+                )
+            ),
+        )
+        super().__init__(
+            hass,
+            _LOGGER,
+            config_entry=entry,
+            name=f"Finanzfluss ({entry.data.get('email', 'Account')})",
+            update_interval=timedelta(seconds=interval),
+        )
+
+    async def _async_update_data(self) -> dict[str, Any]:
+        saved = await self._token_store.async_load()
+        ff_tok = str(
+            (saved or {}).get("ff_access_token")
+            or self.config_entry.data.get("ff_access_token")
+            or ""
+        )
+        wapi_tok = str(
+            (saved or {}).get("wapi_access_token")
+            or self.config_entry.data.get("wapi_access_token")
+            or ""
+        )
+        ref_tok = str(
+            (saved or {}).get("refresh_token")
+            or self.config_entry.data.get("refresh_token")
+            or ""
+        )
+        try:
+            return await self.client.fetch_all(ff_tok, wapi_tok)
+        except FinanzflussAuthError as err:
+            if ref_tok:
+                try:
+                    ref = await self.client.refresh_tokens(ref_tok)
+                    new_ff = str(
+                        ref.get("accessToken") or ref.get("ffAccessToken") or ff_tok
+                    )
+                    new_wapi = str(ref.get("wapiAccessToken") or wapi_tok)
+                    new_ref = str(ref.get("refreshToken") or ref_tok)
+                    await self._token_store.async_save(
+                        {
+                            "ff_access_token": new_ff,
+                            "wapi_access_token": new_wapi,
+                            "refresh_token": new_ref,
+                        }
+                    )
+                    self.hass.data.setdefault(DOMAIN, {}).setdefault(
+                        "_ignore_next_reload", set()
+                    ).add(self.config_entry.entry_id)
+                    self.hass.config_entries.async_update_entry(
+                        self.config_entry,
+                        data={
+                            **self.config_entry.data,
+                            "ff_access_token": new_ff,
+                            "wapi_access_token": new_wapi,
+                            "refresh_token": new_ref,
+                        },
+                    )
+                    return await self.client.fetch_all(new_ff, new_wapi)
+                except FinanzflussAuthError:
+                    pass
+            self.config_entry.async_start_reauth(self.hass)
+            raise ConfigEntryAuthFailed(str(err)) from err
+
+
+FF_SENSOR_SPECS: tuple[
+    tuple[str, str, str, str | None, SensorDeviceClass | None], ...
+] = (
+    (
+        "net_worth",
+        "Net Worth",
+        "mdi:chart-areaspline",
+        "EUR",
+        SensorDeviceClass.MONETARY,
+    ),
+    ("cash_total", "Cash Balance", "mdi:cash", "EUR", SensorDeviceClass.MONETARY),
+    ("depot_total", "Depot Value", "mdi:finance", "EUR", SensorDeviceClass.MONETARY),
+    (
+        "monthly_income",
+        "Monthly Income",
+        "mdi:arrow-down-circle",
+        "EUR",
+        SensorDeviceClass.MONETARY,
+    ),
+    (
+        "monthly_expenses",
+        "Monthly Expenses",
+        "mdi:arrow-up-circle",
+        "EUR",
+        SensorDeviceClass.MONETARY,
+    ),
+    (
+        "exemption_used",
+        "Exemption Used",
+        "mdi:shield-half-full",
+        "EUR",
+        SensorDeviceClass.MONETARY,
+    ),
+    (
+        "exemption_total",
+        "Exemption Limit",
+        "mdi:shield-check",
+        "EUR",
+        SensorDeviceClass.MONETARY,
+    ),
+)
+
+
+class FinanzflussSensor(CoordinatorEntity[FinanzflussCoordinator], SensorEntity):
+    """Declarative sensor for Finanzfluss Copilot."""
+
+    _attr_has_entity_name = True
+
+    def __init__(
+        self,
+        coordinator: FinanzflussCoordinator,
+        entry: ConfigEntry,
+        version: str,
+        spec: tuple[str, str, str, str | None, SensorDeviceClass | None],
+    ) -> None:
+        super().__init__(coordinator)
+        self._key, name, icon, unit, dev_cls = spec
+        email = str(entry.data.get("email") or entry.entry_id[:8])
+        self._attr_unique_id = f"{entry.entry_id}_ff_{self._key}"
+        self._attr_name = name
+        self._attr_icon = icon
+        self._attr_native_unit_of_measurement = unit
+        self._attr_device_class = dev_cls
+        if dev_cls == SensorDeviceClass.MONETARY:
+            self._attr_state_class = SensorStateClass.TOTAL
+        self._attr_device_info = get_bank_device_info(
+            bank_code=f"ff_{entry.entry_id[:8]}",
+            bank_name=f"Finanzfluss ({email})",
+            version=version,
+        )
+
+    @property
+    def native_value(self) -> Any:
+        return (self.coordinator.data or {}).get(self._key)
