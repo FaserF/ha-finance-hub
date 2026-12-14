@@ -173,12 +173,19 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 continue
             if not coord.data:
                 continue
-            bank_name = str(coord.data.get("bank_name") or coord.entry.title or "FinTS")
+            coord_entry = getattr(coord, "entry", None) or getattr(coord, "config_entry", None)
+            entry_title = getattr(coord_entry, "title", None) if coord_entry is not None else None
+            bank_name = str(
+                coord.data.get("bank_name")
+                or entry_title
+                or getattr(coord, "connection_type", None)
+                or "Finance Hub"
+            )
             account_names: dict[str, Any] = {}
-            if hasattr(coord, "entry"):
+            if coord_entry is not None:
                 account_names = {
-                    **(coord.entry.data.get("account_names") or {}),
-                    **(coord.entry.options.get("account_names") or {}),
+                    **(coord_entry.data.get("account_names") or {}),
+                    **(coord_entry.options.get("account_names") or {}),
                 }
             for acc_key, acc in coord.data.get("accounts", {}).items():
                 iban = str(acc.get("iban") or acc_key or "").replace(" ", "").upper()
