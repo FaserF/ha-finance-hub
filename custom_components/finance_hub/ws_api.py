@@ -388,28 +388,28 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
             await hub.async_recompute()
         connection.send_result(msg["id"], {"ok": True})
 
-    @websocket_api.websocket_command(
-        {
-            "type": "finance_hub/upsert_manual_account",
-            vol.Required("account_id"): str,
-            vol.Required("name"): str,
-            vol.Required("balance"): vol.Coerce(float),
-            vol.Optional("account_type", default="girokonto"): vol.In(
-                [
-                    "cash",
-                    "girokonto",
-                    "tagesgeld",
-                    "festgeld",
-                    "verrechnungskonto",
-                    "depot",
-                    "other",
-                ]
-            ),
-            vol.Optional("currency", default="EUR"): str,
-            vol.Optional("iban", default=""): str,
-            vol.Optional("interest_rate"): vol.Any(vol.Coerce(float), str, None),
-        }
-    )
+    upsert_manual_account_schema: dict[Any, Any] = {
+        "type": "finance_hub/upsert_manual_account",
+        vol.Required("account_id"): str,
+        vol.Required("name"): str,
+        vol.Required("balance"): vol.Coerce(float),
+        vol.Optional("account_type", default="girokonto"): vol.In(
+            [
+                "cash",
+                "girokonto",
+                "tagesgeld",
+                "festgeld",
+                "verrechnungskonto",
+                "depot",
+                "other",
+            ]
+        ),
+        vol.Optional("currency", default="EUR"): str,
+        vol.Optional("iban", default=""): str,
+        vol.Optional("interest_rate"): vol.Any(vol.Coerce(float), str, None),
+    }
+
+    @websocket_api.websocket_command(upsert_manual_account_schema)
     @websocket_api.require_admin
     @websocket_api.async_response
     async def ws_upsert_manual_account(
@@ -434,13 +434,13 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
         await hub.async_recompute()
         connection.send_result(msg["id"], {"ok": True})
 
-    @websocket_api.websocket_command(
-        {
-            "type": "finance_hub/set_budget",
-            vol.Required("category"): str,
-            vol.Required("monthly_limit"): vol.Coerce(float),
-        }
-    )
+    set_budget_schema: dict[Any, Any] = {
+        "type": "finance_hub/set_budget",
+        vol.Required("category"): str,
+        vol.Required("monthly_limit"): vol.Coerce(float),
+    }
+
+    @websocket_api.websocket_command(set_budget_schema)
     @websocket_api.require_admin
     @websocket_api.async_response
     async def ws_set_budget(
@@ -457,13 +457,13 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
         await hub.async_recompute()
         connection.send_result(msg["id"], {"ok": True})
 
-    @websocket_api.websocket_command(
-        {
-            "type": "finance_hub/set_category_rule",
-            vol.Required("pattern"): str,
-            vol.Required("category"): str,
-        }
-    )
+    set_category_rule_schema: dict[Any, Any] = {
+        "type": "finance_hub/set_category_rule",
+        vol.Required("pattern"): str,
+        vol.Required("category"): str,
+    }
+
+    @websocket_api.websocket_command(set_category_rule_schema)
     @websocket_api.require_admin
     @websocket_api.async_response
     async def ws_set_category_rule(
@@ -480,13 +480,13 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
         await hub.async_recompute()
         connection.send_result(msg["id"], {"ok": True})
 
-    @websocket_api.websocket_command(
-        {
-            "type": "finance_hub/set_asset_override",
-            vol.Required("identifier"): str,
-            vol.Required("asset_class"): vol.In(["etf", "stock", "crypto", "other"]),
-        }
-    )
+    set_asset_override_schema: dict[Any, Any] = {
+        "type": "finance_hub/set_asset_override",
+        vol.Required("identifier"): str,
+        vol.Required("asset_class"): vol.In(["etf", "stock", "crypto", "other"]),
+    }
+
+    @websocket_api.websocket_command(set_asset_override_schema)
     @websocket_api.require_admin
     @websocket_api.async_response
     async def ws_set_asset_override(
@@ -503,16 +503,16 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
         await hub.async_recompute()
         connection.send_result(msg["id"], {"ok": True})
 
-    @websocket_api.websocket_command(
-        {
-            "type": "finance_hub/import_transactions",
-            vol.Required("account_id"): str,
-            vol.Optional("source_type", default="generic_csv"): vol.In(
-                ["ing_csv", "revolut_csv", "generic_csv", "json"]
-            ),
-            vol.Required("csv_content"): str,
-        }
-    )
+    import_transactions_schema: dict[Any, Any] = {
+        "type": "finance_hub/import_transactions",
+        vol.Required("account_id"): str,
+        vol.Optional("source_type", default="generic_csv"): vol.In(
+            ["ing_csv", "revolut_csv", "generic_csv", "json"]
+        ),
+        vol.Required("csv_content"): str,
+    }
+
+    @websocket_api.websocket_command(import_transactions_schema)
     @websocket_api.require_admin
     @websocket_api.async_response
     async def ws_import_transactions(

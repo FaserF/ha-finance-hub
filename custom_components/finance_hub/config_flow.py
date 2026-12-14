@@ -21,6 +21,7 @@ from homeassistant.helpers.selector import (
 )
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
+_flow_section: Any
 try:
     from homeassistant.data_entry_flow import section as _flow_section
 except ImportError:  # pragma: no cover - older HA fallback

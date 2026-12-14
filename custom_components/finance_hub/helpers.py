@@ -216,13 +216,10 @@ def get_bank_device_id(
     dev_reg = dr.async_get(hass)
 
     def _di_val(attr: str, default: Any = None) -> Any:
-        try:
-            val = getattr(bank_info, attr)
-        except AttributeError:
-            try:
-                val = dict.__getitem__(bank_info, attr)
-            except (KeyError, TypeError):
-                return default
+        if isinstance(bank_info, dict):
+            val = bank_info.get(attr)
+        else:
+            val = getattr(bank_info, attr, None)
         return default if val is None else val
 
     config_url = _di_val("configuration_url")
