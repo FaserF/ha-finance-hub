@@ -116,3 +116,66 @@ async def async_migrate_legacy_traderepublic(hass: HomeAssistant) -> int:
         )
 
     return migrated
+
+"""Automatic migration from the legacy traderepublic Home Assistant add-on into FinTS."""
+
+from __future__ import annotations
+
+import logging
+import os
+from typing import Any
+
+import aiohttp
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+_LOGGER = logging.getLogger(__name__)
+
+LEGACY_TRADEREPUBLIC_SLUGS = (
+    "605cee21_traderepublic",
+    "edfe50eb_traderepublic",
+    "local_traderepublic",
+)
+
+
+async def async_migrate_traderepublic_addon(
+    hass: HomeAssistant, stop_addon: bool = True
+) -> dict[str, Any]:
+    """Detect legacy traderepublic add-on, fetch session status if running, and stop it."""
+    token = os.environ.get("SUPERVISOR_TOKEN", "")
+    if not token:
+        return {"found": False, "stopped": False}
+    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+    session = async_get_clientsession(hass)
+
+    for slug in LEGACY_TRADEREPUBLIC_SLUGS:
+        try:
+            async with session.get(
+                f"http://supervisor/addons/{slug}/info",
+                headers=headers,
+                timeout=aiohttp.ClientTimeout(total=8),
+            ) as resp:
+                if resp.status != 200:
+                    continue
+                payload = await resp.json()
+                info = payload.get("data") or {}
+                if not info.get("version"):
+                    continue
+                stopped = False
+                if stop_addon and info.get("state") == "started":
+                    async with session.post(
+                        f"http://supervisor/addons/{slug}/stop",
+                        headers=headers,
+                        timeout=aiohttp.ClientTimeout(total=15),
+                    ) as stop_resp:
+                        stopped = stop_resp.status == 200
+                return {
+                    "found": True,
+                    "slug": slug,
+                    "running": info.get("state") == "started",
+                    "stopped": stopped,
+                }
+        except aiohttp.ClientError as err:
+            _LOGGER.debug("Supervisor check for %s failed: %s", slug, err)
+    return {"found": False, "stopped": False}
+
