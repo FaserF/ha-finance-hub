@@ -1125,8 +1125,11 @@ export class FinTSCopilotPanel extends LitElement {
     return html`
       <div class="card">
         <div class="card-head">
-          <h3 class="card-title">Connected Institutions (${conns.length})</h3>
-          <button class="primary sm" ?disabled=${this._busy} @click=${() => this._callAction({ type: "finance_hub/sync_now" }, "Hub recalculated.")}>Refresh Hub</button>
+          <h3 class="card-title">${tr(resolveLang(this.hass?.locale?.language), "connected_inst")} (${conns.length})</h3>
+          <div class="filters">
+            <a href="https://github.com/FaserF/ha-finance-hub/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer" class="pill accent">🛡️ Security &amp; Privacy ↗</a>
+            <button class="primary sm" ?disabled=${this._busy} @click=${() => this._callAction({ type: "finance_hub/sync_now" }, "Hub recalculated.")}>Refresh Hub</button>
+          </div>
         </div>
         ${conns.length
           ? conns.map((c) => html`

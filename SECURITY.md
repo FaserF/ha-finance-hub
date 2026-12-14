@@ -17,6 +17,7 @@ Home Assistant **does not encrypt `.storage/` files at rest**.
   - **Trading 212**: API key and API secret.
   - **Alpaca Markets**: API key ID and secret key.
   - **Finanzfluss Copilot**: Email, password (if stored), and session/refresh tokens.
+  - **MoneyManager (Local)**: Local server host/port, optional passcode, and supplemental cached snapshot in `.storage/finance_hub_mm_<entry_id>`.
   - **MariaDB Sync (optional)**: Database hostname, username, and password.
 - **Persistent history & caches**:
   - `.storage/finance_hub.history_portfolio_hub` stores deduplicated transaction histories (dates, amounts, counterparty names, remittance purposes, account IDs), daily net-worth snapshots, manual accounts (including IBANs), budgets, and category rules in **plaintext JSON**.
@@ -45,7 +46,8 @@ The integration does **not** have a single "zero third-party" mode across all fe
 | **Alpaca Markets** | `https://paper-api.alpaca.markets` or `api.alpaca.markets` | HTTPS | API key ID & secret key | **No** (direct HA → Alpaca) |
 | **Finanzfluss Copilot** | `https://hippoverse.finanzfluss.de/api` | HTTPS | Email, password, OTP, Bearer tokens *(note: upstream refresh endpoint takes `refresh_token` as a URL query parameter)* | **Yes** (Finanzfluss service) |
 | **ECB Inflation & Deposit Rate** | `https://data-api.ecb.europa.eu` | HTTPS | None (public Germany HICP & ECB Deposit Facility Rate, cached 7 days) | Public ECB API (no personal data) |
-| **Portfolio X-Ray (opt-in)** | `https://www.justetf.com/en/etf-profile.html?isin=<ISIN>` | HTTPS | **Your held security ISINs** (no quantities, no balances, no identity; cached 7 days) | **Yes** — JustETF sees which ISINs your IP queries |
+| **Portfolio X-Ray & Informer (opt-in)** | `https://www.justetf.com/en/etf-profile.html?isin=<ISIN>` & `https://www.finanzfluss.de/informer/...` | HTTPS | **Queried security ISINs / search terms only** (no quantities, no balances, no identity; cached 7 days) | **Yes** — JustETF / Finanzfluss Informer see queried ISINs |
+| **MoneyManager (Local)** | Configured local LAN/host (`http(s)://<host>:<port>`) | HTTP / HTTPS | Optional passcode, read-only local PC Manager sync | **No** (100% local LAN/host) |
 
 ---
 
@@ -54,7 +56,8 @@ The integration does **not** have a single "zero third-party" mode across all fe
 - **Strictly Read-Only Providers**:
   - **FinTS 3.0 / HBCI**: Only invokes read operations (`get_sepa_accounts`, `get_balance`, `get_transactions`, `get_holdings`, `get_statements`, `get_scheduled_debits`). It never constructs or submits payment/transfer segments.
   - **Enable Banking (PSD2)**: Uses read-only Account Information Service (AIS) OAuth2 consents (valid 90–180 days). It cannot initiate payments.
-  - **Trade Republic (Native)** & **Finanzfluss**: Read-only portfolio/cash/timeline queries.
+  - **Trade Republic (Native)**, **Finanzfluss**, & **MoneyManager**: Read-only portfolio/cash/timeline queries.
+  - **100% Local Analytics (No External AI / Cloud Telemetry)**: Kennzahlen, ETF Look-Through Breakdown, Benchmark comparisons, Dividend/Interest Calendar, Wealth Simulation, Financial Goals, and Real Estate tracking are computed deterministically inside your Home Assistant instance.
   - **Home Assistant LLM API (`llm_api.py`)**: Exposes only two read-only aggregate tools (`fints_get_net_worth`, `fints_get_cashflow_summary`) with no individual account numbers, transactions, or credentials.
 - **Write / Order-Capable Providers**:
   - **Alpaca Markets**: Exposes `alpaca_place_order`, `alpaca_cancel_order`, and `alpaca_close_position` services. Targets Paper Trading by default; live trading requires explicitly passing `confirm_live: true`.
