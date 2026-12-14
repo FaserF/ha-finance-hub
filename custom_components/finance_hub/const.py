@@ -41,7 +41,7 @@ CONF_MARIADB_HOST = "mariadb_host"
 CONF_MARIADB_PORT = "mariadb_port"
 CONF_MARIADB_DATABASE = "mariadb_database"
 CONF_MARIADB_USER = "mariadb_user"
-CONF_MARIADB_PASSWORD = "mariadb_password"
+CONF_MARIADB_PASSWORD = "REDACTED_SECRET_30768"
 CONF_UI_URL = "ui_url"
 
 # Defaults
