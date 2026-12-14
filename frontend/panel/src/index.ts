@@ -54,6 +54,8 @@ export class FinTSCopilotPanel extends LitElement {
   @state() private _budgetLimit = "";
   @state() private _rulePat = "";
   @state() private _ruleCat = "";
+  @state() private _kpiRange: "1D" | "7D" | "30D" | "90D" | "YTD" | "1Y" | "MAX" = "1Y";
+  @state() private _moversRange: "1D" | "MAX" = "MAX";
 
   // Manual account & CSV import
   @state() private _maId = "";
@@ -355,6 +357,88 @@ export class FinTSCopilotPanel extends LitElement {
             : html`<div class="empty">No institution breakdown available yet.</div>`}
         </div>
       </div>
+
+      ${this._renderKennzahlen(investedVal, pnlVal, pnlPctVal, risk, p?.inflation_rate ?? 2.2, p?.yield_by_range)}
+      ${this._renderPortfoliosAndKonten(p)}
+    `;
+  }
+
+  private _renderKennzahlen(
+    invested: number,
+    kursgewinnEur: number,
+    kursgewinnPct: number,
+    risk: Record<string, any> | undefined,
+    inflationRate: number,
+    yieldByRange?: Record<string, { dividends_eur: number; interest_eur: number; realized_gains_eur: number; taxes_fees_eur: number }>,
+  ) {
+    const y = yieldByRange?.[this._kpiRange] ?? { dividends_eur: 0, interest_eur: 0, realized_gains_eur: 0, taxes_fees_eur: 0 };
+    const realizedPct = invested > 0 ? (y.realized_gains_eur / invested) * 100 : 0;
+    const gesamtertrag = kursgewinnEur + y.realized_gains_eur + y.dividends_eur + y.interest_eur + y.taxes_fees_eur;
+    const twror = risk?.twror_pct != null ? Number(risk.twror_pct) : null;
+    const izf = risk?.izf_pct != null ? Number(risk.izf_pct) : null;
+    const realReturn = twror != null ? twror - inflationRate : null;
+
+    return html`
+      <div class="card">
+        <div class="card-head">
+          <h3 class="card-title">Kennzahlen ${infoTip("Automatically computed portfolio performance, yield, tax, and real return metrics.")}</h3>
+          <div class="pills">
+            ${(["1D", "7D", "30D", "90D", "YTD", "1Y", "MAX"] as const).map(
+              (r) => html`<button class="sm ${this._kpiRange === r ? "active" : ""}" @click=${() => (this._kpiRange = r)}>${r}</button>`,
+            )}
+          </div>
+        </div>
+        <div class="grid">
+          <div class="kpi"><div class="k">Investiertes Kapital ${infoTip("Cost basis of active positions.")}</div><div class="v">${fmtEur(invested, 2)}</div></div>
+          <div class="kpi"><div class="k">Kursgewinn ${infoTip("Unrealized price gain/loss of active holdings.")}</div><div class="v ${kursgewinnEur >= 0 ? "pos" : "neg"}">${fmtPct(kursgewinnPct)}</div><div class="v-sub">${fmtEur(kursgewinnEur, 2)}</div></div>
+          <div class="kpi"><div class="k">Realisierte Gewinne ${infoTip("Net realized gains from sell/redemption settlements in selected timeframe.")}</div><div class="v ${y.realized_gains_eur >= 0 ? "pos" : "neg"}">${fmtEur(y.realized_gains_eur, 2)}</div><div class="v-sub">${fmtPct(realizedPct)}</div></div>
+          <div class="kpi"><div class="k">Dividenden ${infoTip("Dividend & distribution payouts in selected timeframe.")}</div><div class="v pos">${fmtEur(y.dividends_eur, 2)}</div></div>
+          <div class="kpi"><div class="k">Zinsen ${infoTip("Credit interest payouts in selected timeframe.")}</div><div class="v pos">${fmtEur(y.interest_eur, 2)}</div></div>
+          <div class="kpi"><div class="k">Steuern &amp; Gebühren ${infoTip("Recorded capital gains taxes and order/depot fees.")}</div><div class="v">${fmtEur(y.taxes_fees_eur, 2)}</div></div>
+          <div class="kpi"><div class="k">Gesamtertrag ${infoTip("Sum of price gain, realized gains, dividends, interest, and taxes/fees.")}</div><div class="v ${gesamtertrag >= 0 ? "pos" : "neg"}">${fmtEur(gesamtertrag, 2)}</div></div>
+          <div class="kpi"><div class="k">TWROR / IZF ${infoTip("Time-Weighted Rate of Return (TWROR) and Money-Weighted Return (IZF).")}</div><div class="v">${twror != null ? fmtPct(twror) : "—"}</div><div class="v-sub">IZF: ${izf != null ? fmtPct(izf) : "—"}</div></div>
+          <div class="kpi"><div class="k">Inflation / Realrendite ${infoTip("Annual ECB DE HICP inflation rate and real return (TWROR minus Inflation).")}</div><div class="v">${Number(inflationRate).toFixed(2)}%</div><div class="v-sub">Realrendite: ${realReturn != null ? fmtPct(realReturn) : "—"}</div></div>
+        </div>
+      </div>
+    `;
+  }
+
+  private _renderPortfoliosAndKonten(p: CopilotSnapshot["portfolio"] | undefined) {
+    const depots = (p?.depots_list ?? []).filter((d) => this._matchesBank(d.broker || d.name));
+    const konten = (p?.konten_list ?? []).filter((k) => this._matchesBank(k.broker || k.name));
+    const depSum = depots.reduce((a, x) => a + Number(x.balance || 0), 0);
+    const konSum = konten.reduce((a, x) => a + Number(x.balance || 0), 0);
+    return html`
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title">Depots &amp; Verrechnungskonten ${infoTip("Securities depots and linked clearing/Extra-Konten.")}</h3>
+            <strong>${fmtEur(depSum, 2)}</strong>
+          </div>
+          ${depots.length
+            ? depots.map((d) => html`
+                <div class="row-item" style="cursor:pointer;" @click=${() => { if (d.broker) this._globalBank = this._globalBank === d.broker ? "" : d.broker; }}>
+                  <span><strong>${d.name}</strong> ${d.broker ? html`<span class="pill">${d.broker}</span>` : ""}</span>
+                  <strong>${fmtEur(d.balance, 2)}</strong>
+                </div>
+              `)
+            : html`<div class="empty">No depots available.</div>`}
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title">Konten ${infoTip("Checking accounts, cash wallets, and supplemental accounts.")}</h3>
+            <strong>${fmtEur(konSum, 2)}</strong>
+          </div>
+          ${konten.length
+            ? konten.map((k) => html`
+                <div class="row-item" style="cursor:pointer;" @click=${() => { if (k.broker) this._globalBank = this._globalBank === k.broker ? "" : k.broker; }}>
+                  <span><strong>${k.name}</strong> ${k.broker ? html`<span class="pill">${k.broker}</span>` : ""}</span>
+                  <strong>${fmtEur(k.balance, 2)}</strong>
+                </div>
+              `)
+            : html`<div class="empty">No cash accounts available.</div>`}
+        </div>
+      </div>
     `;
   }
 
@@ -394,14 +478,23 @@ export class FinTSCopilotPanel extends LitElement {
       return raw.map((d) => ({ label: d.label, pct: Number(d.pct || 0), value: d.value }));
     };
 
+    const moverMetric = (m: PositionItem) =>
+      this._moversRange === "1D"
+        ? { pct: Number(m.daily_pnl_percent ?? 0), eur: Number(m.daily_pnl ?? 0) }
+        : { pct: Number(m.profit_loss_percent ?? m.gain_pct ?? 0), eur: Number(m.profit_loss ?? 0) };
+    const sortedMovers = [...filtered].sort((a, b) => moverMetric(b).pct - moverMetric(a).pct);
+    const topMovers = sortedMovers.slice(0, 5);
+    const flopMovers = [...sortedMovers].reverse().slice(0, 5);
+
     const renderMovers = (items: PositionItem[]) =>
       items.length
-        ? items.slice(0, 5).map((m) => {
-            const pctVal = Number(m.profit_loss_percent ?? m.gain_pct ?? 0);
+        ? items.map((m) => {
+            const mv = moverMetric(m);
+            const val = Number(m.market_value ?? m.value ?? 0);
             return html`
               <div class="row-item">
-                <span><strong>${m.name || m.isin}</strong> ${m.broker ? html`<span class="pill">${m.broker}</span>` : ""}</span>
-                <strong class="${pctVal >= 0 ? "pos" : "neg"}">${fmtPct(pctVal)} (${fmtEur(m.profit_loss, 2)})</strong>
+                <span><strong>${m.name || m.isin}</strong> ${m.broker ? html`<span class="pill">${m.broker}</span>` : ""}<div class="sub">${fmtEur(val, 2)}</div></span>
+                <strong class="${mv.pct >= 0 ? "pos" : "neg"}">${fmtPct(mv.pct)} (${fmtEur(mv.eur, 2)})</strong>
               </div>
             `;
           })
@@ -431,9 +524,18 @@ export class FinTSCopilotPanel extends LitElement {
         ${renderHorizontalBars(dimItems())}
       </div>
 
-      <div class="grid-2">
-        <div class="card"><div class="card-head"><h3 class="card-title">Top 5 Performers</h3></div>${renderMovers((p?.top_movers ?? []).filter((m) => this._matchesBank(m.broker)))}</div>
-        <div class="card"><div class="card-head"><h3 class="card-title">Flop 5 Performers</h3></div>${renderMovers((p?.flop_movers ?? []).filter((m) => this._matchesBank(m.broker)))}</div>
+      <div class="card">
+        <div class="card-head">
+          <h3 class="card-title">Top &amp; Flop Holdings ${infoTip("Top and flop performers across your filtered positions.")}</h3>
+          <div class="pills">
+            <button class="sm ${this._moversRange === "1D" ? "active" : ""}" @click=${() => (this._moversRange = "1D")}>1 Tag</button>
+            <button class="sm ${this._moversRange === "MAX" ? "active" : ""}" @click=${() => (this._moversRange = "MAX")}>Gesamt</button>
+          </div>
+        </div>
+        <div class="grid-2" style="margin-bottom:0;">
+          <div><h4 class="card-title" style="margin-bottom:6px;">Top 5</h4>${renderMovers(topMovers)}</div>
+          <div><h4 class="card-title" style="margin-bottom:6px;">Flop 5</h4>${renderMovers(flopMovers)}</div>
+        </div>
       </div>
 
       <div class="card">

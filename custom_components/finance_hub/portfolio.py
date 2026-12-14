@@ -434,6 +434,56 @@ def compute_portfolio_analytics(
     ex_limit = float(external_data.get("exemption_limit") or 0.0)
     ex_used = float(external_data.get("exemption_used") or 0.0)
 
+    # Group individual depots + clearing accounts vs non-depot cash/manual accounts
+    depots_list: list[dict[str, Any]] = []
+    konten_list: list[dict[str, Any]] = []
+    for d_key, dep in fints_holdings_accounts.items():
+        if not isinstance(dep, dict):
+            continue
+        dep_val = sum(
+            float(h.get("total_value") or (float(h.get("pieces") or 0) * float(h.get("market_value") or 0)))
+            for h in (dep.get("holdings") or [])
+            if isinstance(h, dict)
+        ) or float(dep.get("total_value") or 0.0)
+        depots_list.append(
+            {
+                "name": str(dep.get("product_name") or dep.get("account_id") or d_key),
+                "broker": str(dep.get("bank_name") or "FinTS Depot"),
+                "balance": round(dep_val, 2),
+                "kind": "depot",
+            }
+        )
+    for b_key, b_label in (
+        ("trade_republic", "Trade Republic"),
+        ("trading212", "Trading 212"),
+        ("alpaca", "Alpaca"),
+    ):
+        b_info = (external_data.get("brokers") or {}).get(b_key) or {}
+        if float(b_info.get("depot_value") or 0.0) > 0:
+            depots_list.append(
+                {
+                    "name": f"{b_label} Depot",
+                    "broker": b_label,
+                    "balance": round(float(b_info["depot_value"]), 2),
+                    "kind": "depot",
+                }
+            )
+    for ca in cash_accounts:
+        cat = str(ca.get("account_category") or "girokonto")
+        item = {
+            "name": str(ca.get("name") or "Account"),
+            "broker": str(ca.get("broker") or ""),
+            "balance": round(float(ca.get("balance") or 0.0), 2),
+            "category": cat,
+            "kind": "clearing" if cat in ("verrechnungskonto", "tagesgeld") else "cash",
+        }
+        if cat == "verrechnungskonto" or "extra-konto" in item["name"].lower():
+            depots_list.append(item)
+        else:
+            konten_list.append(item)
+    depots_list.sort(key=lambda x: float(x["balance"]), reverse=True)
+    konten_list.sort(key=lambda x: float(x["balance"]), reverse=True)
+
     return {
         "total_net_worth": round(net_worth, 2),
         "inflation_adjusted_net_worth": round(inflation_adj, 2),
@@ -449,6 +499,10 @@ def compute_portfolio_analytics(
         "weighted_cash_interest_rate": round(weighted_cash_rate, 2),
         "real_cash_yield_percent": round(real_cash_yield, 2),
         "cash_accounts": cash_accounts,
+        "depots_list": depots_list,
+        "konten_list": konten_list,
+        "depots_group_total": round(sum(float(x["balance"]) for x in depots_list), 2),
+        "konten_group_total": round(sum(float(x["balance"]) for x in konten_list), 2),
         "total_depot": round(total_depot, 2),
         "total_invested": round(total_invested, 2),
         "unrealized_pnl": round(total_pnl, 2),

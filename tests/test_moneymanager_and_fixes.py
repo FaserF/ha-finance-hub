@@ -155,3 +155,34 @@ def test_xray_performance_risk_reads_market_value() -> None:
     assert perf["izf_pct"] == 10.0
     assert perf["volatility_1y_pct"] > 0
     assert perf["max_drawdown_pct"] > 0
+
+
+def test_yield_and_tax_summary_and_depots_konten_split() -> None:
+    """compute_yield_and_tax_summary aggregates dividends, interest, and taxes."""
+    from custom_components.finance_hub.analytics import compute_yield_and_tax_summary
+
+    txs = [
+        {
+            "date": "2026-12-10",
+            "amount": 120.5,
+            "applicant_name": "",
+            "purpose": "Zins/DividendeISIN JP3122400009 ADVANTEST",
+        },
+        {
+            "date": "2026-12-11",
+            "amount": 15.0,
+            "applicant_name": "Trade Republic",
+            "purpose": "Zinsgutschrift Dezember",
+        },
+        {
+            "date": "2026-12-12",
+            "amount": -30.25,
+            "applicant_name": "ING",
+            "purpose": "Kapitalertragsteuer",
+        },
+    ]
+    res = compute_yield_and_tax_summary(txs)
+    assert res["dividends_eur"] == 120.5
+    assert res["interest_eur"] == 15.0
+    assert res["taxes_fees_eur"] == -30.25
+

@@ -11,7 +11,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
-from .analytics import compute_cashflow_analytics
+from .analytics import compute_cashflow_analytics, compute_yield_and_tax_summary
 from .const import (
     CONF_DISCOVER_TRADEREPUBLIC,
     CONF_DISCOVER_TRADING212,
@@ -350,6 +350,22 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             snapshots=snapshots_365d,
             ecb_deposit_rate=ecb_deposit_rate,
         )
+
+        now_utc = datetime.now(UTC)
+        range_cutoffs = {
+            "1D": (now_utc - timedelta(days=1)).strftime("%Y-%m-%d"),
+            "7D": (now_utc - timedelta(days=7)).strftime("%Y-%m-%d"),
+            "30D": (now_utc - timedelta(days=30)).strftime("%Y-%m-%d"),
+            "90D": (now_utc - timedelta(days=90)).strftime("%Y-%m-%d"),
+            "YTD": f"{now_utc.year}-01-01",
+            "1Y": (now_utc - timedelta(days=365)).strftime("%Y-%m-%d"),
+            "MAX": None,
+        }
+        yield_by_range = {
+            r_key: compute_yield_and_tax_summary(all_txs, since_date=cutoff)
+            for r_key, cutoff in range_cutoffs.items()
+        }
+        portfolio["yield_by_range"] = yield_by_range
 
         payload = {
             "portfolio": portfolio,

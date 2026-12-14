@@ -537,3 +537,57 @@ def compute_cashflow_analytics(
             and not is_internal_transfer(t, own_ibans, own_names)
         ][:20],
     }
+
+
+def compute_yield_and_tax_summary(
+    transactions: list[dict[str, Any]],
+    *,
+    since_date: str | None = None,
+) -> dict[str, float]:
+    """Compute dividends, interest, realized gains, and taxes/fees from transactions."""
+    dividends = 0.0
+    interest = 0.0
+    realized = 0.0
+    taxes_fees = 0.0
+
+    for tx in transactions:
+        tx_date = str(tx.get("date") or "")[:10]
+        if since_date and tx_date and tx_date < since_date:
+            continue
+        amt = float(tx.get("amount") or 0.0)
+        text = f"{tx.get('applicant_name', '')} {tx.get('purpose', '')}".lower()
+
+        if any(
+            kw in text
+            for kw in (
+                "kapitalertragsteuer",
+                "solidaritätszuschlag",
+                "kirchensteuer",
+                "quellensteuer",
+                "ordergebühr",
+                "transaktionskosten",
+                "depotgebühr",
+                "vorabpauschale",
+            )
+        ):
+            taxes_fees += amt
+        elif any(kw in text for kw in ("zins/dividende", "dividende", "ausschüttung")):
+            if amt > 0:
+                dividends += amt
+        elif any(
+            kw in text
+            for kw in ("zinsgutschrift", "habenzinsen", "tagesgeldzins", "zinsen")
+        ):
+            if amt > 0:
+                interest += amt
+        elif any(
+            kw in text for kw in ("wertpapierverkauf", "wp.abrechnung verkauf", "tilgung")
+        ):
+            realized += amt
+
+    return {
+        "dividends_eur": round(dividends, 2),
+        "interest_eur": round(interest, 2),
+        "realized_gains_eur": round(realized, 2),
+        "taxes_fees_eur": round(taxes_fees, 2),
+    }

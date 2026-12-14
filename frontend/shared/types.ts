@@ -8,6 +8,7 @@ export interface HassLike {
   ): Promise<unknown>;
   states?: Record<string, { state: string; attributes: Record<string, unknown> }>;
   user?: { is_admin?: boolean; name?: string };
+  locale?: { language?: string };
 }
 
 export interface SnapshotPoint {
@@ -47,6 +48,8 @@ export interface PositionItem {
   invested?: number;
   profit_loss?: number;
   profit_loss_percent?: number;
+  daily_pnl?: number;
+  daily_pnl_percent?: number;
   gain_pct?: number;
   currency?: string;
 }
@@ -129,6 +132,11 @@ export interface CopilotSnapshot {
     inflation_rate?: number;
     inflation_adjusted_net_worth?: number;
     cash_accounts?: CashAccountItem[];
+    depots_list?: Array<{ name: string; broker?: string; balance: number; kind?: string }>;
+    konten_list?: Array<{ name: string; broker?: string; balance: number; category?: string; kind?: string }>;
+    depots_group_total?: number;
+    konten_group_total?: number;
+    yield_by_range?: Record<string, { dividends_eur: number; interest_eur: number; realized_gains_eur: number; taxes_fees_eur: number }>;
     top_movers?: PositionItem[];
     flop_movers?: PositionItem[];
     all_positions?: PositionItem[];
