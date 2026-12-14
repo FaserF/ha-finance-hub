@@ -427,11 +427,14 @@ class FinTSConfigFlow(
     ) -> config_entries.ConfigFlowResult:
         """Import legacy configuration from YAML or migrated traderepublic entries."""
         if "__migrated_uid" in import_data:
-            uid = str(import_data.pop("__migrated_uid"))
-            title = str(import_data.pop("__migrated_title", uid))
+            data_copy = dict(import_data)
+            uid = str(data_copy.pop("__migrated_uid"))
+            title = str(data_copy.pop("__migrated_title", uid))
+            raw_opts = data_copy.pop("__migrated_options", None)
+            opts = dict(raw_opts) if isinstance(raw_opts, dict) else {}
             await self.async_set_unique_id(uid)
             self._abort_if_unique_id_configured()
-            return self.async_create_entry(title=title, data=dict(import_data))
+            return self.async_create_entry(title=title, data=data_copy, options=opts)
         if import_data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_TR_NATIVE:
             phone = str(import_data.get(CONF_TR_PHONE_NUMBER) or "").strip()
             if not phone:

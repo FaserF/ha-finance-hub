@@ -65,11 +65,16 @@ async def async_migrate_legacy_integrations(hass: HomeAssistant) -> int:
             title = old.title or leg_domain
 
             if leg_domain == "traderepublic":
-                phone = str(old.data.get(CONF_TR_PHONE_NUMBER, "")).strip()
+                phone = str(
+                    old.data.get(CONF_TR_PHONE_NUMBER)
+                    or old.data.get("phone_number")
+                    or ""
+                ).strip()
                 if not phone:
                     continue
                 uid = f"tr_{phone}"
                 new_data[CONF_CONNECTION_TYPE] = CONNECTION_TYPE_TR_NATIVE
+                new_data[CONF_TR_PHONE_NUMBER] = phone
                 tok_store: storage.Store[dict[str, Any]] = storage.Store(
                     hass, 1, f"traderepublic_tokens_{old.entry_id}"
                 )
@@ -110,12 +115,20 @@ async def async_migrate_legacy_integrations(hass: HomeAssistant) -> int:
                 uid = old.unique_id or f"fints_{old.entry_id}"
 
             if uid in existing_uids:
+                await hass.config_entries.async_set_disabled_by(
+                    old.entry_id, ConfigEntryDisabler.USER
+                )
                 continue
 
             await hass.config_entries.flow.async_init(
                 DOMAIN,
                 context={"source": "import"},
-                data={"__migrated_uid": uid, "__migrated_title": title, **new_data},
+                data={
+                    "__migrated_uid": uid,
+                    "__migrated_title": title,
+                    "__migrated_options": dict(old.options or {}),
+                    **new_data,
+                },
             )
             await hass.config_entries.async_set_disabled_by(
                 old.entry_id, ConfigEntryDisabler.USER
