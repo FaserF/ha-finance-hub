@@ -333,13 +333,22 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         dev_reg = dr.async_get(self.hass)
         devices = dev_reg.async_get_devices(identifiers={(DOMAIN, "portfolio_hub")})
         for device in devices:
-            if device.configuration_url is not None or device.sw_version is not None:
+            if (
+                device.name != "Finance & Banking Hub"
+                or device.manufacturer != "FaserF"
+                or device.model != "Finance & Banking Hub"
+                or device.configuration_url != "/finance-hub"
+            ):
                 try:
                     dev_reg.async_update_device(
-                        device.id, configuration_url=None, sw_version=None
+                        device.id,
+                        name="Finance & Banking Hub",
+                        manufacturer="FaserF",
+                        model="Finance & Banking Hub",
+                        configuration_url="/finance-hub",
                     )
                 except Exception as err:
-                    _LOGGER.debug("Could not clear Hub device metadata: %s", err)
+                    _LOGGER.debug("Could not update Hub device metadata: %s", err)
 
         if options.get(CONF_MARIADB_ENABLED, False):
             await async_sync_mariadb(

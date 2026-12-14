@@ -13,7 +13,7 @@ if TYPE_CHECKING:
     from homeassistant.core import CALLBACK_TYPE, HomeAssistant
 
 PANEL_URL_PATH: Final = "finance-hub"
-PANEL_TITLE: Final = "Finance Copilot"
+PANEL_TITLE: Final = "Finance & Banking Hub"
 PANEL_ICON: Final = "mdi:finance"
 PANEL_ELEMENT: Final = "finance-hub-panel"
 PANEL_ENTRY: Final = "finance-hub-panel.js"

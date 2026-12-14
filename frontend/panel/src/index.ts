@@ -88,6 +88,7 @@ export class FinTSCopilotPanel extends LitElement {
   @state() private _statsYear = new Date().getFullYear().toString();
   @state() private _ledgerMonth = new Date().toISOString().slice(0, 7);
   @state() private _ledgerDailyView = true;
+  @state() private _txSourceFilter: "all" | "bank" | "manual" | "cash" = "all";
 
   // Manual account & CSV import
   @state() private _maId = "";
@@ -728,7 +729,7 @@ export class FinTSCopilotPanel extends LitElement {
                     <td class="num"><strong>${fmtEur(val, 2)}</strong></td>
                     <td class="num">${weight.toFixed(1)}%</td>
                     <td class="num ${pnl >= 0 ? "pos" : "neg"}">${fmtEur(pnl, 2)}</td>
-                    <td class="num ${pnlPct >= 0 ? "pos" : "neg"}">${fmtPct(pnlPct)} ${pos.isin ? html`<button class="sm" title="Finanzfluss Informer Details" @click=${() => this._lookupInformer(pos.isin!)}>🔍</button>` : ""}</td>
+                    <td class="num ${pnlPct >= 0 ? "pos" : "neg"}">${fmtPct(pnlPct)} ${pos.isin ? html`<button class="sm" title="Wertpapier-Details" @click=${() => this._lookupInformer(pos.isin!)}>🔍</button>` : ""}</td>
                   </tr>
                 `;
               })}
@@ -842,9 +843,9 @@ export class FinTSCopilotPanel extends LitElement {
     return html`
       <div class="card">
         <div class="card-head">
-          <h3 class="card-title">Finanzfluss Informer Suche &amp; Details ${infoTip("Resolve any ISIN, Finanzfluss Informer URL, ETF, stock, crypto, or bank/depot query for live metadata.")}</h3>
+          <h3 class="card-title">${tr(resolveLang(this.hass?.locale?.language), "informer_title")} ${infoTip("Resolve any ISIN, security URL, ETF, stock, crypto, or bank/depot query for live metadata.")}</h3>
           <div class="filters">
-            <input type="search" placeholder="ISIN, Name oder Finanzfluss-URL..." .value=${this._informerQuery}
+            <input type="search" placeholder="ISIN, Name oder Wertpapier-URL..." .value=${this._informerQuery}
               @input=${(e: Event) => (this._informerQuery = (e.target as HTMLInputElement).value)}
               @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter") this._lookupInformer(this._informerQuery); }} />
             <button class="primary sm" ?disabled=${this._informerBusy || !this._informerQuery.trim()}
@@ -855,7 +856,7 @@ export class FinTSCopilotPanel extends LitElement {
           <div style="margin-bottom:10px;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
               <strong>${d.name}</strong>
-              ${d.url ? html`<a href=${d.url} target="_blank" rel="noopener noreferrer" class="pill accent">Finanzfluss Informer ↗</a>` : ""}
+              ${d.url ? html`<a href=${d.url} target="_blank" rel="noopener noreferrer" class="pill accent">Details ↗</a>` : ""}
             </div>
             <div class="sub" style="margin-top:4px;">
               ${d.isin ? `ISIN: ${d.isin}` : ""} ${d.wkn ? `· WKN: ${d.wkn}` : ""} ${d.ter != null ? `· TER: ${Number(d.ter).toFixed(2)}%` : ""}
@@ -985,6 +986,11 @@ export class FinTSCopilotPanel extends LitElement {
     const q = this._txSearch.toLowerCase();
     const txs = (this._snap?.transactions ?? []).filter((t) => {
       if (!this._showInternal && t.is_internal) return false;
+      const src = String((t as any).source || "").toLowerCase();
+      const acc = String((t as any).account_id || "").toLowerCase();
+      if (this._txSourceFilter === "bank" && (src.startsWith("manual") || src === "moneymanager")) return false;
+      if (this._txSourceFilter === "manual" && !src.startsWith("manual") && src !== "moneymanager") return false;
+      if (this._txSourceFilter === "cash" && !acc.includes("bargeld") && !acc.includes("cash") && !acc.includes("kreditkarte")) return false;
       const hay = `${t.applicant_name || t.applicant || ""} ${t.purpose || ""} ${t.category || ""}`.toLowerCase();
       if (this._globalBank && !hay.includes(this._globalBank.toLowerCase()) && !this._matchesBank(t.id)) {
         // Keep matching account/merchant transactions when bank filter is set
@@ -1145,6 +1151,11 @@ export class FinTSCopilotPanel extends LitElement {
             <span class="sub">${txs.filter((t) => t.id && !(this._snap?.reviewed_tx_ids ?? []).includes(t.id)).length} ungeprüfte Transaktionen</span>
           </div>
           <div class="filters">
+            <button class="sm ${this._txSourceFilter === "all" ? "active" : ""}" @click=${() => (this._txSourceFilter = "all")}>Alle</button>
+            <button class="sm ${this._txSourceFilter === "bank" ? "active" : ""}" @click=${() => (this._txSourceFilter = "bank")}>Bank / Broker</button>
+            <button class="sm ${this._txSourceFilter === "manual" ? "active" : ""}" @click=${() => (this._txSourceFilter = "manual")}>Manuell</button>
+            <button class="sm ${this._txSourceFilter === "cash" ? "active" : ""}" @click=${() => (this._txSourceFilter = "cash")}>Bargeld / Karte</button>
+            <button class="sm" @click=${() => this._callAction({ type: "finance_hub/upsert_manual_account", account_id: "bargeld", name: "Bargeld", balance: 0, account_type: "cash" }, "Bargeld-Konto aktiviert.")}>💵 Bargeld tracken</button>
             <button class="sm" @click=${() => this._shiftLedgerMonth(-1)}>◀</button>
             <input type="month" .value=${this._ledgerMonth} @change=${(e: Event) => (this._ledgerMonth = (e.target as HTMLInputElement).value)} />
             <button class="sm" @click=${() => this._shiftLedgerMonth(1)}>▶</button>
@@ -1380,7 +1391,7 @@ export class FinTSCopilotPanel extends LitElement {
         </div>
 
         <div class="card">
-          <div class="card-head"><h3 class="card-title">MoneyManager Sync, Migration &amp; Reverse Export ${infoTip("Import all historical MoneyManager years (with Dry-Run preview), optionally remove the HA MoneyManager integration afterwards, or export back to MoneyManager TSV/API.")}</h3></div>
+          <div class="card-head"><h3 class="card-title">Externer Kassenbuch-Import &amp; Export ${infoTip("Import historical cashbook years (with Dry-Run preview), optionally remove legacy source integration afterwards, or export TSV/API.")}</h3></div>
           <div class="filters" style="margin-bottom:10px;">
             <button class="sm" ?disabled=${this._busy} @click=${async () => {
               if (!this.hass) return;
@@ -1405,11 +1416,11 @@ export class FinTSCopilotPanel extends LitElement {
               const blob = new Blob([res.tsv || ""], { type: "text/tab-separated-values;charset=utf-8" });
               const a = document.createElement("a");
               a.href = URL.createObjectURL(blob);
-              a.download = "moneymanager-export.tsv";
+              a.download = "kassenbuch-export.tsv";
               a.click();
               URL.revokeObjectURL(a.href);
-              this._msg = `Exported ${res.count} transactions for MoneyManager.`;
-            }}>Export für MoneyManager (TSV)</button>
+              this._msg = `Exported ${res.count} transactions.`;
+            }}>Kassenbuch-Export (TSV)</button>
             <button class="sm" ?disabled=${this._busy} @click=${() => this._callAction({ type: "finance_hub/export_to_moneymanager", mode: "push", dry_run: true }, "Push Dry-Run abgeschlossen.")}>Push Dry-Run</button>
           </div>
           ${this._mmImportPrompt ? html`
@@ -1418,8 +1429,8 @@ export class FinTSCopilotPanel extends LitElement {
               <strong>${this._mmImportPrompt.imported}</strong> neue Transaktionen (${this._mmImportPrompt.skipped} Duplikate übersprungen, Jahre: ${this._mmImportPrompt.years.join(", ") || "—"}).
               ${!this._mmImportPrompt.dryRun && this._mmImportPrompt.hasEntry ? html`
                 <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-                  <span>MoneyManager-Schnittstelle jetzt aus Home Assistant entfernen?</span>
-                  <button class="primary sm" @click=${async () => { await this._callAction({ type: "finance_hub/remove_moneymanager_entry", dry_run: false }, "MoneyManager-Integration entfernt."); this._mmImportPrompt = null; }}>Entfernen</button>
+                  <span>Alte Kassenbuch-Schnittstelle jetzt aus Home Assistant entfernen?</span>
+                  <button class="primary sm" @click=${async () => { await this._callAction({ type: "finance_hub/remove_moneymanager_entry", dry_run: false }, "Schnittstelle entfernt."); this._mmImportPrompt = null; }}>Entfernen</button>
                   <button class="sm" @click=${() => (this._mmImportPrompt = null)}>Behalten</button>
                 </div>
               ` : ""}
@@ -1636,11 +1647,11 @@ export class FinTSCopilotPanel extends LitElement {
     return html`
       ${renderHaTopBar({
         host: this,
-        title: "Finance Copilot",
+        title: "Finance & Banking Hub",
         icon: brandIcon,
         actions,
       })}
-      ${renderHaNav(tabs, this._tab, (id) => (this._tab = id), "Finance Copilot sections")}
+      ${renderHaNav(tabs, this._tab, (id) => (this._tab = id), "Finance & Banking Hub sections")}
       <div class="ha-content">
         ${this._snap ? this._renderFilterBar() : ""}
 

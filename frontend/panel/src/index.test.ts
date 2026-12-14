@@ -44,7 +44,7 @@ describe("finance-hub-panel", () => {
     await el.updateComplete;
 
     const root = el.shadowRoot!;
-    expect(root.querySelector(".ha-topbar-title")?.textContent).toContain("Finance Copilot");
+    expect(root.querySelector(".ha-topbar-title")?.textContent).toContain("Finance & Banking Hub");
     expect(root.querySelector('button[aria-label="Toggle Home Assistant sidebar"]')).toBeTruthy();
     expect(root.querySelector('button[aria-label="Back to Home Assistant"]')).toBeTruthy();
     expect(root.querySelector(".hero")?.textContent).toContain("125");

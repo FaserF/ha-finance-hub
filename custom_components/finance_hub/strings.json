@@ -176,15 +176,17 @@
   "options": {
     "step": {
       "init": {
-        "title": "FinTS Banking Options",
-        "description": "Configure polling interval, FinTS parameters, and auto-discovered external integrations ({detected_integrations}).",
+        "title": "Finance & Banking Hub Options",
+        "description": "Configure options for {detected_integrations}.",
         "data": {
-          "scan_interval": "Update Interval in seconds (minimum 1800s / 30m)",
+          "scan_interval": "Update Interval in seconds",
           "transaction_days": "Days of transaction history to fetch (default 30)",
-          "fetch_transactions": "Fetch account transactions (disabled by default)",
+          "fetch_transactions": "Fetch account transactions",
           "product_id": "Custom FinTS Product ID",
           "tan_medium": "Selected TAN Medium / Mobile phone name",
-          "included_fints_entries": "FinTS accounts included in Wealth & Portfolio Hub",
+          "keep_cached_on_unavailable": "Keep cached data when provider is temporarily unavailable",
+          "keep_cache_on_remove": "Keep cached data when removing this integration entry",
+          "included_fints_entries": "Connections included in Finance & Banking Hub",
           "discover_traderepublic": "Include auto-discovered Trade Republic integration",
           "discover_trading212": "Include auto-discovered Trading 212 integration",
           "inflation_mode": "Inflation rate source",

@@ -8,10 +8,13 @@ import logging
 from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, Platform
 from homeassistant.core import Event, HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import storage
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.typing import ConfigType
+from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from .const import (
     CONF_CONNECTION_TYPE,
@@ -326,14 +329,35 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     _LOGGER.debug("TR startup token rotation skipped: %s", err)
             domain_data[f"{entry.entry_id}_tr_keeper"] = keeper
             entry.async_on_unload(keeper.async_stop)
-        await tr_coord.async_config_entry_first_refresh()
+        try:
+            await tr_coord.async_config_entry_first_refresh()
+        except (ConfigEntryAuthFailed, UpdateFailed) as err:
+            if entry.options.get("keep_cached_on_unavailable", True) and tr_coord.data:
+                _LOGGER.warning(
+                    "Trade Republic initial refresh failed (%s); keeping cached portfolio data",
+                    err,
+                )
+                tr_coord.data["stale"] = True
+                if isinstance(err, ConfigEntryAuthFailed):
+                    entry.async_start_reauth(hass)
+            else:
+                raise
         domain_data[entry.entry_id] = tr_coord
         if keeper is not None:
             keeper.start()
     else:
         coordinator = FinTSDataUpdateCoordinator(hass, entry)
         if not await coordinator.async_try_load_psd2_cache():
-            await coordinator.async_config_entry_first_refresh()
+            try:
+                await coordinator.async_config_entry_first_refresh()
+            except (ConfigEntryAuthFailed, UpdateFailed) as err:
+                if entry.options.get("keep_cached_on_unavailable", True) and coordinator.data:
+                    _LOGGER.warning(
+                        "Bank initial refresh failed (%s); keeping cached data", err
+                    )
+                    coordinator.data["stale"] = True
+                else:
+                    raise
         domain_data[entry.entry_id] = coordinator
 
     await hub_coord.async_recompute()
@@ -385,6 +409,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload a FinTS config entry."""
+    domain_data = hass.data.get(DOMAIN, {})
+    keeper = domain_data.get(f"{entry.entry_id}_tr_keeper")
+    if keeper is not None and getattr(keeper, "refresh_token", ""):
+        try:
+            await keeper.async_rotate_now(force=True)
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("Pre-unload TR rotation skipped: %s", err)
     platforms = (
         [Platform.SENSOR]
         if entry.data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_HUB
@@ -392,7 +423,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
     unload_ok = await hass.config_entries.async_unload_platforms(entry, platforms)
     if unload_ok:
-        domain_data = hass.data.get(DOMAIN, {})
         domain_data.pop(entry.entry_id, None)
         domain_data.pop(f"{entry.entry_id}_tr_keeper", None)
         remaining_banks = [k for k in domain_data if not k.startswith("_")]
@@ -405,6 +435,26 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 await hub_coord.async_recompute()
         await async_unload_services(hass)
     return unload_ok
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Clean up cached provider data when an entry is removed (unless configured to keep)."""
+    if entry.options.get("keep_cache_on_remove", False):
+        return
+    phone = str(entry.data.get(CONF_TR_PHONE_NUMBER) or "").replace("+", "")
+    keys = [
+        f"{DOMAIN}_tr_tokens_{entry.entry_id}",
+        f"{DOMAIN}.psd2_cache.{entry.entry_id}",
+        f"{DOMAIN}_ff_tokens_{entry.entry_id}",
+        f"finance_hub_mm_{entry.entry_id}",
+    ]
+    if phone:
+        keys.append(f"{DOMAIN}_tr_{phone}")
+    for key in keys:
+        try:
+            await storage.Store(hass, 1, key).async_remove()
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("Failed to remove cache store %s: %s", key, err)
 
 
 async def async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:

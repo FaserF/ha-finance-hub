@@ -176,15 +176,17 @@
   "options": {
     "step": {
       "init": {
-        "title": "FinTS-Banking Optionen",
-        "description": "Aktualisierungsintervall, FinTS-Parameter und erkannte Integrationen konfigurieren ({detected_integrations}).",
+        "title": "Finance & Banking Hub Optionen",
+        "description": "Einstellungen für {detected_integrations} konfigurieren.",
         "data": {
-          "scan_interval": "Abfrageintervall in Sekunden (mindestens 1800s / 30 Min.)",
+          "scan_interval": "Abfrageintervall in Sekunden",
           "transaction_days": "Tage der abzurufenden Umsatzhistorie (Standard 30)",
-          "fetch_transactions": "Kontoumsätze abrufen (standardmäßig deaktiviert)",
+          "fetch_transactions": "Kontoumsätze abrufen",
           "product_id": "Benutzerdefinierte FinTS-Produkt-ID",
           "tan_medium": "Gewähltes TAN-Medium / Mobiltelefonbezeichnung",
-          "included_fints_entries": "FinTS-Konten im Wealth & Portfolio Hub einbeziehen",
+          "keep_cached_on_unavailable": "Gecachte Daten beibehalten, wenn Anbieter vorübergehend nicht erreichbar ist",
+          "keep_cache_on_remove": "Gecachte Daten beim Entfernen dieses Eintrags behalten",
+          "included_fints_entries": "Im Finance & Banking Hub enthaltene Verbindungen",
           "discover_traderepublic": "Automatisch erkannte Trade Republic Integration einbeziehen",
           "discover_trading212": "Automatisch erkannte Trading 212 Integration einbeziehen",
           "inflation_mode": "Quelle der Inflationsrate",

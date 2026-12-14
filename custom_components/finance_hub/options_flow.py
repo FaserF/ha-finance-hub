@@ -177,31 +177,55 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
             [e.entry_id for e in fints_entries],
         )
 
-        schema_dict: dict[Any, Any] = {
-            vol.Optional(
-                CONF_SCAN_INTERVAL,
-                default=max(current_interval, min_interval),
-            ): vol.All(vol.Coerce(int), vol.Range(min=min_interval)),
-            vol.Optional(
-                CONF_TRANSACTION_DAYS,
-                default=max(current_days, 1),
-            ): vol.All(vol.Coerce(int), vol.Range(min=1, max=365)),
-            vol.Optional(
-                CONF_FETCH_TRANSACTIONS,
-                default=self._config_entry.options.get(
-                    CONF_FETCH_TRANSACTIONS, DEFAULT_FETCH_TRANSACTIONS
-                ),
-            ): bool,
-            vol.Optional(
-                CONF_PRODUCT_ID,
-                default=current_product_id,
-            ): str,
-            vol.Optional(
-                CONF_TAN_MEDIUM,
-                default=current_tan_medium,
-            ): str,
-        }
         opts = self._config_entry.options
+        conn_type = str(self._config_entry.data.get(CONF_CONNECTION_TYPE) or "fints")
+        schema_dict: dict[Any, Any] = {}
+
+        if conn_type != "hub":
+            schema_dict[
+                vol.Optional(
+                    CONF_SCAN_INTERVAL,
+                    default=max(current_interval, min_interval),
+                )
+            ] = vol.All(vol.Coerce(int), vol.Range(min=min_interval))
+            if conn_type in ("fints", CONNECTION_TYPE_ENABLE_BANKING):
+                schema_dict[
+                    vol.Optional(
+                        CONF_TRANSACTION_DAYS,
+                        default=max(current_days, 1),
+                    )
+                ] = vol.All(vol.Coerce(int), vol.Range(min=1, max=365))
+                schema_dict[
+                    vol.Optional(
+                        CONF_FETCH_TRANSACTIONS,
+                        default=opts.get(CONF_FETCH_TRANSACTIONS, DEFAULT_FETCH_TRANSACTIONS),
+                    )
+                ] = bool
+            if conn_type == "fints":
+                schema_dict[
+                    vol.Optional(CONF_PRODUCT_ID, default=current_product_id)
+                ] = str
+                schema_dict[
+                    vol.Optional(CONF_TAN_MEDIUM, default=current_tan_medium)
+                ] = str
+            schema_dict[
+                vol.Optional(
+                    "keep_cached_on_unavailable",
+                    default=opts.get("keep_cached_on_unavailable", True),
+                )
+            ] = bool
+            schema_dict[
+                vol.Optional(
+                    "keep_cache_on_remove",
+                    default=opts.get("keep_cache_on_remove", False),
+                )
+            ] = bool
+            return self.async_show_form(
+                step_id="init",
+                data_schema=vol.Schema(schema_dict),
+                description_placeholders={"detected_integrations": self._config_entry.title or conn_type},
+            )
+
         if fints_options:
             schema_dict[
                 vol.Optional(CONF_INCLUDED_FINTS_ENTRIES, default=default_included)

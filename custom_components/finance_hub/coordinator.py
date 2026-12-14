@@ -245,25 +245,18 @@ class FinTSDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._create_auth_repair_issue()
             raise
         except UpdateFailed as err:
-            if self.connection_type == CONNECTION_TYPE_ENABLE_BANKING and isinstance(
+            if self.entry.options.get("keep_cached_on_unavailable", True) and isinstance(
                 self.data, dict
-            ):
+            ) and self.data:
                 _LOGGER.warning(
-                    "PSD2 poll failed for %s (%s); serving cached balances to avoid unavailable state",
+                    "Poll failed for %s (%s); serving cached balances to avoid unavailable state",
                     self.entry.title,
                     err,
                 )
                 fallback = dict(self.data)
                 fallback["last_error"] = str(err)
                 fallback["last_update_success"] = False
-                age = (
-                    (datetime.now(UTC) - self._psd2_cached_at).total_seconds()
-                    if self._psd2_cached_at
-                    else 999999.0
-                )
-                fallback["stale"] = (
-                    age > 57600 or "429" in str(err) or "rate limit" in str(err).lower()
-                )
+                fallback["stale"] = True
                 return fallback
             raise
 

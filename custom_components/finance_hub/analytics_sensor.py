@@ -25,14 +25,15 @@ from .hub_coordinator import (
 
 
 def get_portfolio_hub_device_info(
-    version: str = "", configuration_url: str | None = None
+    version: str = "", configuration_url: str | None = "/finance-hub"
 ) -> DeviceInfo:
-    """Return DeviceInfo for the central Wealth & Portfolio Hub device."""
+    """Return DeviceInfo for the central Finance & Banking Hub device."""
     return DeviceInfo(
         identifiers={(DOMAIN, "portfolio_hub")},
-        name="Wealth & Portfolio Hub",
-        manufacturer="FinTS",
-        model="Multi-Broker Aggregator",
+        name="Finance & Banking Hub",
+        manufacturer="FaserF",
+        model="Finance & Banking Hub",
+        configuration_url=configuration_url or "/finance-hub",
     )
 
 
