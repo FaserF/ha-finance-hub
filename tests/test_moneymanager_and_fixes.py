@@ -210,3 +210,48 @@ def test_parse_informer_html_extracts_nuxt_etf_details() -> None:
     assert res["asset_type"] == "etf"
 
 
+def test_plus_features_benchmark_goals_calendar_and_real_estate() -> None:
+    """compute_plus_analytics computes benchmarks, available income, calendar, goals, and real estate."""
+    from custom_components.finance_hub.plus_features import compute_plus_analytics
+
+    res = compute_plus_analytics(
+        portfolio={
+            "total_net_worth": 450000.0,
+            "total_depot": 400000.0,
+            "expected_annual_interest": 240.0,
+        },
+        analytics={"current_month_income": 4000.0, "current_month_expenses": 1500.0},
+        xray={"performance": {"twror_pct": 10.0}},
+        transactions=[
+            {
+                "date": "2026-12-10",
+                "amount": 200.0,
+                "applicant_name": "",
+                "purpose": "Zins/DividendeISIN JP3122400009 ADVANTEST",
+            }
+        ],
+        manual_accounts={
+            "flat1": {
+                "id": "flat1",
+                "name": "Wohnung",
+                "type": "real_estate",
+                "balance": 350000.0,
+                "purchase_price": 300000.0,
+                "mortgage": 200000.0,
+            }
+        },
+        goals=[{"id": "g1", "name": "500k", "target_amount": 500000.0}],
+        snapshots=[
+            {"date": "2026-01-01", "total_depot": 360000.0},
+            {"date": "2026-12-14", "total_depot": 400000.0},
+        ],
+    )
+    assert res["available_income"]["available_to_month_end"] == 2500.0
+    assert len(res["benchmarks"]) == 4
+    assert res["dividend_interest_calendar"]["received_dividends_total"] == 200.0
+    assert res["real_estate"][0]["equity"] == 150000.0
+    assert res["real_estate"][0]["pnl"] == 50000.0
+    assert res["goals"][0]["progress_pct"] == 90.0
+
+
+

@@ -62,6 +62,11 @@ export class FinTSCopilotPanel extends LitElement {
   @state() private _informerDetail: Record<string, any> | null = null;
   @state() private _informerResults: Array<Record<string, any>> = [];
   @state() private _informerBusy = false;
+  @state() private _goalName = "";
+  @state() private _goalTarget = "";
+  @state() private _simMonthly = "1500";
+  @state() private _simReturn = "7";
+  @state() private _simYears = "15";
 
   // Manual account & CSV import
   @state() private _maId = "";
@@ -404,6 +409,98 @@ export class FinTSCopilotPanel extends LitElement {
 
       ${this._renderKennzahlen(investedVal, pnlVal, pnlPctVal, risk, p?.inflation_rate ?? 2.2, p?.yield_by_range)}
       ${this._renderPortfoliosAndKonten(p)}
+      ${this._renderPlusOverviewCards(netWorthVal, p?.inflation_rate ?? 2.2)}
+    `;
+  }
+
+  private _renderPlusOverviewCards(netWorthVal: number, inflationRate: number) {
+    const plus = this._snap?.plus;
+    const benchmarks = plus?.benchmarks ?? [];
+    const goals = plus?.goals ?? [];
+    const realEstate = plus?.real_estate ?? [];
+    const m = Math.max(0, Number(this._simMonthly || 0));
+    const r = Number(this._simReturn || 0) / 100 / 12;
+    const yrs = Math.max(1, Math.min(50, Number(this._simYears || 15)));
+    const months = yrs * 12;
+    const projected = r > 0
+      ? netWorthVal * Math.pow(1 + r, months) + m * ((Math.pow(1 + r, months) - 1) / r)
+      : netWorthVal + m * months;
+    const projectedReal = projected / Math.pow(1 + Math.max(0, inflationRate) / 100, yrs);
+
+    return html`
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head"><h3 class="card-title">Portfolio vs. Benchmark Vergleich ${infoTip("Compares your portfolio TWROR against major market indices scaled to the same snapshot period.")}</h3></div>
+          ${benchmarks.length
+            ? benchmarks.map((b) => html`
+                <div class="row-item">
+                  <span><strong>${b.name}</strong><div class="sub">Period Benchmark: ${fmtPct(b.period_pct)}</div></span>
+                  <strong class="${b.alpha_pct >= 0 ? "pos" : "neg"}">Alpha: ${fmtPct(b.alpha_pct)}</strong>
+                </div>
+              `)
+            : html`<div class="empty">No benchmark comparison available yet.</div>`}
+        </div>
+        <div class="card">
+          <div class="card-head"><h3 class="card-title">Dividenden- &amp; Zinskalender ${infoTip("Received dividends & interest from transactions plus projected annual interest.")}</h3></div>
+          <div class="grid" style="margin-bottom:8px;">
+            <div class="kpi"><div class="k">Erhaltene Dividenden</div><div class="v pos">${fmtEur(plus?.dividend_interest_calendar?.received_dividends_total, 2)}</div><div class="v-sub">Yield: ${Number(plus?.dividend_interest_calendar?.dividend_yield_pct || 0).toFixed(2)}%</div></div>
+            <div class="kpi"><div class="k">Erhaltene Zinsen</div><div class="v pos">${fmtEur(plus?.dividend_interest_calendar?.received_interest_total, 2)}</div><div class="v-sub">Est./mo: ${fmtEur(plus?.dividend_interest_calendar?.expected_monthly_interest, 2)}</div></div>
+          </div>
+          ${Object.entries(plus?.dividend_interest_calendar?.dividends_by_month ?? {}).slice(-4).map(([ym, v]) => html`
+            <div class="row-item"><span>${ym} (Dividende)</span><strong class="pos">${fmtEur(v, 2)}</strong></div>
+          `)}
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head"><h3 class="card-title">Finanzziele (${goals.length}) ${infoTip("Track custom wealth milestones against your current net worth.")}</h3></div>
+          ${goals.length
+            ? goals.map((g) => html`
+                <div class="bar-row">
+                  <div class="bar-head"><span><strong>${g.name}</strong></span><span>${fmtEur(g.current_amount)} / ${fmtEur(g.target_amount)} (${g.progress_pct}%)</span></div>
+                  <div class="bar-track"><div class="bar-fill" style="width:${g.progress_pct}%"></div></div>
+                </div>
+              `)
+            : html`<div class="empty">No financial goals set yet.</div>`}
+          <div class="form-grid">
+            <input placeholder="Ziel (z.B. 500k Depot)" .value=${this._goalName} @input=${(e: Event) => (this._goalName = (e.target as HTMLInputElement).value)} />
+            <input type="number" placeholder="Zielbetrag €" .value=${this._goalTarget} @input=${(e: Event) => (this._goalTarget = (e.target as HTMLInputElement).value)} />
+            <button class="primary" ?disabled=${this._busy || !this._goalName || !this._goalTarget}
+              @click=${async () => {
+                const id = this._goalName.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+                if (await this._callAction({ type: "finance_hub/set_goal", id, name: this._goalName, target_amount: Number(this._goalTarget) }, "Finanzziel gespeichert.")) {
+                  this._goalName = ""; this._goalTarget = "";
+                }
+              }}>Ziel speichern</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3 class="card-title">Vermögenssimulation ${infoTip("Compound growth projection starting from your current net worth, including inflation-adjusted purchasing power.")}</h3></div>
+          <div class="form-grid" style="margin-top:0;margin-bottom:10px;">
+            <input type="number" placeholder="Sparrate €/Mo" .value=${this._simMonthly} @input=${(e: Event) => (this._simMonthly = (e.target as HTMLInputElement).value)} />
+            <input type="number" step="0.5" placeholder="Rendite % p.a." .value=${this._simReturn} @input=${(e: Event) => (this._simReturn = (e.target as HTMLInputElement).value)} />
+            <input type="number" placeholder="Jahre" .value=${this._simYears} @input=${(e: Event) => (this._simYears = (e.target as HTMLInputElement).value)} />
+          </div>
+          <div class="kpi">
+            <div class="k">Prognose in ${yrs} Jahren (Nominal)</div>
+            <div class="v pos">${fmtEur(projected)}</div>
+            <div class="v-sub">Real (kaufkraftbereinigt): ${fmtEur(projectedReal)}</div>
+          </div>
+        </div>
+      </div>
+
+      ${realEstate.length ? html`
+        <div class="card">
+          <div class="card-head"><h3 class="card-title">Immobilien (${realEstate.length}) ${infoTip("Real estate valuation, equity, and gain/loss per property.")}</h3></div>
+          ${realEstate.map((re) => html`
+            <div class="row-item">
+              <span><strong>${re.name}</strong><div class="sub">Kaufpreis: ${fmtEur(re.purchase_price)} · Kredit: ${fmtEur(re.mortgage)} · Eigenkapital: ${fmtEur(re.equity)}</div></span>
+              <div class="num"><strong>${fmtEur(re.current_value)}</strong><div class="sub ${re.pnl >= 0 ? "pos" : "neg"}">${fmtEur(re.pnl)} (${fmtPct(re.pnl_pct)})</div></div>
+            </div>
+          `)}
+        </div>
+      ` : ""}
     `;
   }
 
@@ -825,6 +922,7 @@ export class FinTSCopilotPanel extends LitElement {
         <div class="kpi"><div class="k">Expenses (30d) ${infoTip("External outflows over the last 30 days (excluding internal transfers & securities settlements).")}</div><div class="v neg">${fmtEur(expenses, 2)}</div></div>
         <div class="kpi"><div class="k">Net Cashflow ${infoTip("Income (30d) minus Expenses (30d).")}</div><div class="v ${net >= 0 ? "pos" : "neg"}">${fmtEur(net, 2)}</div></div>
         <div class="kpi"><div class="k">Savings Rate ${infoTip("(Income - Expenses) / Income over the last 30 days. 0.0% when expenses exceed income or no income was recorded in the 30d window.")}</div><div class="v">${savingsRate.toFixed(1)}%</div></div>
+        <div class="kpi"><div class="k">Verfügbares Einkommen ${infoTip("Remaining monthly budget until end of month and daily allowance.")}</div><div class="v ${(this._snap?.plus?.available_income?.available_to_month_end ?? 0) >= 0 ? "pos" : "neg"}">${fmtEur(this._snap?.plus?.available_income?.available_to_month_end, 2)}</div><div class="v-sub">${fmtEur(this._snap?.plus?.available_income?.daily_budget, 2)}/Tag (${this._snap?.plus?.available_income?.days_remaining ?? 0}d)</div></div>
       </div>
 
       <div class="grid-2">
@@ -976,6 +1074,7 @@ export class FinTSCopilotPanel extends LitElement {
                 <option value="depot">Depot</option>
                 <option value="cash">Cash</option>
                 <option value="other">Other / Loan</option>
+                <option value="real_estate">Real Estate (Immobilie)</option>
               </select>
             </div>
             <div class="form-grid" style="margin-top:0;">

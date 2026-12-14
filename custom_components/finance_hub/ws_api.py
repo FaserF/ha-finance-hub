@@ -251,6 +251,7 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
                 "portfolio": data.get("portfolio", {}),
                 "analytics": data.get("analytics", {}),
                 "xray": data.get("xray", {}),
+                "plus": data.get("plus", {}),
                 "inflation_source": data.get("inflation_source", ""),
                 "snapshots": snapshots,
                 "accounts": accounts,
@@ -267,6 +268,42 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
                 ),
             },
         )
+
+    @websocket_api.websocket_command(
+        {
+            "type": "finance_hub/set_goal",
+            vol.Required("id"): str,
+            vol.Required("name"): str,
+            vol.Required("target_amount"): vol.Coerce(float),
+            vol.Optional("target_date", default=""): str,
+        }
+    )
+    @websocket_api.async_response
+    async def ws_set_goal(
+        hass: HomeAssistant,
+        connection: websocket_api.ActiveConnection,
+        msg: dict[str, Any],
+    ) -> None:
+        hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
+        if hub is None:
+            connection.send_error(msg["id"], "not_ready", "Finance Hub is not loaded")
+            return
+        goals = [
+            g
+            for g in (hub.history_store.data.get("financial_goals") or [])
+            if g.get("id") != msg["id"]
+        ]
+        goals.append(
+            {
+                "id": str(msg["id"]),
+                "name": str(msg["name"]),
+                "target_amount": round(float(msg["target_amount"]), 2),
+                "target_date": str(msg.get("target_date") or ""),
+            }
+        )
+        hub.history_store.data["financial_goals"] = goals
+        await hub.async_recompute()
+        connection.send_result(msg["id"], {"ok": True})
 
     @websocket_api.websocket_command(
         {
@@ -628,4 +665,5 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_import_transactions)
     websocket_api.async_register_command(hass, ws_mark_tx_reviewed)
     websocket_api.async_register_command(hass, ws_informer_lookup)
+    websocket_api.async_register_command(hass, ws_set_goal)
     hass.data[DATA_WS_REGISTERED] = True

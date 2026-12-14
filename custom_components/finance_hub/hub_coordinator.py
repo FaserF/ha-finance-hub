@@ -35,6 +35,7 @@ from .dedup import deduplicate_transactions
 from .discovery import discover_external_brokers
 from .history_store import FinTSHistoryStore
 from .mariadb_sync import async_sync_mariadb
+from .plus_features import compute_plus_analytics
 from .portfolio import compute_portfolio_analytics
 from .providers import CONNECTION_TYPE_MONEYMANAGER
 from .providers.moneymanager import (
@@ -367,10 +368,21 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         }
         portfolio["yield_by_range"] = yield_by_range
 
+        plus_payload = compute_plus_analytics(
+            portfolio=portfolio,
+            analytics=analytics,
+            xray=xray_payload,
+            transactions=all_txs,
+            manual_accounts=self.history_store.data.get("manual_accounts", {}),
+            goals=list(self.history_store.data.get("financial_goals") or []),
+            snapshots=snapshots_365d,
+        )
+
         payload = {
             "portfolio": portfolio,
             "analytics": analytics,
             "xray": xray_payload,
+            "plus": plus_payload,
             "manual_accounts": dict(self.history_store.data.get("manual_accounts", {})),
             "snapshots_30d": self.history_store.get_recent_snapshots(30),
             "inflation_source": inflation_source,

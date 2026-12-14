@@ -172,6 +172,44 @@ export interface CopilotSnapshot {
     }>;
   };
   xray: XRayData;
+  plus?: {
+    available_income?: {
+      income_month: number;
+      expenses_month: number;
+      available_to_month_end: number;
+      days_remaining: number;
+      daily_budget: number;
+    };
+    benchmarks?: Array<{ name: string; annual_pct: number; period_pct: number; alpha_pct: number }>;
+    dividend_interest_calendar?: {
+      received_dividends_total: number;
+      received_interest_total: number;
+      dividend_yield_pct: number;
+      expected_annual_interest: number;
+      expected_monthly_interest: number;
+      dividends_by_month: Record<string, number>;
+      interest_by_month: Record<string, number>;
+    };
+    real_estate?: Array<{
+      id: string;
+      name: string;
+      current_value: number;
+      purchase_price: number;
+      mortgage: number;
+      equity: number;
+      pnl: number;
+      pnl_pct: number;
+    }>;
+    goals?: Array<{
+      id: string;
+      name: string;
+      target_amount: number;
+      target_date?: string;
+      current_amount: number;
+      progress_pct: number;
+      remaining: number;
+    }>;
+  };
   inflation_source?: string;
   snapshots: SnapshotPoint[];
   accounts: Array<{ name: string; bank: string; type: string; balance: number; currency: string; online: boolean }>;
