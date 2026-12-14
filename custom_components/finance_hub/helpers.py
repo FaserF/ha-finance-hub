@@ -103,7 +103,7 @@ def mask_sensitive_data(data: Any) -> Any:
     return data
 
 
-def get_bank_device_info(entry: ConfigEntry, version: str = "") -> DeviceInfo:
+def get_bank_device_info(entry: ConfigEntry, version: str = "", *, bank_code: str | None = None, bank_name: str | None = None, **kwargs: Any) -> DeviceInfo:
     """Return DeviceInfo for the bank institution / gateway."""
     from .fints_banks import FINTS_BANK_PRESETS, resolve_bank_website_url
 
@@ -118,9 +118,9 @@ def get_bank_device_info(entry: ConfigEntry, version: str = "") -> DeviceInfo:
             model="Open Banking Gateway",
             configuration_url=website_url,
         )
-    bank_code = str(entry.data.get(CONF_BANK_CODE, "Unknown"))
+    bank_code = bank_code or str(entry.data.get(CONF_BANK_CODE, "Unknown"))
     login = str(entry.data.get("login") or "").strip()
-    bank_name = str(entry.data.get("bank_name") or "").strip()
+    bank_name = (bank_name or str(entry.data.get("bank_name") or "")).strip()
     if not bank_name and bank_code != "Unknown":
         for preset in FINTS_BANK_PRESETS:
             if preset.bank_code == bank_code:
