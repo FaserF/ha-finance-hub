@@ -2,7 +2,7 @@
   <img src="https://raw.githubusercontent.com/FaserF/ha-fints/main/custom_components/fints/brand/logo.png" alt="FinTS Banking Logo" width="360">
 </p>
 
-# FinTS & Open Banking (PSD2) for Home Assistant
+# Finance & Banking Hub (FinTS, PSD2, Trade Republic) for Home Assistant
 
 <!-- ha-marketplace:exclude-start -->
 [![GitHub Release](https://img.shields.io/github/release/FaserF/ha-fints.svg?style=flat-square)](https://github.com/FaserF/ha-fints/releases)
@@ -12,7 +12,10 @@
 [![CI Orchestrator](https://github.com/FaserF/ha-fints/actions/workflows/ci-orchestrator.yml/badge.svg)](https://github.com/FaserF/ha-fints/actions/workflows/ci-orchestrator.yml)
 <!-- ha-marketplace:exclude-end -->
 
-A secure, privacy-focused Home Assistant integration for German/Austrian **FinTS 3.0 / HBCI** online banking and European **PSD2 / Open Banking** (via Enable Banking). Connect FinTS banks (e.g. ING, DKB, Sparkasse) and Open Banking institutions (e.g. Revolut, N26, C24) side-by-side without commercial cloud aggregators.
+A secure, privacy-focused Home Assistant **Finance & Banking Hub** unifying German/Austrian **FinTS 3.0 / HBCI** online banking, European **PSD2 / Open Banking** (via Enable Banking), and **Trade Republic** (Native v2 App Push/2FA API + WebSocket keep-alive). Connect ING, DKB, Sparkasse, Revolut, N26, C24, and Trade Republic side-by-side in one integration and **Finance Copilot** UI.
+
+> [!NOTE]
+> **Trade Republic Integration Consolidated:** The former standalone [`FaserF/ha-traderepublic`](https://github.com/FaserF/ha-traderepublic) integration has been merged directly into `ha-fints` to simplify maintenance and avoid duplicate polling/UI code. Existing `traderepublic` entries are **automatically migrated** on startup. **Native Trade Republic API** is recommended over PSD2 because it provides full Depot positions (ETFs, Stocks, Crypto), unrealized PnL, Savings Plans, and Tax Exemption (`Freistellungsauftrag`) in addition to cash balances.
 
 ---
 
@@ -36,7 +39,8 @@ A secure, privacy-focused Home Assistant integration for German/Austrian **FinTS
 - **Connectivity & TAN Status**: Binary sensors indicate gateway health and alert when PSD2 Two-Factor (SCA / TAN) challenges arise.
 - **On-Demand Synchronization**: Button entity and `fints.sync` service to refresh data outside scheduled intervals.
 - **Privacy Masking**: IBANs are masked (`DE89 **** **** **** **12 34`) and credentials (PIN, login) are scrubbed from diagnostics and logs.
-- **Multi-Broker Auto-Discovery**: Automatically discovers active `traderepublic` and `trading212` integrations in Home Assistant and merges cash, depots, positions, and exemption orders.
+- **Native Trade Republic & Multi-Broker Hub**: Built-in **Native Trade Republic API** (App Push / 2FA, `tr_refresh` restart-survival, full Depot, Savings Plans, Tax Exemption) plus automatic migration from legacy `ha-traderepublic` and auto-discovery of `trading212`.
+- **Finance Copilot UI**: Unified sidebar panel & Lovelace dashboard cards for Net Worth, Portfolio Allocation, Cashflow, Connected Institutions, and inline Trade Republic Re-Auth.
 - **Persistent History & CSV Backfill**: Stores deduplicated transactions and daily net-worth snapshots in `.storage/`, with CSV/JSON import (`ing_csv`, `revolut_csv`, `generic_csv`, `json`) and manual external accounts (e.g., Revolut, cash, loans).
 - **Cashflow & Portfolio Analytics**: Computes monthly income, expenses, balance, savings rate, internal-transfer deduplication, recurring subscription detection, monthly budgets, asset-class breakdowns (ETFs, Stocks, Crypto), and Top/Flop movers.
 - **Asynchronous Architecture**: Fully non-blocking execution using Home Assistant's executor pool to safeguard the event loop.
