@@ -136,7 +136,9 @@ def test_iban_and_blz_auto_detection() -> None:
     assert extract_blz_from_iban("12030000") == "12030000"
     assert extract_blz_from_iban("ING") is None
     assert "Zugangsnummer" in get_bank_login_hint("50010517", "ING-DiBa", "")
-    assert "VR-NetKey" in get_bank_login_hint("", "Volksbank", "https://fints1.atruvia.de")
+    assert "VR-NetKey" in get_bank_login_hint(
+        "", "Volksbank", "https://fints1.atruvia.de"
+    )
 
 
 def test_aqbanking_archive_read_cap() -> None:
@@ -174,8 +176,8 @@ async def test_import_transactions_blocks_disallowed_file_path(tmp_path: Path) -
     handlers: dict[str, object] = {}
     hass = MagicMock()
     hass.services.has_service.return_value = False
-    hass.services.async_register.side_effect = (
-        lambda domain, svc, fn, **kw: handlers.__setitem__(svc, fn)
+    hass.services.async_register.side_effect = lambda domain, svc, fn, **kw: (
+        handlers.__setitem__(svc, fn)
     )
     hass.config.is_allowed_path.return_value = False
 
