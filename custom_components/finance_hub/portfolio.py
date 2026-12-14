@@ -477,7 +477,7 @@ def compute_portfolio_analytics(
             "category": cat,
             "kind": "clearing" if cat in ("verrechnungskonto", "tagesgeld") else "cash",
         }
-        if cat == "verrechnungskonto" or "extra-konto" in item["name"].lower():
+        if cat == "verrechnungskonto" or "extra-konto" in str(item["name"]).lower():
             depots_list.append(item)
         else:
             konten_list.append(item)

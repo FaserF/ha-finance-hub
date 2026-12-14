@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
 from homeassistant.core import callback
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import CONF_CONNECTION_TYPE, DOMAIN
 from .hub_coordinator import HUB_COORDINATOR_KEY
@@ -16,6 +17,7 @@ from .moneymanager_sync import (
     materialize_recurring_transactions,
 )
 from .providers import CONNECTION_TYPE_MONEYMANAGER
+from .providers.informer import async_resolve_informer
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -275,11 +277,175 @@ def async_register_moneymanager_ws(hass: HomeAssistant, websocket_api: Any) -> N
             msg["id"], {"ok": True, "mode": "push", "dry_run": False, "pushed": pushed}
         )
 
+    @websocket_api.websocket_command(
+        {
+            "type": "finance_hub/delete_recurring_rule",
+            vol.Required("id"): str,
+        }
+    )
+    @websocket_api.require_admin
+    @websocket_api.async_response
+    async def ws_delete_recurring_rule(
+        hass: HomeAssistant,
+        connection: websocket_api.ActiveConnection,
+        msg: dict[str, Any],
+    ) -> None:
+        hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
+        if hub is None:
+            connection.send_error(msg["id"], "not_ready", "Finance Hub is not loaded")
+            return
+        await hub.history_store.async_load()
+        hub.history_store.data["recurring_rules"] = [
+            r
+            for r in (hub.history_store.data.get("recurring_rules") or [])
+            if r.get("id") != msg["id"]
+        ]
+        await hub.async_recompute()
+        connection.send_result(msg["id"], {"ok": True})
+
+    @websocket_api.websocket_command(
+        {
+            "type": "finance_hub/set_position_tag",
+            vol.Required("identifier"): str,
+            vol.Required("tag"): str,
+        }
+    )
+    @websocket_api.async_response
+    async def ws_set_position_tag(
+        hass: HomeAssistant,
+        connection: websocket_api.ActiveConnection,
+        msg: dict[str, Any],
+    ) -> None:
+        hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
+        if hub is None:
+            connection.send_error(msg["id"], "not_ready", "Finance Hub is not loaded")
+            return
+        tags = dict(hub.history_store.data.get("position_tags") or {})
+        clean_tag = str(msg["tag"]).strip()
+        if clean_tag:
+            tags[str(msg["identifier"])] = clean_tag
+        else:
+            tags.pop(str(msg["identifier"]), None)
+        hub.history_store.data["position_tags"] = tags
+        await hub.async_recompute()
+        connection.send_result(msg["id"], {"ok": True})
+
+    @websocket_api.websocket_command(
+        {
+            "type": "finance_hub/set_goal",
+            vol.Required("id"): str,
+            vol.Required("name"): str,
+            vol.Required("target_amount"): vol.Coerce(float),
+            vol.Optional("target_date", default=""): str,
+        }
+    )
+    @websocket_api.async_response
+    async def ws_set_goal(
+        hass: HomeAssistant,
+        connection: websocket_api.ActiveConnection,
+        msg: dict[str, Any],
+    ) -> None:
+        hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
+        if hub is None:
+            connection.send_error(msg["id"], "not_ready", "Finance Hub is not loaded")
+            return
+        goals = [
+            g
+            for g in (hub.history_store.data.get("financial_goals") or [])
+            if g.get("id") != msg["id"]
+        ]
+        goals.append(
+            {
+                "id": str(msg["id"]),
+                "name": str(msg["name"]),
+                "target_amount": round(float(msg["target_amount"]), 2),
+                "target_date": str(msg.get("target_date") or ""),
+            }
+        )
+        hub.history_store.data["financial_goals"] = goals
+        await hub.async_recompute()
+        connection.send_result(msg["id"], {"ok": True})
+
+    @websocket_api.websocket_command(
+        {
+            "type": "finance_hub/delete_goal",
+            vol.Required("id"): str,
+        }
+    )
+    @websocket_api.async_response
+    async def ws_delete_goal(
+        hass: HomeAssistant,
+        connection: websocket_api.ActiveConnection,
+        msg: dict[str, Any],
+    ) -> None:
+        hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
+        if hub is None:
+            connection.send_error(msg["id"], "not_ready", "Finance Hub is not loaded")
+            return
+        hub.history_store.data["financial_goals"] = [
+            g
+            for g in (hub.history_store.data.get("financial_goals") or [])
+            if g.get("id") != msg["id"]
+        ]
+        await hub.async_recompute()
+        connection.send_result(msg["id"], {"ok": True})
+
+    @websocket_api.websocket_command(
+        {
+            "type": "finance_hub/informer_lookup",
+            vol.Required("query"): str,
+        }
+    )
+    @websocket_api.async_response
+    async def ws_informer_lookup(
+        hass: HomeAssistant,
+        connection: websocket_api.ActiveConnection,
+        msg: dict[str, Any],
+    ) -> None:
+        res = await async_resolve_informer(
+            async_get_clientsession(hass), str(msg["query"])
+        )
+        connection.send_result(msg["id"], res)
+
+    @websocket_api.websocket_command(
+        {
+            "type": "finance_hub/mark_tx_reviewed",
+            vol.Optional("tx_ids"): [str],
+            vol.Optional("mark_all", default=False): bool,
+        }
+    )
+    @websocket_api.async_response
+    async def ws_mark_tx_reviewed(
+        hass: HomeAssistant,
+        connection: websocket_api.ActiveConnection,
+        msg: dict[str, Any],
+    ) -> None:
+        hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
+        if hub is None:
+            connection.send_error(msg["id"], "not_ready", "Finance Hub is not loaded")
+            return
+        reviewed = set(hub.history_store.data.get("reviewed_tx_ids") or [])
+        if msg.get("mark_all"):
+            for tx in (hub.data or {}).get("transactions") or hub.history_store.get_all_transactions():
+                if tx.get("id"):
+                    reviewed.add(str(tx["id"]))
+        for tid in msg.get("tx_ids") or []:
+            reviewed.add(str(tid))
+        hub.history_store.data["reviewed_tx_ids"] = sorted(reviewed)
+        await hub.history_store.async_save()
+        connection.send_result(msg["id"], {"ok": True, "count": len(reviewed)})
+
     for cmd in (
         ws_add_manual_tx,
         ws_set_recurring_rule,
+        ws_delete_recurring_rule,
         ws_import_from_mm,
         ws_remove_mm_entry,
         ws_export_to_mm,
+        ws_set_position_tag,
+        ws_set_goal,
+        ws_delete_goal,
+        ws_informer_lookup,
+        ws_mark_tx_reviewed,
     ):
         websocket_api.async_register_command(hass, cmd)

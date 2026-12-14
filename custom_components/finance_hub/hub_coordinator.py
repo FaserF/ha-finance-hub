@@ -11,7 +11,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
-from .analytics import compute_cashflow_analytics, compute_yield_and_tax_summary
+from .analytics import compute_cashflow_analytics
 from .const import (
     CONF_DISCOVER_TRADEREPUBLIC,
     CONF_DISCOVER_TRADING212,
@@ -39,7 +39,11 @@ from .moneymanager_sync import (
     compute_multi_year_summary,
     materialize_recurring_transactions,
 )
-from .plus_features import compute_plus_analytics, compute_portfolio_breakdown
+from .plus_features import (
+    compute_plus_analytics,
+    compute_portfolio_breakdown,
+    compute_yield_and_tax_summary,
+)
 from .portfolio import compute_portfolio_analytics
 from .providers import CONNECTION_TYPE_MONEYMANAGER
 from .providers.moneymanager import (

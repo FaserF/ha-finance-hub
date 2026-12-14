@@ -69,6 +69,15 @@ export interface XRayData {
   currencies?: XRayDimensionItem[];
   top_holdings?: Array<{ name: string; weight_pct: number; value?: number }>;
   weighted_ter?: number | null;
+  performance?: {
+    cagr_pct?: number | null;
+    twror_pct?: number | null;
+    izf_pct?: number | null;
+    volatility_pct?: number | null;
+    volatility_1y_pct?: number | null;
+    sharpe_ratio?: number | null;
+    max_drawdown_pct?: number | null;
+  };
   performance_risk?: {
     cagr_pct?: number | null;
     twror_pct?: number | null;

@@ -513,8 +513,8 @@ class MoneyManagerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     self.last_sync = datetime.fromisoformat(str(last_sync_str))
                 except ValueError:
                     self.last_sync = None
-            if self._cached_data and not self.data:
-                self.data = self._cached_data
+            if self._cached_data and not getattr(self, "data", None):
+                self.async_set_updated_data(self._cached_data)
 
     async def async_save_cache(self) -> None:
         """Persist MoneyManager snapshot to storage."""

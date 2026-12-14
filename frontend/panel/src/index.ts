@@ -232,25 +232,6 @@ export class FinTSCopilotPanel extends LitElement {
     }
   }
 
-  private async _lookupInformer(query: string) {
-    const q = query.trim();
-    if (!q || !this.hass) return;
-    this._informerQuery = q;
-    this._informerBusy = true;
-    try {
-      const res = await this.hass.callWS<{
-        results?: Array<Record<string, any>>;
-        detail?: Record<string, any> | null;
-      }>({ type: "finance_hub/informer_lookup", query: q });
-      this._informerDetail = res?.detail ?? null;
-      this._informerResults = res?.results ?? [];
-    } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
-    } finally {
-      this._informerBusy = false;
-    }
-  }
-
   private async _callAction(payload: Record<string, unknown>, okMsg: string): Promise<boolean> {
     if (!this.hass) return false;
     this._busy = true;
@@ -473,7 +454,7 @@ export class FinTSCopilotPanel extends LitElement {
           ${goals.length
             ? goals.map((g) => html`
                 <div class="bar-row">
-                  <div class="bar-head"><span><strong>${g.name}</strong></span><span>${fmtEur(g.current_amount)} / ${fmtEur(g.target_amount)} (${g.progress_pct}%)</span></div>
+                  <div class="bar-head"><span><strong>${g.name}</strong></span><span>${fmtEur(g.current_amount)} / ${fmtEur(g.target_amount)} (${g.progress_pct}%) <button class="sm" title="Löschen" @click=${() => this._callAction({ type: "finance_hub/delete_goal", id: g.id }, "Ziel entfernt.")}>✕</button></span></div>
                   <div class="bar-track"><div class="bar-fill" style="width:${g.progress_pct}%"></div></div>
                 </div>
               `)
@@ -1090,7 +1071,10 @@ export class FinTSCopilotPanel extends LitElement {
           ${(a?.recurring_rules ?? []).map((r) => html`
             <div class="row-item">
               <span><strong>${r.name}</strong> <span class="pill">${r.cadence}</span><div class="sub">${r.category} · ${r.account}</div></span>
-              <strong class="${r.tx_type === "income" ? "pos" : "neg"}">${fmtEur(r.amount, 2)}</strong>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <strong class="${r.tx_type === "income" ? "pos" : "neg"}">${fmtEur(r.amount, 2)}</strong>
+                <button class="sm" title="Löschen" @click=${() => this._callAction({ type: "finance_hub/delete_recurring_rule", id: r.id }, "Dauerauftrag gelöscht.")}>✕</button>
+              </div>
             </div>
           `)}
           <div class="form-grid">
@@ -1209,7 +1193,7 @@ export class FinTSCopilotPanel extends LitElement {
   private _renderAccounts() {
     const conns = this._snap?.connections ?? [];
     const manual = this._snap?.manual_accounts ?? [];
-    const tr = this._snap?.traderepublic;
+    const trStatus = this._snap?.traderepublic;
 
     return html`
       <div class="card">
@@ -1353,15 +1337,15 @@ export class FinTSCopilotPanel extends LitElement {
         </div>
       </div>
 
-      ${tr
+      ${trStatus
         ? html`
             <div class="card">
               <div class="card-head">
-                <h3 class="card-title">Trade Republic Native Session (${tr.phone_number || "Connected"})</h3>
-                <span class="pill ${tr.keep_alive_ok ? "pos" : "warn"}">Keep-Alive: ${tr.keep_alive_ok ? "OK" : "Idle"}</span>
+                <h3 class="card-title">Trade Republic Native Session (${trStatus.phone_number || "Connected"})</h3>
+                <span class="pill ${trStatus.keep_alive_ok ? "pos" : "warn"}">Keep-Alive: ${trStatus.keep_alive_ok ? "OK" : "Idle"}</span>
               </div>
               <div class="sub" style="margin-bottom:10px;">
-                Exemption used: ${fmtEur(tr.exemption_used)} / ${fmtEur(tr.exemption_total)} · Savings Plans: ${tr.savings_plans_count}
+                Exemption used: ${fmtEur(trStatus.exemption_used)} / ${fmtEur(trStatus.exemption_total)} · Savings Plans: ${trStatus.savings_plans_count}
               </div>
               <div class="form-grid">
                 <input placeholder="Phone (+49...)" .value=${this._trPhone} @input=${(e: Event) => (this._trPhone = (e.target as HTMLInputElement).value)} />
