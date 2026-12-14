@@ -30,6 +30,8 @@ _INSTITUTION_ALIASES: tuple[tuple[str, str], ...] = (
     ("ing-diba", "ing"),
     ("ing diba", "ing"),
     ("ing ", "ing"),
+    ("direkt-depot", "ing"),
+    ("direktdepot", "ing"),
     ("revolut", "revolut"),
     ("dkb", "dkb"),
     ("c24", "c24"),
@@ -162,11 +164,18 @@ def deduplicate_cash_accounts(
 
 def deduplicate_positions(positions: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Merge duplicate depot positions dynamically by (broker_slug, ISIN/ticker)."""
+    primary_isins = {
+        str(p.get("isin") or "").strip().upper()
+        for p in positions
+        if _priority_of(p) <= 3 and p.get("isin")
+    }
     groups: dict[str, list[dict[str, Any]]] = {}
     ticker_to_isin: dict[str, str] = {}
     for pos in positions:
-        broker = normalize_institution_slug(str(pos.get("broker") or "unknown"))
         isin = str(pos.get("isin") or "").strip().upper()
+        if _priority_of(pos) >= 4 and isin and isin in primary_isins:
+            continue
+        broker = normalize_institution_slug(str(pos.get("broker") or "unknown"))
         ticker = str(pos.get("ticker") or pos.get("symbol") or "").strip().upper()
         tkey = f"{broker}:T:{ticker}" if ticker else ""
         if isin:

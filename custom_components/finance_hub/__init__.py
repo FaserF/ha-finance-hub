@@ -99,7 +99,9 @@ async def _async_wait_for_marketplace(hass: HomeAssistant) -> None:
     """Wait for HA startup and Marketplace/HACS manager initialization."""
     if not hass.is_running:
         started = asyncio.Event()
-        hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, lambda _ev: started.set())
+        hass.bus.async_listen_once(
+            EVENT_HOMEASSISTANT_STARTED, lambda _ev: started.set()
+        )
         try:
             await asyncio.wait_for(started.wait(), timeout=180)
         except TimeoutError:

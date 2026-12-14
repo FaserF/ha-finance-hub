@@ -347,6 +347,8 @@ def _collect_alpaca(hass: HomeAssistant) -> dict[str, Any]:
         if e.disabled_by is None
     ]
     for ent_domain, entry in native + legacy:
+        if str(entry.data.get("trading_mode") or "paper").lower() == "paper":
+            continue
         coord = _extract_coordinator(hass, ent_domain, entry)
         data = getattr(coord, "data", None) if coord is not None else None
         if not isinstance(data, dict):
@@ -410,6 +412,8 @@ def _collect_finanzfluss(hass: HomeAssistant) -> dict[str, Any]:
         if e.disabled_by is None
     ]
     for ent_domain, entry in native + legacy:
+        if str(entry.data.get("trading_mode") or "paper").lower() == "paper":
+            continue
         coord = _extract_coordinator(hass, ent_domain, entry)
         data = getattr(coord, "data", None) if coord is not None else None
         if not isinstance(data, dict):

@@ -88,7 +88,9 @@ def _normalize_fints_holdings(
     """Normalize FinTS depot holdings into the unified position format."""
     positions: list[dict[str, Any]] = []
     for depot in holdings_accounts.values():
-        broker = str(depot.get("product_name") or "FinTS Depot")
+        broker = str(
+            depot.get("bank_name") or depot.get("product_name") or "FinTS Depot"
+        )
         for h in depot.get("holdings", []):
             isin = str(h.get("isin") or "").strip()
             name = str(h.get("name") or isin or "Unknown").strip()
@@ -111,6 +113,7 @@ def _normalize_fints_holdings(
                     "ticker": "",
                     "name": name,
                     "broker": broker,
+                    "provider": "fints",
                     "quantity": round(pieces, 6),
                     "current_price": round(unit_price, 4),
                     "market_value": round(market_val, 2),
@@ -235,10 +238,6 @@ def compute_portfolio_analytics(
     ecb_deposit_rate: float = 0.0,
 ) -> dict[str, Any]:
     """Aggregate cash, depots, asset classes, interest, and Top/Flop movers across all sources."""
-    fints_depot = sum(
-        float(d.get("total_value") or 0.0) for d in fints_holdings_accounts.values()
-    )
-
     tr_broker = (external_data.get("brokers") or {}).get("trade_republic") or {}
     tr_primary_available = bool(
         tr_broker.get(
@@ -371,25 +370,20 @@ def compute_portfolio_analytics(
     crypto_total = sum(float(p["market_value"]) for p in by_class["crypto"])
     other_total = sum(float(p["market_value"]) for p in by_class["other"])
 
-    has_ext_cash_accounts = any(
-        a.get("type") == "cash" for a in external_data.get("accounts", [])
-    )
-    if has_ext_cash_accounts:
+    if cash_accounts:
         total_cash = sum(float(ca.get("balance") or 0.0) for ca in cash_accounts)
     else:
         total_cash = fints_cash + ext_cash + manual_cash
 
-    ext_positions_val = sum(
-        float(p.get("market_value") or 0.0)
-        for p in positions
-        if str(p.get("broker") or "") not in ("FinTS",)
-        and str(p.get("provider") or "") != "fints"
+    positions_total = etfs_total + stocks_total + crypto_total + other_total
+    fints_unitemized = sum(
+        float(d.get("total_value") or 0.0)
+        for d in fints_holdings_accounts.values()
+        if not d.get("holdings")
     )
     raw_ext_depot = float(external_data.get("total_depot") or 0.0)
-    effective_ext_depot = (
-        ext_positions_val if positions and raw_ext_depot > 0 else raw_ext_depot
-    )
-    total_depot = fints_depot + effective_ext_depot + manual_depot
+    ext_unitemized = raw_ext_depot if not external_data.get("positions") else 0.0
+    total_depot = positions_total + fints_unitemized + ext_unitemized + manual_depot
     net_worth = total_cash + total_depot + manual_other
     inflation_adj = net_worth / (1.0 + max(inflation_rate, 0.0) / 100.0)
 
