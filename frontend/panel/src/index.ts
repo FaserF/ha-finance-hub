@@ -368,7 +368,7 @@ export class FinTSCopilotPanel extends LitElement {
       <div class="card">
         <div class="card-head">
           <div>
-            <h3 class="card-title">Portfolio X-Ray (Finanzfluss Copilot Style)</h3>
+            <h3 class="card-title">Portfolio X-Ray</h3>
             <span class="sub">
               ${xray?.weighted_ter != null ? `Weighted TER: ${Number(xray.weighted_ter).toFixed(2)}% p.a.` : "Enable X-Ray sensors in HA Entity Registry for live JustETF breakdown"}
             </span>

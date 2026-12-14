@@ -12,7 +12,7 @@
 [![CI Orchestrator](https://github.com/FaserF/ha-finance-hub/actions/workflows/ci-orchestrator.yml/badge.svg)](https://github.com/FaserF/ha-finance-hub/actions/workflows/ci-orchestrator.yml)
 <!-- ha-marketplace:exclude-end -->
 
-A unified, privacy-focused Home Assistant **Finance & Banking Hub** (`finance_hub`) combining German/Austrian **FinTS 3.0 / HBCI**, European **PSD2 / Open Banking** (Enable Banking), **Trade Republic** (Native v2 API + WebSocket keep-alive), **Trading 212**, **Alpaca Markets** (Paper & Live with `confirm_live` guard), and **Finanzfluss Copilot** — powered by a 5-tier dynamic cross-source deduplication engine and the **Finance Copilot PLUS** embedded UI.
+A unified, privacy-focused Home Assistant **Finance & Banking Hub** (`finance_hub`) combining German/Austrian **FinTS 3.0 / HBCI**, European **PSD2 / Open Banking** (Enable Banking), **Trade Republic** (Native v2 API + WebSocket keep-alive), **Trading 212**, **Alpaca Markets** (Paper & Live with `confirm_live` guard), and **Finanzfluss Copilot** — powered by a 5-tier dynamic cross-source deduplication engine and the **Finance Copilot** embedded UI.
 
 > [!NOTE]
 > **Unified Finance & Banking Hub:** `FaserF/ha-finance-hub` (formerly `FaserF/ha-fints`) consolidates and replaces the official [Home Assistant Core `fints`](https://www.home-assistant.io/integrations/fints/) integration, [`SurfHost/ha-enablebanking`](https://github.com/SurfHost/ha-enablebanking) (PSD2 / Enable Banking basis), [`FaserF/ha-traderepublic`](https://github.com/FaserF/ha-traderepublic), [`FaserF/ha-trading212`](https://github.com/FaserF/ha-trading212), [`FaserF/ha-alpaca-markets`](https://github.com/FaserF/ha-alpaca-markets), and [`FaserF/ha-finanzfluss`](https://github.com/FaserF/ha-finanzfluss) into one maintained integration. Active entries from all 5 legacy domains (`fints`, `traderepublic`, `trading212`, `alpaca_markets`, `finanzfluss`) are **automatically migrated & deduplicated** on startup.
@@ -45,7 +45,7 @@ A unified, privacy-focused Home Assistant **Finance & Banking Hub** (`finance_hu
 
 ## ✨ Features
 
-- **Finance Copilot PLUS Embedded UI**: Native Home Assistant 2026.12 sidebar panel with global bank/asset-class filter bar, Net Worth & Performance charts, Portfolio X-Ray (Regions, Countries, Sectors, Currencies, Top Holdings, TER), Cash & Interest Hub, Cashflow/Budgets/Subscriptions, and inline CSV Import.
+- **Finance Copilot Embedded UI**: Native Home Assistant sidebar panel with global bank/asset-class filter bar, Net Worth & Performance charts, Portfolio X-Ray (Regions, Countries, Sectors, Currencies, Top Holdings, TER), Cash & Interest Hub, Cashflow/Budgets/Subscriptions, and inline CSV Import.
 - **Universal Search Onboarding**: Type an IBAN, 8-digit BLZ, or bank/broker name in a single search box — BLZ, FinTS HTTPS URL, and login hints auto-fill automatically.
 - **Persistent Trade Republic Keeper**: Background `TradeRepublicWSKeeper` rotates `tr_session` via `tr_refresh` before expiration and restores persisted tokens across Home Assistant restarts.
 - **Smart Analytics & Cashflow**: Computes monthly income/expenses, savings rate, automatic internal-transfer deduplication, recurring subscription detection, monthly category budgets, Top/Flop movers, and ECB HICP inflation-adjusted net worth.
