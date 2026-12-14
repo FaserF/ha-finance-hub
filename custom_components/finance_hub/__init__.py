@@ -102,6 +102,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         domain_data[HUB_COORDINATOR_KEY] = FinTSPortfolioHubCoordinator(hass)
     hub_coord: FinTSPortfolioHubCoordinator = domain_data[HUB_COORDINATOR_KEY]
 
+    hass.async_create_task(async_migrate_legacy_integrations(hass))
+
     if entry.data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_HUB:
         # Consolidate any legacy/duplicate portfolio_hub devices & entities onto the standalone Hub entry
         ent_reg = er.async_get(hass)
@@ -141,8 +143,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
         entry.async_on_unload(entry.add_update_listener(async_update_listener))
         return True
-
-    await async_migrate_legacy_integrations(hass)
 
     ctype = entry.data.get(CONF_CONNECTION_TYPE)
     if ctype == CONNECTION_TYPE_TRADING212:

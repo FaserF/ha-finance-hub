@@ -91,6 +91,14 @@ async def async_migrate_legacy_integrations(hass: HomeAssistant) -> int:
                     f"finanzfluss_{str(old.data.get('email') or old.entry_id).lower()}"
                 )
             elif leg_domain == "fints":
+                if old.data.get(CONF_CONNECTION_TYPE) == "hub" and any(
+                    e.data.get(CONF_CONNECTION_TYPE) == "hub"
+                    for e in hass.config_entries.async_entries(DOMAIN)
+                ):
+                    await hass.config_entries.async_set_disabled_by(
+                        old.entry_id, ConfigEntryDisabler.USER
+                    )
+                    continue
                 uid = old.unique_id or f"fints_{old.entry_id}"
 
             if uid in existing_uids:
