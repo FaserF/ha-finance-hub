@@ -48,20 +48,50 @@ async def async_migrate_legacy_traderepublic(hass: HomeAssistant) -> int:
     if not tr_entries:
         return 0
 
+    existing_entries = list(hass.config_entries.async_entries(DOMAIN)) + list(
+        hass.config_entries.async_entries("fints")
+    )
     existing_phones = {
-        str(e.data.get(CONF_TR_PHONE_NUMBER, "")).strip()
-        for e in hass.config_entries.async_entries(DOMAIN)
+        str(e.data.get(CONF_TR_PHONE_NUMBER) or e.data.get("phone_number") or "").strip()
+        for e in existing_entries
         if e.data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_TR_NATIVE
+        or e.data.get("phone_number")
     }
+    has_tr_psd2 = any(
+        "trade republic" in str(e.data.get("eb_aspsp_name", "")).lower()
+        for e in existing_entries
+    )
 
     migrated = 0
     for tr_entry in tr_entries:
-        phone = str(tr_entry.data.get(CONF_TR_PHONE_NUMBER, "")).strip()
-        if not phone or phone in existing_phones:
+        phone = str(
+            tr_entry.data.get(CONF_TR_PHONE_NUMBER)
+            or tr_entry.data.get("phone_number")
+            or ""
+        ).strip()
+        if not phone:
+            continue
+        if phone in existing_phones or has_tr_psd2:
+            _LOGGER.info(
+                "Skipping duplicate traderepublic entry %s (%s): already configured in finance_hub/fints; disabling old entry",
+                tr_entry.entry_id,
+                mask_phone(phone),
+            )
+            await hass.config_entries.async_set_disabled_by(
+                tr_entry.entry_id, ConfigEntryDisabler.USER
+            )
             continue
 
-        session_tok = str(tr_entry.data.get(CONF_TR_SESSION_TOKEN, "") or "")
-        refresh_tok = str(tr_entry.data.get(CONF_TR_REFRESH_TOKEN, "") or "")
+        session_tok = str(
+            tr_entry.data.get(CONF_TR_SESSION_TOKEN)
+            or tr_entry.data.get("session_token")
+            or ""
+        )
+        refresh_tok = str(
+            tr_entry.data.get(CONF_TR_REFRESH_TOKEN)
+            or tr_entry.data.get("refresh_token")
+            or ""
+        )
 
         # Also check traderepublic_tokens_<entry_id> store if present
         tok_store: storage.Store[dict[str, Any]] = storage.Store(
@@ -69,8 +99,16 @@ async def async_migrate_legacy_traderepublic(hass: HomeAssistant) -> int:
         )
         saved = await tok_store.async_load()
         if isinstance(saved, dict):
-            refresh_tok = str(saved.get(CONF_TR_REFRESH_TOKEN) or refresh_tok)
-            session_tok = str(saved.get(CONF_TR_SESSION_TOKEN) or session_tok)
+            refresh_tok = str(
+                saved.get(CONF_TR_REFRESH_TOKEN)
+                or saved.get("refresh_token")
+                or refresh_tok
+            )
+            session_tok = str(
+                saved.get(CONF_TR_SESSION_TOKEN)
+                or saved.get("session_token")
+                or session_tok
+            )
 
         new_data: dict[str, Any] = {
             CONF_CONNECTION_TYPE: CONNECTION_TYPE_TR_NATIVE,
