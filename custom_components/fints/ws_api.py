@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-import voluptuous as vol
 from homeassistant.core import callback
 
 from .const import DOMAIN
@@ -26,7 +25,7 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
     except ImportError:
         return
 
-    @websocket_api.websocket_command({vol.Required("type"): "fints/copilot_snapshot"})
+    @websocket_api.websocket_command({"type": "fints/copilot_snapshot"})
     @websocket_api.async_response
     async def ws_copilot_snapshot(
         hass: HomeAssistant,
@@ -74,7 +73,7 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
             },
         )
 
-    @websocket_api.websocket_command({vol.Required("type"): "fints/sync_now"})
+    @websocket_api.websocket_command({"type": "fints/sync_now"})
     @websocket_api.async_response
     async def ws_sync_now(
         hass: HomeAssistant,
