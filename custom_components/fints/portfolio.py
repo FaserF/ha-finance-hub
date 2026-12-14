@@ -166,10 +166,10 @@ def classify_cash_account_type(
         return "tagesgeld"
     if "ing" in haystack and "verrechnung" in haystack:
         return "tagesgeld"
-    if any(kw in haystack for kw in _GIROKONTO_KEYWORDS):
-        return "girokonto"
     if any(kw in haystack for kw in _VERRECHNUNGSKONTO_KEYWORDS):
         return "verrechnungskonto"
+    if any(kw in haystack for kw in _GIROKONTO_KEYWORDS):
+        return "girokonto"
     return "girokonto"
 
 
@@ -252,7 +252,9 @@ def compute_portfolio_analytics(
 
     cash_accounts: list[dict[str, Any]] = []
     for key, a in fints_accounts.items():
-        acc_name = str(a.get("product_name") or a.get("iban") or key)
+        acc_name = str(
+            a.get("display_name") or a.get("product_name") or a.get("iban") or key
+        )
         bank_name = str(a.get("bank_name") or "FinTS")
         bal = round(float(a.get("balance") or 0.0), 2)
         if _is_traderepublic_account(acc_name, bank_name):

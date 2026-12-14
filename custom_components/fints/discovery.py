@@ -193,22 +193,37 @@ def _collect_traderepublic(hass: HomeAssistant) -> dict[str, Any]:
             else max(0.0, net_val - cash)
         )
 
+        interest_rate = _get_field(data, "interest_rate", "cash_interest_rate")
+        if interest_rate is None and getattr(hass, "states", None) is not None:
+            try:
+                for st in hass.states.async_all("sensor"):
+                    if (
+                        "trade_republic" in st.entity_id
+                        and "verrechnungskonto" in st.entity_id
+                        and st.attributes.get("interest_rate") is not None
+                    ):
+                        interest_rate = st.attributes.get("interest_rate")
+                        break
+            except Exception:
+                interest_rate = None
+
         result["cash"] += cash
         result["depot_value"] += depot_val
         result["invested"] += invested
         result["exemption_limit"] += ex_limit
         result["exemption_used"] += ex_used
         result["positions"].extend(positions)
-        result["accounts"].append(
-            {
-                "id": f"tr_cash_{entry.entry_id}",
-                "name": f"{entry.title or 'Trade Republic'} Cash",
-                "broker": "Trade Republic",
-                "type": "cash",
-                "balance": round(cash, 2),
-                "currency": "EUR",
-            }
-        )
+        tr_account: dict[str, Any] = {
+            "id": f"tr_cash_{entry.entry_id}",
+            "name": f"{entry.title or 'Trade Republic'} Cash",
+            "broker": "Trade Republic",
+            "type": "cash",
+            "balance": round(cash, 2),
+            "currency": "EUR",
+        }
+        if interest_rate is not None:
+            tr_account["interest_rate"] = _to_float(interest_rate)
+        result["accounts"].append(tr_account)
     return result
 
 

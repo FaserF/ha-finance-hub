@@ -174,6 +174,12 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if not coord.data:
                 continue
             bank_name = str(coord.data.get("bank_name") or coord.entry.title or "FinTS")
+            account_names: dict[str, Any] = {}
+            if hasattr(coord, "entry"):
+                account_names = {
+                    **(coord.entry.data.get("account_names") or {}),
+                    **(coord.entry.options.get("account_names") or {}),
+                }
             for acc_key, acc in coord.data.get("accounts", {}).items():
                 iban = str(acc.get("iban") or acc_key or "").replace(" ", "").upper()
                 if iban:
@@ -182,7 +188,13 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 if owner:
                     own_names.add(owner)
                 merged_key = f"{entry_id}_{acc_key}"
-                merged_accounts[merged_key] = {**acc, "bank_name": bank_name}
+                display_name = account_names.get(acc_key) or account_names.get(iban)
+                merged_accounts[merged_key] = {
+                    **acc,
+                    "bank_name": bank_name,
+                    "connection_type": getattr(coord, "connection_type", "fints"),
+                    **({"display_name": str(display_name)} if display_name else {}),
+                }
                 txs = acc.get("transactions") or []
                 if txs:
                     self.history_store.upsert_transactions(

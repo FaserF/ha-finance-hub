@@ -317,3 +317,123 @@ async def test_discover_nginx_wealth_ui() -> None:
     ):
         url = await async_discover_nginx_wealth_ui(hass)
     assert url == "https://ha.example.com/api/hassio_ingress/abc123/wealth/"
+
+
+def test_detect_subscriptions_clusters_multi_policy_and_strips_prefixes() -> None:
+    """Multiple policies under one merchant and VISA-prefixed charges should both be detected."""
+    from custom_components.fints.analytics import detect_subscriptions
+
+    txs = [
+        {
+            "date": "2026-10-03",
+            "amount": -9.99,
+            "applicant_name": "INSURANCE_CO",
+            "purpose": "Policy A",
+        },
+        {
+            "date": "2026-11-03",
+            "amount": -9.99,
+            "applicant_name": "INSURANCE_CO",
+            "purpose": "Policy A",
+        },
+        {
+            "date": "2026-12-03",
+            "amount": -9.99,
+            "applicant_name": "INSURANCE_CO",
+            "purpose": "Policy A",
+        },
+        {
+            "date": "2026-11-03",
+            "amount": -4.99,
+            "applicant_name": "INSURANCE_CO",
+            "purpose": "Policy B",
+        },
+        {
+            "date": "2026-12-03",
+            "amount": -4.99,
+            "applicant_name": "INSURANCE_CO",
+            "purpose": "Policy B",
+        },
+        {
+            "date": "2026-11-07",
+            "amount": -5.00,
+            "applicant_name": "VISA CLOUD PROVIDER INC.",
+            "purpose": "Cloud",
+        },
+        {
+            "date": "2026-12-07",
+            "amount": -5.00,
+            "applicant_name": "VISA CLOUD PROVIDER INC.",
+            "purpose": "Cloud",
+        },
+    ]
+    subs = detect_subscriptions(txs, set())
+    assert len(subs) == 3
+    total_monthly = round(sum(s["monthly_cost"] for s in subs), 2)
+    assert total_monthly == 19.98
+
+
+def test_classify_cash_account_type_traderepublic_checking_fallback() -> None:
+    """Trade Republic PSD2 Checking Account fallback must classify as verrechnungskonto."""
+    from custom_components.fints.portfolio import classify_cash_account_type
+
+    assert (
+        classify_cash_account_type("Checking Account", "Trade Republic")
+        == "verrechnungskonto"
+    )
+    assert classify_cash_account_type("Girokonto", "ING Deutschland") == "girokonto"
+
+
+def test_internal_transfer_matches_reversed_owner_name() -> None:
+    """Owner name 'MUSTERMANN, MAX' must match applicant 'Max Mustermann'."""
+    from custom_components.fints.analytics import is_internal_transfer
+
+    tx = {
+        "account_id": "DE89370400440532013000",
+        "amount": 1500.0,
+        "applicant_name": "Max Mustermann",
+        "purpose": "",
+    }
+    assert is_internal_transfer(tx, set(), {"MUSTERMANN, MAX"}) is True
+
+
+def test_detect_subscriptions_skips_groceries_and_strips_ibans() -> None:
+    """Groceries must not count as subscriptions and leading IBANs must be stripped."""
+    from custom_components.fints.analytics import detect_subscriptions
+
+    txs = [
+        {
+            "date": "2026-10-01",
+            "amount": -850.0,
+            "applicant_name": "DE00123456780000000001Erika Musterfrau",
+            "purpose": "Miete",
+        },
+        {
+            "date": "2026-11-01",
+            "amount": -850.0,
+            "applicant_name": "DE00123456780000000001Erika Musterfrau",
+            "purpose": "Miete",
+        },
+        {
+            "date": "2026-12-01",
+            "amount": -850.0,
+            "applicant_name": "DE00123456780000000001Erika Musterfrau",
+            "purpose": "Miete",
+        },
+        {
+            "date": "2026-11-02",
+            "amount": -45.0,
+            "applicant_name": "VISA ALDI SUED             ",
+            "purpose": "Einkauf",
+        },
+        {
+            "date": "2026-12-02",
+            "amount": -46.50,
+            "applicant_name": "VISA ALDI SUED             ",
+            "purpose": "Einkauf",
+        },
+    ]
+    subs = detect_subscriptions(txs, set())
+    assert len(subs) == 1
+    assert subs[0]["name"] == "Erika Musterfrau"
+    assert subs[0]["monthly_cost"] == 850.0

@@ -30,17 +30,36 @@ class FinTSBankPreset:
     server: str
     protocol: str = "fints"
     country: str = "DE"
+    website_url: str = ""
 
 
 PSD2_BANK_PRESETS: tuple[FinTSBankPreset, ...] = (
     FinTSBankPreset(
-        "psd2_revolut", "Revolut (PSD2 / Open Banking)", "", "", "enable_banking", "LT"
+        "psd2_revolut",
+        "Revolut (PSD2 / Open Banking)",
+        "",
+        "",
+        "enable_banking",
+        "LT",
+        "https://www.revolut.com",
     ),
     FinTSBankPreset(
-        "psd2_n26", "N26 (PSD2 / Open Banking)", "", "", "enable_banking", "DE"
+        "psd2_n26",
+        "N26 (PSD2 / Open Banking)",
+        "",
+        "",
+        "enable_banking",
+        "DE",
+        "https://n26.com",
     ),
     FinTSBankPreset(
-        "psd2_c24", "C24 Bank (PSD2 / Open Banking)", "", "", "enable_banking", "DE"
+        "psd2_c24",
+        "C24 Bank (PSD2 / Open Banking)",
+        "",
+        "",
+        "enable_banking",
+        "DE",
+        "https://www.c24.de",
     ),
     FinTSBankPreset(
         "psd2_traderepublic",
@@ -49,12 +68,25 @@ PSD2_BANK_PRESETS: tuple[FinTSBankPreset, ...] = (
         "",
         "enable_banking",
         "DE",
+        "https://traderepublic.com",
     ),
     FinTSBankPreset(
-        "psd2_wise", "Wise (PSD2 / Open Banking)", "", "", "enable_banking", "BE"
+        "psd2_wise",
+        "Wise (PSD2 / Open Banking)",
+        "",
+        "",
+        "enable_banking",
+        "BE",
+        "https://wise.com",
     ),
     FinTSBankPreset(
-        "psd2_bunq", "bunq (PSD2 / Open Banking)", "", "", "enable_banking", "NL"
+        "psd2_bunq",
+        "bunq (PSD2 / Open Banking)",
+        "",
+        "",
+        "enable_banking",
+        "NL",
+        "https://www.bunq.com",
     ),
     FinTSBankPreset(
         "psd2_openbank",
@@ -63,6 +95,7 @@ PSD2_BANK_PRESETS: tuple[FinTSBankPreset, ...] = (
         "",
         "enable_banking",
         "DE",
+        "https://www.openbank.de",
     ),
     FinTSBankPreset(
         "psd2_vivid",
@@ -71,6 +104,7 @@ PSD2_BANK_PRESETS: tuple[FinTSBankPreset, ...] = (
         "",
         "enable_banking",
         "DE",
+        "https://vivid.money",
     ),
     FinTSBankPreset(
         "psd2_other",
@@ -79,6 +113,7 @@ PSD2_BANK_PRESETS: tuple[FinTSBankPreset, ...] = (
         "",
         "enable_banking",
         "DE",
+        "",
     ),
 )
 
@@ -97,98 +132,193 @@ PSD2_ASPSP_NAMES: dict[str, str] = {
 
 FINTS_BANK_PRESETS: tuple[FinTSBankPreset, ...] = (
     FinTSBankPreset(
-        "ing", "ING-DiBa (50010517)", "50010517", "https://fints.ing-diba.de/fints/"
+        "ing",
+        "ING-DiBa (50010517)",
+        "50010517",
+        "https://fints.ing-diba.de/fints/",
+        website_url="https://www.ing.de",
     ),
     FinTSBankPreset(
         "dkb",
         "DKB - Deutsche Kreditbank (12030000)",
         "12030000",
         "https://banking-dkb.s-fints-pt-dkb.de/fints30",
+        website_url="https://www.dkb.de",
     ),
     FinTSBankPreset(
         "deutsche_bank",
         "Deutsche Bank (10070000)",
         "10070000",
         "https://fints.deutsche-bank.de/fints",
+        website_url="https://www.deutsche-bank.de",
     ),
     FinTSBankPreset(
         "norisbank",
         "Norisbank (10077777)",
         "10077777",
         "https://fints.norisbank.de/fints",
+        website_url="https://www.norisbank.de",
     ),
     FinTSBankPreset(
         "postbank",
         "Postbank (10010010)",
         "10010010",
         "https://fints.postbank.de/fints/",
+        website_url="https://www.postbank.de",
     ),
     FinTSBankPreset(
         "commerzbank",
         "Commerzbank (10040000)",
         "10040000",
         "https://fints1.commerzbank.de/fints",
+        website_url="https://www.commerzbank.de",
     ),
     FinTSBankPreset(
         "gls",
         "GLS Bank (43060967)",
         "43060967",
         "https://fints1.atruvia.de/cgi-bin/hbciservlet",
+        website_url="https://www.gls.de",
     ),
     FinTSBankPreset(
         "1822direkt",
         "1822direkt (50050201)",
         "50050201",
         "https://banking-hes.s-fints-pt-hes.de/fints30",
+        website_url="https://www.1822direkt.de",
     ),
     FinTSBankPreset(
         "consorsbank",
         "Consorsbank (76030080)",
         "76030080",
         "https://brokerage-hbci.consorsbank.de/hbci",
+        website_url="https://www.consorsbank.de",
     ),
     FinTSBankPreset(
         "targobank",
         "Targobank (30020900)",
         "30020900",
         "https://fints.targobank.de/fints",
+        website_url="https://www.targobank.de",
     ),
     FinTSBankPreset(
         "triodos",
         "Triodos Bank (50031000)",
         "50031000",
         "https://fints1.atruvia.de/cgi-bin/hbciservlet",
+        website_url="https://www.triodos.de",
     ),
     FinTSBankPreset(
         "meine_bank",
         "Meine Bank / RB Hochtaunus (50061741)",
         "50061741",
         "https://fints1.atruvia.de/cgi-bin/hbciservlet",
+        website_url="https://www.meinebank.de",
     ),
     FinTSBankPreset(
         "volksbank",
         "Volksbank / Raiffeisenbank (Atruvia — enter BLZ)",
         "",
         "https://fints1.atruvia.de/cgi-bin/hbciservlet",
+        website_url="https://www.vr.de",
     ),
     FinTSBankPreset(
         "psd",
         "PSD Bank (Atruvia — enter BLZ)",
         "",
         "https://fints1.atruvia.de/cgi-bin/hbciservlet",
+        website_url="https://www.psd-bank.de",
     ),
     FinTSBankPreset(
         "sparda",
         "Sparda-Bank (enter BLZ)",
         "",
         "https://fints.sparda.de/cgi-bin/hbciservlet",
+        website_url="https://www.sparda.de",
     ),
-    FinTSBankPreset("sparkasse", "Sparkasse (enter BLZ & regional URL)", "", ""),
+    FinTSBankPreset(
+        "sparkasse",
+        "Sparkasse (enter BLZ & regional URL)",
+        "",
+        "",
+        website_url="https://www.sparkasse.de",
+    ),
     FinTSBankPreset("manual", "Manual / Other Bank (enter BLZ & URL)", "", ""),
 )
 
 FINTS_PRESET_MAP: dict[str, FinTSBankPreset] = {p.key: p for p in FINTS_BANK_PRESETS}
 _CACHED_LIVE_BANKS: dict[str, FinTSBankPreset] | None = None
+
+_BANK_FAMILY_URLS: tuple[tuple[str, str], ...] = (
+    ("ing-diba", "https://www.ing.de"),
+    ("ing deutschland", "https://www.ing.de"),
+    ("ing ", "https://www.ing.de"),
+    ("dkb", "https://www.dkb.de"),
+    ("deutsche kreditbank", "https://www.dkb.de"),
+    ("deutsche bank", "https://www.deutsche-bank.de"),
+    ("norisbank", "https://www.norisbank.de"),
+    ("postbank", "https://www.postbank.de"),
+    ("commerzbank", "https://www.commerzbank.de"),
+    ("gls", "https://www.gls.de"),
+    ("1822direkt", "https://www.1822direkt.de"),
+    ("consorsbank", "https://www.consorsbank.de"),
+    ("targobank", "https://www.targobank.de"),
+    ("triodos", "https://www.triodos.de"),
+    ("meine bank", "https://www.meinebank.de"),
+    ("rb hochtaunus", "https://www.meinebank.de"),
+    ("volksbank", "https://www.vr.de"),
+    ("raiffeisenbank", "https://www.vr.de"),
+    ("vr-bank", "https://www.vr.de"),
+    ("vr bank", "https://www.vr.de"),
+    ("sparda", "https://www.sparda.de"),
+    ("psd bank", "https://www.psd-bank.de"),
+    ("sparkasse", "https://www.sparkasse.de"),
+    ("revolut", "https://www.revolut.com"),
+    ("n26", "https://n26.com"),
+    ("c24", "https://www.c24.de"),
+    ("trade republic", "https://traderepublic.com"),
+    ("traderepublic", "https://traderepublic.com"),
+    ("wise", "https://wise.com"),
+    ("bunq", "https://www.bunq.com"),
+    ("openbank", "https://www.openbank.de"),
+    ("vivid", "https://vivid.money"),
+)
+
+
+def resolve_bank_website_url(
+    bank_code: str = "",
+    bank_name: str = "",
+    server: str = "",
+    aspsp_name: str = "",
+) -> str | None:
+    """Resolve a verified browsable HTTPS website URL for a FinTS or PSD2 bank."""
+    clean_code = str(bank_code or "").strip()
+    if clean_code:
+        for preset in FINTS_BANK_PRESETS:
+            if preset.bank_code == clean_code and preset.website_url:
+                return preset.website_url
+
+    candidates = [
+        str(aspsp_name or "").strip().lower(),
+        str(bank_name or "").strip().lower(),
+    ]
+    for cand in candidates:
+        if not cand:
+            continue
+        for preset_key, canonical_name in PSD2_ASPSP_NAMES.items():
+            if canonical_name and canonical_name.lower() == cand:
+                for p in PSD2_BANK_PRESETS:
+                    if p.key == preset_key and p.website_url:
+                        return p.website_url
+        for preset in FINTS_BANK_PRESETS:
+            label_base = preset.label.split(" (", 1)[0].strip().lower()
+            if preset.website_url and (cand == label_base or cand == preset.key):
+                return preset.website_url
+        for token, url in _BANK_FAMILY_URLS:
+            if token in cand or cand == token.strip():
+                return url
+
+    return None
 
 
 def parse_aqbanking_de_archive(raw_bytes: bytes) -> dict[str, FinTSBankPreset]:

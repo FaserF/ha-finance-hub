@@ -105,21 +105,23 @@ def mask_sensitive_data(data: Any) -> Any:
 
 def get_bank_device_info(entry: ConfigEntry, version: str = "") -> DeviceInfo:
     """Return DeviceInfo for the bank institution / gateway."""
+    from .fints_banks import FINTS_BANK_PRESETS, resolve_bank_website_url
+
     conn_type = entry.data.get("connection_type", "fints")
     if conn_type == "enable_banking":
-        aspsp = entry.data.get("eb_aspsp_name", "Open Banking")
+        aspsp = str(entry.data.get("eb_aspsp_name", "Open Banking"))
+        website_url = resolve_bank_website_url(aspsp_name=aspsp)
         return DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
             name=f"PSD2 Bank ({aspsp})",
             manufacturer="Enable Banking (PSD2)",
             model="Open Banking Gateway",
+            configuration_url=website_url,
         )
     bank_code = str(entry.data.get(CONF_BANK_CODE, "Unknown"))
     login = str(entry.data.get("login") or "").strip()
     bank_name = str(entry.data.get("bank_name") or "").strip()
     if not bank_name and bank_code != "Unknown":
-        from .fints_banks import FINTS_BANK_PRESETS
-
         for preset in FINTS_BANK_PRESETS:
             if preset.bank_code == bank_code:
                 # Strip trailing "(BLZ)" from preset label for a clean device name
@@ -129,11 +131,17 @@ def get_bank_device_info(entry: ConfigEntry, version: str = "") -> DeviceInfo:
         display_name = f"{bank_name} ({login})" if login else bank_name
     else:
         display_name = f"FinTS Bank ({bank_code})"
+    website_url = resolve_bank_website_url(
+        bank_code="" if bank_code == "Unknown" else bank_code,
+        bank_name=bank_name,
+        server=str(entry.data.get("server") or ""),
+    )
     return DeviceInfo(
         identifiers={(DOMAIN, entry.entry_id)},
         name=display_name,
         manufacturer=bank_name or "FinTS / HBCI",
         model="FinTS Banking Gateway",
+        configuration_url=website_url,
     )
 
 
@@ -151,13 +159,21 @@ def get_bank_device_id(
             return bank_info.get(attr, default)
         return default
 
+    config_url = _di_val("configuration_url")
     device = dev_reg.async_get_or_create(
         config_entry_id=entry.entry_id,
         identifiers=_di_val("identifiers", set()),
         name=_di_val("name"),
         manufacturer=_di_val("manufacturer"),
         model=_di_val("model"),
+        configuration_url=config_url,
     )
+    if (
+        config_url
+        and getattr(device, "configuration_url", None) != config_url
+        and hasattr(dev_reg, "async_update_device")
+    ):
+        dev_reg.async_update_device(device.id, configuration_url=config_url)
     return device.id
 
 

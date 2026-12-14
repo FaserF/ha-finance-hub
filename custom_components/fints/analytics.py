@@ -146,11 +146,19 @@ def is_internal_transfer(
 
     applicant_norm = " ".join(str(tx.get("applicant_name") or "").lower().split())
     if applicant_norm and own_names:
+        applicant_tokens = {
+            tok for tok in re.findall(r"[a-z0-9äöüß]+", applicant_norm) if len(tok) >= 2
+        }
         for owner in own_names:
             owner_norm = " ".join(owner.lower().split())
-            if owner_norm and (
-                applicant_norm == owner_norm or owner_norm in applicant_norm
-            ):
+            if not owner_norm:
+                continue
+            if applicant_norm == owner_norm or owner_norm in applicant_norm:
+                return True
+            owner_tokens = {
+                tok for tok in re.findall(r"[a-z0-9äöüß]+", owner_norm) if len(tok) >= 2
+            }
+            if len(owner_tokens) >= 2 and owner_tokens.issubset(applicant_tokens):
                 return True
 
     return any(kw in haystack for kw in INTERNAL_TRANSFER_KEYWORDS)
@@ -183,6 +191,56 @@ def categorize_transaction(
     return "Other Income" if amount > 0 else "Other"
 
 
+_MERCHANT_PREFIX_RE = re.compile(
+    r"^(?:visa|sepa|lastschrift|ec|kartenzahlung)\s+", re.IGNORECASE
+)
+_MERCHANT_CARD_SUFFIX_RE = re.compile(r"\*{2,}\d+\*?$")
+_SUBSCRIPTION_IBAN_PREFIX_RE = re.compile(
+    r"^(?:DE\d{20}|[A-Z]{2}\d{2}[A-Z0-9]{10,26}?)(?=[A-Z][a-z]|\s|$)\s*"
+)
+_NON_SUBSCRIPTION_CATEGORIES = frozenset({"Groceries", "Dining"})
+
+
+def _normalize_subscription_merchant(tx: dict[str, Any]) -> str:
+    """Normalize merchant name by stripping payment method prefixes and card tokens."""
+    merchant = str(tx.get("applicant_name") or "").strip()
+    if not merchant:
+        merchant = str(tx.get("purpose") or "").strip()[:32]
+    norm = " ".join(merchant.lower().split())
+    norm = _MERCHANT_PREFIX_RE.sub("", norm).strip()
+    norm = _MERCHANT_CARD_SUFFIX_RE.sub("", norm).strip()
+    return norm
+
+
+def _cluster_by_amount(
+    items: list[dict[str, Any]],
+) -> list[list[tuple[datetime, float, dict[str, Any]]]]:
+    """Group a merchant's debits into clusters within +-15% amount tolerance."""
+    parsed: list[tuple[datetime, float, dict[str, Any]]] = []
+    for item in sorted(items, key=lambda t: str(t.get("date") or "")):
+        try:
+            dt = datetime.strptime(str(item["date"])[:10], "%Y-%m-%d")
+            amt = abs(float(item["amount"]))
+        except (KeyError, ValueError, TypeError):
+            continue
+        if amt > 0:
+            parsed.append((dt, amt, item))
+
+    clusters: list[list[tuple[datetime, float, dict[str, Any]]]] = []
+    for entry in parsed:
+        _, amt, _ = entry
+        placed = False
+        for cluster in clusters:
+            mean_amt = sum(c[1] for c in cluster) / len(cluster)
+            if mean_amt > 0 and abs(amt - mean_amt) / mean_amt <= 0.15:
+                cluster.append(entry)
+                placed = True
+                break
+        if not placed:
+            clusters.append([entry])
+    return clusters
+
+
 def detect_subscriptions(
     transactions: list[dict[str, Any]],
     own_ibans: set[str],
@@ -193,10 +251,9 @@ def detect_subscriptions(
         amount = float(tx.get("amount") or 0.0)
         if amount >= 0 or is_internal_transfer(tx, own_ibans):
             continue
-        merchant = str(tx.get("applicant_name") or "").strip()
-        if not merchant:
-            merchant = str(tx.get("purpose") or "").strip()[:32]
-        norm_merchant = " ".join(merchant.lower().split())
+        if categorize_transaction(tx) in _NON_SUBSCRIPTION_CATEGORIES:
+            continue
+        norm_merchant = _normalize_subscription_merchant(tx)
         if not norm_merchant:
             continue
         grouped[norm_merchant].append(tx)
@@ -205,49 +262,45 @@ def detect_subscriptions(
     for norm_merchant, items in grouped.items():
         if len(items) < 2:
             continue
-        ordered = sorted(items, key=lambda t: t.get("date", ""))
-        dates: list[datetime] = []
-        amounts: list[float] = []
-        for item in ordered:
-            try:
-                dates.append(datetime.strptime(item["date"][:10], "%Y-%m-%d"))
-                amounts.append(abs(float(item["amount"])))
-            except (KeyError, ValueError, TypeError):
+        for cluster in _cluster_by_amount(items):
+            if len(cluster) < 2:
                 continue
-        if len(dates) < 2:
-            continue
+            dates = [c[0] for c in cluster]
+            amounts = [c[1] for c in cluster]
+            avg_amount = sum(amounts) / len(amounts)
+            if avg_amount <= 0:
+                continue
+            max_dev = max(abs(a - avg_amount) / avg_amount for a in amounts)
+            if max_dev > 0.15:
+                continue
 
-        avg_amount = sum(amounts) / len(amounts)
-        if avg_amount <= 0:
-            continue
-        max_dev = max(abs(a - avg_amount) / avg_amount for a in amounts)
-        if max_dev > 0.15:
-            continue
+            intervals = [(dates[i] - dates[i - 1]).days for i in range(1, len(dates))]
+            avg_interval = sum(intervals) / len(intervals)
+            if 25 <= avg_interval <= 35:
+                cadence = "monthly"
+                monthly_cost = avg_amount
+            elif 80 <= avg_interval <= 100:
+                cadence = "quarterly"
+                monthly_cost = avg_amount / 3.0
+            elif 350 <= avg_interval <= 380:
+                cadence = "yearly"
+                monthly_cost = avg_amount / 12.0
+            else:
+                continue
 
-        intervals = [(dates[i] - dates[i - 1]).days for i in range(1, len(dates))]
-        avg_interval = sum(intervals) / len(intervals)
-        if 25 <= avg_interval <= 35:
-            cadence = "monthly"
-            monthly_cost = avg_amount
-        elif 80 <= avg_interval <= 100:
-            cadence = "quarterly"
-            monthly_cost = avg_amount / 3.0
-        elif 350 <= avg_interval <= 380:
-            cadence = "yearly"
-            monthly_cost = avg_amount / 12.0
-        else:
-            continue
-
-        subscriptions.append(
-            {
-                "name": ordered[-1].get("applicant_name") or norm_merchant.title(),
-                "cadence": cadence,
-                "amount": round(avg_amount, 2),
-                "monthly_cost": round(monthly_cost, 2),
-                "occurrences": len(dates),
-                "last_date": ordered[-1].get("date", ""),
-            }
-        )
+            last_tx = cluster[-1][2]
+            raw_name = str(last_tx.get("applicant_name") or "").strip()
+            clean_name = _SUBSCRIPTION_IBAN_PREFIX_RE.sub("", raw_name).strip()
+            subscriptions.append(
+                {
+                    "name": clean_name or norm_merchant.title(),
+                    "cadence": cadence,
+                    "amount": round(avg_amount, 2),
+                    "monthly_cost": round(monthly_cost, 2),
+                    "occurrences": len(dates),
+                    "last_date": last_tx.get("date", ""),
+                }
+            )
 
     subscriptions.sort(key=lambda s: s["monthly_cost"], reverse=True)
     return subscriptions
@@ -399,6 +452,9 @@ def compute_cashflow_analytics(
         "subscriptions_monthly_cost": round(subs_monthly_cost, 2),
         "subscriptions": subscriptions[:25],
         "recent_transactions": [
-            t for t in transactions if not is_internal_transfer(t, own_ibans)
+            t
+            for t in transactions
+            if str(t.get("id") or "") not in matched_ids
+            and not is_internal_transfer(t, own_ibans, own_names)
         ][:20],
     }

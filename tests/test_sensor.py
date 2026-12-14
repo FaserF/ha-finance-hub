@@ -248,3 +248,41 @@ async def test_sensor_async_setup_platform(mock_hass):
         MagicMock(),
     )
     assert mock_hass.async_create_task.called
+
+
+def test_psd2_account_sensor_naming_no_duplicate_iban(mock_hass):
+    """Ensure PSD2 sensors attached to account child devices omit duplicate IBANs and normalize enums."""
+    tr_entry = MagicMock()
+    tr_entry.entry_id = "tr_psd2_1"
+    tr_entry.data = {
+        "connection_type": "enable_banking",
+        "eb_aspsp_name": "Trade Republic",
+        "account_names": {},
+    }
+    tr_entry.options = {}
+    coord = MagicMock()
+    coord.hass = mock_hass
+    coord.data = {
+        "bank_name": "Trade Republic",
+        "accounts": {
+            "DE00987654320000000002": {
+                "iban": "DE00987654320000000002",
+                "bic": "",
+                "blz": "PSD2",
+                "product_name": "CHECKING_ACCOUNT",
+                "owner_name": "",
+                "balance": 1234.56,
+                "currency": "EUR",
+            }
+        },
+    }
+    bal_sensor = FinTSAccountBalanceSensor(
+        coord, tr_entry, "DE00987654320000000002", "1.0.0"
+    )
+    assert bal_sensor._attr_name == "Checking Account"
+    assert "DE00" not in bal_sensor._attr_name
+
+    tx_sensor = FinTSLastTransactionSensor(
+        coord, tr_entry, "DE00987654320000000002", "1.0.0"
+    )
+    assert tx_sensor._attr_name == "Last Transaction"

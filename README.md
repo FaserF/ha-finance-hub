@@ -138,6 +138,7 @@ For **Trade Republic**, we recommend using **[FaserF/ha-traderepublic](https://g
 ### FinTS 3.0 / HBCI
 
 Where to find each required field:
+
 - **Bank Code (BLZ)**: Your bank's 8-digit German Bankleitzahl (digits 5–12 of your IBAN, e.g., `50010517` for ING).
 - **FinTS Server URL**: Automatically pre-filled when picking your bank in the setup flow, or copy from the [Supported Banks](#-supported-banks) table / [FinTS.org](https://www.fints.org/de/).
 - **Login / Username**: Your online banking username, *Legitimations-ID* (Sparkasse), or *VR-NetKey* / *Alias* (Volksbank) — typically **not** your IBAN or account number.
@@ -149,6 +150,7 @@ Where to find each required field:
 ### PSD2 / Open Banking (Enable Banking)
 
 For banks without FinTS (e.g. Revolut, N26, C24, Wise, Openbank), select **PSD2 / Open Banking (Enable Banking)** during setup:
+
 1. Create a free developer application and RSA private key at Enable Banking — see the detailed step-by-step setup guide in **[SurfHost/ha-enablebanking](https://github.com/SurfHost/ha-enablebanking#setup)** (Application ID `kid`, RSA PEM key, and Redirect URL).
 2. Enter your **Application ID**, **RSA Private Key (PEM)**, **Country**, and **Redirect URL**, then pick your bank from the list.
 3. Open the generated consent URL, authorize access in your bank app/browser, and paste the returned callback URL (or `code`) to complete setup.

@@ -25,6 +25,44 @@ _MAX_TX_PAGES = 20
 # Prefer interim available (ITAV) over closing booked (CLBD)
 _BALANCE_TYPE_PREFERENCE: tuple[str, ...] = ("ITAV", "CLBD", "XPCD", "ITBD", "OPBD")
 
+_PSD2_PRODUCT_LABELS: dict[str, str] = {
+    "CHECKING_ACCOUNT": "Checking Account",
+    "CURRENT_ACCOUNT": "Checking Account",
+    "CACC": "Checking Account",
+    "SAVINGS_ACCOUNT": "Savings Account",
+    "SVGS": "Savings Account",
+    "CASH_ACCOUNT": "Cash Account",
+    "CASH": "Cash Account",
+    "CARD_ACCOUNT": "Card Account",
+    "CARD": "Card Account",
+    "LOAN_ACCOUNT": "Loan Account",
+    "LOAN": "Loan Account",
+}
+
+
+def normalize_psd2_product_name(
+    raw_product: str, aspsp_name: str = "", owner_name: str = ""
+) -> str:
+    """Normalize raw PSD2/ISO 20022 product enums or owner-name echoes into clean labels."""
+    clean = str(raw_product or "").strip()
+    owner_clean = str(owner_name or "").strip()
+    aspsp_clean = str(aspsp_name or "").strip()
+
+    if clean and owner_clean and clean.casefold() == owner_clean.casefold():
+        clean = ""
+
+    if not clean:
+        return f"{aspsp_clean} Account" if aspsp_clean else "Account"
+
+    upper = clean.upper()
+    if upper in _PSD2_PRODUCT_LABELS:
+        return _PSD2_PRODUCT_LABELS[upper]
+
+    if "_" in clean and clean == upper:
+        return clean.replace("_", " ").title()
+
+    return clean
+
 
 def mint_enable_banking_jwt(private_key_pem: str, app_id: str) -> str:
     """Sign and return a fresh Enable Banking RS256 JWT."""
@@ -336,7 +374,10 @@ class EnableBankingClient:
                     _LOGGER.debug(
                         "Enable Banking details fetch skipped for account: %s", det_err
                     )
-            product_name = product_name or self.aspsp_name
+            owner_name = str(acc.get("owner_name") or "")
+            product_name = normalize_psd2_product_name(
+                product_name, self.aspsp_name, owner_name
+            )
             currency = str(acc.get("currency") or "EUR")
 
             bal_resp = await self._request("GET", f"/accounts/{uid}/balances")
@@ -372,7 +413,7 @@ class EnableBankingClient:
                 "blz": "PSD2",
                 "type": str(acc.get("cash_account_type") or "balance"),
                 "product_name": product_name,
-                "owner_name": str(acc.get("owner_name") or ""),
+                "owner_name": owner_name,
                 "balance": bal_amt,
                 "balance_type": bal_type,
                 "currency": currency,

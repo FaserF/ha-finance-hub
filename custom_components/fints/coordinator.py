@@ -36,6 +36,7 @@ from .const import (
     CONNECTION_TYPE_FINTS,
     DEFAULT_FETCH_TRANSACTIONS,
     DEFAULT_PRODUCT_ID,
+    DEFAULT_PSD2_FETCH_TRANSACTIONS,
     DEFAULT_PSD2_SCAN_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_TRANSACTION_DAYS,
@@ -43,7 +44,7 @@ from .const import (
     MIN_PSD2_SCAN_INTERVAL,
     MIN_SCAN_INTERVAL,
 )
-from .enable_banking import EnableBankingClient
+from .enable_banking import EnableBankingClient, normalize_psd2_product_name
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -83,10 +84,13 @@ class FinTSDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             CONF_TRANSACTION_DAYS,
             entry.data.get(CONF_TRANSACTION_DAYS, DEFAULT_TRANSACTION_DAYS),
         )
+        default_fetch_tx = (
+            DEFAULT_PSD2_FETCH_TRANSACTIONS if is_psd2 else DEFAULT_FETCH_TRANSACTIONS
+        )
         fetch_tx = bool(
             entry.options.get(
                 CONF_FETCH_TRANSACTIONS,
-                entry.data.get(CONF_FETCH_TRANSACTIONS, DEFAULT_FETCH_TRANSACTIONS),
+                entry.data.get(CONF_FETCH_TRANSACTIONS, default_fetch_tx),
             )
         )
 
@@ -148,7 +152,7 @@ class FinTSDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             else DEFAULT_PSD2_SCAN_INTERVAL
         )
         if age_seconds < interval_seconds:
-            data = dict(cached["data"])
+            data = self._normalize_cached_psd2_data(dict(cached["data"]))
             data["stale"] = age_seconds > 57600  # >16h
             self.async_set_updated_data(data)
             self.last_update = cached_at
@@ -160,8 +164,31 @@ class FinTSDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
             return True
         # Populate self.data so graceful fallback works even if boot catch-up fails
-        self.data = dict(cached["data"])
+        self.data = self._normalize_cached_psd2_data(dict(cached["data"]))
         return False
+
+    def _normalize_cached_psd2_data(self, data: dict[str, Any]) -> dict[str, Any]:
+        """Normalize cached PSD2 account product names so raw enums never leak."""
+        accounts = data.get("accounts")
+        if not isinstance(accounts, dict):
+            return data
+        aspsp_name = str(
+            data.get("bank_name") or self.entry.data.get(CONF_EB_ASPSP_NAME) or ""
+        )
+        normalized_accounts: dict[str, Any] = {}
+        for acc_key, acc in accounts.items():
+            if isinstance(acc, dict):
+                acc_copy = dict(acc)
+                acc_copy["product_name"] = normalize_psd2_product_name(
+                    str(acc_copy.get("product_name") or ""),
+                    aspsp_name,
+                    str(acc_copy.get("owner_name") or ""),
+                )
+                normalized_accounts[acc_key] = acc_copy
+            else:
+                normalized_accounts[acc_key] = acc
+        data["accounts"] = normalized_accounts
+        return data
 
     def _create_auth_repair_issue(self) -> None:
         """Create an HA Repair issue when bank authentication/consent needs renewal."""

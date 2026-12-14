@@ -58,6 +58,7 @@ from .const import (
     DOMAIN,
 )
 from .coordinator import FinTSDataUpdateCoordinator
+from .enable_banking import normalize_psd2_product_name
 from .helpers import (
     get_account_device_info,
     get_bank_device_id,
@@ -338,20 +339,33 @@ class FinTSAccountBalanceSensor(
         )
         iban = account.get("iban", account_key)
         masked = mask_iban(iban)
+        via_id = (
+            get_bank_device_id(coordinator.hass, entry, version)
+            if coordinator.hass is not None
+            else None
+        )
         custom_name = entry.data.get("account_names", {}).get(
             account_key
         ) or entry.options.get("account_names", {}).get(account_key)
         if custom_name:
             self._attr_name = custom_name
         else:
-            product_name = account.get("product_name") or "Account"
-            self._attr_name = f"{product_name} {masked}"
+            raw_product = str(account.get("product_name") or "")
+            if (
+                entry.data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_ENABLE_BANKING
+                or account.get("blz") == "PSD2"
+            ):
+                product_name = normalize_psd2_product_name(
+                    raw_product,
+                    str(entry.data.get("eb_aspsp_name") or ""),
+                    str(account.get("owner_name") or ""),
+                )
+            else:
+                product_name = raw_product or "Account"
+            self._attr_name = (
+                product_name if via_id is not None else f"{product_name} {masked}"
+            )
 
-        via_id = (
-            get_bank_device_id(coordinator.hass, entry, version)
-            if coordinator.hass is not None
-            else None
-        )
         self._attr_device_info = get_account_device_info(
             entry,
             iban=iban or account_key,
@@ -556,19 +570,23 @@ class FinTSLastTransactionSensor(
         )
         iban = account.get("iban", account_key)
         masked = mask_iban(iban)
+        via_id = (
+            get_bank_device_id(coordinator.hass, entry, version)
+            if coordinator.hass is not None
+            else None
+        )
         custom_name = entry.data.get("account_names", {}).get(
             account_key
         ) or entry.options.get("account_names", {}).get(account_key)
         if custom_name:
             self._attr_name = f"Last Transaction {custom_name}"
         else:
-            self._attr_name = f"Last Transaction {masked}"
+            self._attr_name = (
+                "Last Transaction"
+                if via_id is not None
+                else f"Last Transaction {masked}"
+            )
 
-        via_id = (
-            get_bank_device_id(coordinator.hass, entry, version)
-            if coordinator.hass is not None
-            else None
-        )
         self._attr_device_info = get_account_device_info(
             entry,
             iban=iban or account_key,

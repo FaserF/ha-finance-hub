@@ -1,5 +1,8 @@
 """Test helper functions in ha-fints."""
 
+from unittest.mock import MagicMock
+
+from custom_components.fints.fints_banks import resolve_bank_website_url
 from custom_components.fints.helpers import (
     get_account_device_info,
     get_bank_device_info,
@@ -75,3 +78,43 @@ def test_device_info(mock_config_entry):
         f"{mock_config_entry.entry_id}_DE89370501980000012345",
     ) in acc_info["identifiers"]
     assert acc_info["parent_device_id"] == "bank_dev_123"
+
+
+def test_resolve_bank_website_url():
+    """Test resolving browsable HTTPS bank URLs without leaking HBCI endpoints."""
+    assert resolve_bank_website_url(bank_code="50010517") == "https://www.ing.de"
+    assert resolve_bank_website_url(aspsp_name="Revolut") == "https://www.revolut.com"
+    assert (
+        resolve_bank_website_url(aspsp_name="Trade Republic")
+        == "https://traderepublic.com"
+    )
+    assert (
+        resolve_bank_website_url(bank_name="Sparkasse München")
+        == "https://www.sparkasse.de"
+    )
+    assert (
+        resolve_bank_website_url(
+            bank_code="99999999",
+            bank_name="Unknown Local Bank",
+            server="https://fints.unknown.example/hbci",
+        )
+        is None
+    )
+
+
+def test_bank_device_info_configuration_url():
+    """Test bank DeviceInfo sets configuration_url for FinTS and PSD2 entries."""
+    ing_entry = MagicMock()
+    ing_entry.entry_id = "entry_ing"
+    ing_entry.data = {"bank_code": "50010517", "login": "user"}
+    ing_info = get_bank_device_info(ing_entry, "1.0.0")
+    assert ing_info["configuration_url"] == "https://www.ing.de"
+
+    tr_entry = MagicMock()
+    tr_entry.entry_id = "entry_tr"
+    tr_entry.data = {
+        "connection_type": "enable_banking",
+        "eb_aspsp_name": "Trade Republic",
+    }
+    tr_info = get_bank_device_info(tr_entry, "1.0.0")
+    assert tr_info["configuration_url"] == "https://traderepublic.com"
