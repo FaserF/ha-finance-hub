@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Connect Bank or Broker",
-        "description": "Type your **IBAN**, **8-digit BLZ**, or **bank/broker name** (e.g. `DE89 5001 0517...`, `ING`, `Trade Republic`, `Trading 212`, `Alpaca`, `Finanzfluss`, `Sparkasse`, `Revolut`) — or pick from the top list.\n- **Auto-Fill:** IBAN & BLZ automatically resolve your bank name, FinTS HTTPS server URL, and login hint.\n\nDocumentation: [Supported Banks & Setup]({docs_url})",
+        "description": "Type your **IBAN**, **8-digit BLZ**, or **bank/payment/broker name** (e.g. `DE89 5001 0517...`, `PayPal`, `Klarna`, `ING`, `Trade Republic`, `Trading 212`, `Alpaca`, `Finanzfluss`, `Sparkasse`, `Revolut`) — or pick from the top list.\n- **Auto-Fill:** IBAN & BLZ automatically resolve your bank name, FinTS HTTPS server URL, and login hint.\n\nDocumentation: [Supported Banks & Setup]({docs_url})",
         "data": {
           "bank_selection": "Search IBAN, BLZ, Bank, or Broker"
         }
@@ -40,7 +40,7 @@
       },
       "eb_credentials": {
         "title": "PSD2 / Enable Banking Setup",
-        "description": "1. Sign up at [Enable Banking Control Panel]({cp_url}), create an API application with Redirect URL `enablebanking.com`, and download the `APP_ID.pem` key file.\n2. Upload the `.pem` file below — the Application ID is auto-detected from the filename (and existing keys are reused for additional banks).\n\nStep-by-step guide: [SurfHost/ha-enablebanking Setup]({guide_url}).",
+        "description": "Supports **PayPal**, **Klarna**, Revolut, N26, C24, Wise, bunq & 2,500+ European institutions via PSD2.\n\n1. Sign up at [Enable Banking Control Panel]({cp_url}), create a **Production** API application with Redirect URL `https://enablebanking.com/`, and download the `APP_ID.pem` key file.\n2. Upload the `.pem` file below — the Application ID is auto-detected from the filename (and existing keys are reused automatically for additional banks).\n\nStep-by-step guide: [Open Banking (PSD2) Setup Guide]({guide_url}).",
         "data": {
           "reuse_existing_key": "Reuse existing Enable Banking certificate (recommended)",
           "eb_key_file": "Upload separate Enable Banking Private Key (.pem, optional)",

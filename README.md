@@ -12,7 +12,7 @@
 [![CI Orchestrator](https://github.com/FaserF/ha-finance-hub/actions/workflows/ci-orchestrator.yml/badge.svg)](https://github.com/FaserF/ha-finance-hub/actions/workflows/ci-orchestrator.yml)
 <!-- ha-marketplace:exclude-end -->
 
-A unified, privacy-focused Home Assistant **Finance & Banking Hub** (`finance_hub`) combining German/Austrian **FinTS 3.0 / HBCI**, European **PSD2 / Open Banking** (Enable Banking), **Trade Republic** (Native v2 API + WebSocket keep-alive), **Trading 212**, **Alpaca Markets** (Paper & Live with `confirm_live` guard), and **Finanzfluss Copilot** — powered by a 5-tier dynamic cross-source deduplication engine and the **Finance Copilot** embedded UI.
+A unified, privacy-focused Home Assistant **Finance & Banking Hub** (`finance_hub`) combining German/Austrian **FinTS 3.0 / HBCI**, European **PSD2 / Open Banking** (Enable Banking — including **PayPal**, **Klarna**, Revolut, N26, C24, Wise, bunq, Tomorrow, Qonto, SumUp & 2,500+ EU institutions), **Trade Republic** (Native v2 API + WebSocket keep-alive), **Trading 212**, **Alpaca Markets** (Paper & Live with `confirm_live` guard), and **Finanzfluss Copilot** — powered by a 5-tier dynamic cross-source deduplication engine and the **Finance Copilot** embedded UI.
 
 > [!NOTE]
 > **Unified Finance & Banking Hub:** `FaserF/ha-finance-hub` (formerly `FaserF/ha-fints`) consolidates and replaces the official [Home Assistant Core `fints`](https://www.home-assistant.io/integrations/fints/) integration, [`SurfHost/ha-enablebanking`](https://github.com/SurfHost/ha-enablebanking) (PSD2 / Enable Banking basis), [`FaserF/ha-traderepublic`](https://github.com/FaserF/ha-traderepublic), [`FaserF/ha-trading212`](https://github.com/FaserF/ha-trading212), [`FaserF/ha-alpaca-markets`](https://github.com/FaserF/ha-alpaca-markets), and [`FaserF/ha-finanzfluss`](https://github.com/FaserF/ha-finanzfluss) into one maintained integration. Active entries from all 5 legacy domains (`fints`, `traderepublic`, `trading212`, `alpaca_markets`, `finanzfluss`) are **automatically migrated & deduplicated** on startup.
@@ -23,9 +23,9 @@ A unified, privacy-focused Home Assistant **Finance & Banking Hub** (`finance_hu
 
 | | | | |
 | :--- | :--- | :--- | :--- |
-| [🏦 Providers](#-supported-providers) | [✨ Features](#-features) | [🔀 Deduplication](#-cross-source-deduplication) | [🚀 Installation](#-installation) |
-| [⚙️ Configuration](#️-configuration) | [📊 Entities](#-entities) | [🛠️ Services](#️-services) | [🤖 Automations](#-automation-examples) |
-| [🛡️ Security](SECURITY.md) | [❓ Troubleshooting](#-troubleshooting) | [👨‍💻 Development](AGENTS.md) | [📄 License](LICENSE) |
+| [🏦 Providers](#-supported-providers) | [🇪🇺 Open Banking Guide](#-open-banking-psd2--enable-banking-setup) | [✨ Features](#-features) | [🔀 Deduplication](#-cross-source-deduplication) |
+| [🚀 Installation & Migration](#-installation) | [⚙️ Configuration](#️-configuration) | [📊 Entities](#-entities) | [🛠️ Services](#️-services) |
+| [🤖 Automations](#-automation-examples) | [🛡️ Security](SECURITY.md) | [❓ Troubleshooting](#-troubleshooting) | [📄 License](LICENSE) |
 
 ---
 
@@ -34,7 +34,7 @@ A unified, privacy-focused Home Assistant **Finance & Banking Hub** (`finance_hu
 | Provider | Coverage | Cash & Balances | Depot / Holdings | Transactions | Special Capabilities |
 |---|---|---|---|---|---|
 | **FinTS 3.0 / HBCI** | 1,200+ DE / AT Banks | ✅ | ✅ | ✅ | Universal IBAN/BLZ directory search, TAN / 2FA status |
-| **PSD2 / Open Banking (Enable Banking)** | 2,500+ EU Banks | ✅ | ❌ *(Cash only)* | ✅ | Revolut, N26, C24, Wise, Bunq, Openbank, Trade Republic Cash |
+| **PSD2 / Open Banking (Enable Banking)** | **PayPal, Klarna** & 2,500+ EU Banks | ✅ | ❌ *(Cash only)* | ✅ | **PayPal**, **Klarna**, Revolut, N26, C24, Wise, bunq, Tomorrow, Qonto, SumUp, Holvi, Monese, Openbank, Vivid |
 | **Trade Republic (Native v2)** | Dedicated Broker | ✅ + ECB Interest | ✅ (ISIN, PnL, Qty) | ✅ (Timeline) | App Push / 2FA, `tr_refresh` persistent keeper, Savings Plans, Tax Exemption |
 | **Trading 212** | Dedicated Broker | ✅ | ✅ (Invest, ISA, Pies) | ✅ (Orders/Divs) | Pie breakdown, pending orders, live/demo environment |
 | **Alpaca Markets** | US Stocks & Crypto | ✅ (Buying Power) | ✅ | ✅ (Orders) | Market clock, Paper & Live trading services (`confirm_live` safety guard) |
@@ -68,7 +68,40 @@ Multiple providers for the same institution (e.g., Native Trade Republic + Trade
 
 ---
 
-## 📖 Provider Details & Setup Guides
+## 🇪🇺 Open Banking (PSD2 / Enable Banking) Setup
+
+Connect **PayPal**, **Klarna**, **Revolut**, **N26**, **C24 Bank**, **Wise**, **bunq**, **Tomorrow**, **Qonto**, **SumUp**, **Holvi**, **Monese**, **Openbank**, **Vivid Money**, or any of **2,500+ European banks** in 4 steps:
+
+| Institution | Country | Supported Data | Notes |
+|---|---|---|---|
+| **PayPal** | `LU` / EU | Balance & Transactions | Connect directly via **PayPal (PSD2 / Open Banking)** preset |
+| **Klarna** | `SE` / `DE` / EU | Balance & Transactions | Connect directly via **Klarna (PSD2 / Open Banking)** preset |
+| **Revolut / Wise / bunq / Monese** | `LT` / `BE` / `NL` / `GB` | Multi-currency Cash & Transactions | Personal & Business (`psu_type`) supported |
+| **N26 / C24 / Tomorrow / Vivid / Openbank** | `DE` / EU | Checking, Spaces & Pockets | Real-time PSD2 OAuth2 consent |
+| **Qonto / SumUp / Holvi** | `FR` / `IE` / `FI` | Business Accounts & Transactions | Select **Business** if prompted for account type |
+| **ING / DKB / Trade Republic** | `DE` | Cash & Transactions (Fallback) | Native / FinTS recommended for depots & securities |
+
+### Step-by-Step Setup
+
+1. **Create an Enable Banking Production App:**
+   - Sign in at the **[Enable Banking Control Panel](https://enablebanking.com/cp/applications)**.
+   - Click **Create New Application** and choose **Production** *(Sandbox apps only expose Mock banks and will be rejected during setup)*.
+   - Set **Redirect URL** to `https://enablebanking.com/` *(or your own HTTPS callback URL)*.
+   - Download the generated RSA private key file (`<APP_UUID>.pem`).
+2. **Start the Finance & Banking Hub Setup:**
+   - Click the button below (or go to **Settings → Devices & Services → Add Integration → Finance & Banking Hub**):
+
+   [![Open your Home Assistant instance and start setting up Finance & Banking Hub.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=finance_hub)
+
+3. **Select Your Provider & Upload `.pem` Key:**
+   - Pick **PayPal**, **Klarna**, **Revolut**, **N26**, or **Other European Bank (PSD2)** (or type the bank name in the search box).
+   - Upload your `<APP_UUID>.pem` file — the **Application ID** is **auto-detected** from the filename!
+   - When adding a 2nd/3rd PSD2 bank (e.g., PayPal + Klarna + Revolut), keep **Reuse existing Enable Banking certificate** enabled — no re-upload needed.
+4. **Approve Consent & Paste Callback URL:**
+   - Click the generated authorization link, sign in with your bank/PayPal/Klarna, approve the 90-day PSD2 read-only consent, and paste the redirected callback URL (`?code=...`) back into Home Assistant.
+
+> [!TIP]
+> **PSD2 Rate Limits & 90-Day Renewal:** Finance & Banking Hub enforces Enable Banking's 4-requests/day PSU quota using persistent caching, and automatically raises a **Home Assistant Repair** notification 8–14 days before your 90-day consent expires so you can renew in 1 click.
 
 <details>
 <summary>🏦 <strong>1. FinTS 3.0 / HBCI</strong> — 1,200+ German &amp; Austrian Banks</summary>
@@ -86,26 +119,12 @@ Multiple providers for the same institution (e.g., Native Trade Republic + Trade
 | **Commerzbank** | `10040000` | `https://fints1.commerzbank.de/fints` |
 | **Consorsbank** | `76030080` | `https://brokerage-hbci.consorsbank.de/hbci` |
 
-- **Setup**: Select **FinTS 3.0 / HBCI**, search by IBAN/BLZ/Bank name, enter your online banking username (*Legitimations-ID* / *VR-NetKey*) and PIN. Approve any initial 2FA/TAN prompt in your banking app.
+- **Setup**: Select **FinTS 3.0 / HBCI**, paste an IBAN / 8-digit BLZ / bank name, enter your online banking username (*Legitimations-ID* / *VR-NetKey*) and PIN, and approve any initial 2FA/TAN prompt in your banking app.
 
 </details>
 
 <details>
-<summary>🇪🇺 <strong>2. PSD2 / Open Banking (Enable Banking)</strong> — 2,500+ European Institutions</summary>
-
-| Institution | Country | Typical Use Case |
-|---|---|---|
-| **Revolut** | `DE` / `LT` / EU | Multi-currency checking & pockets |
-| **N26 / C24 Bank / Vivid** | `DE` / EU | Checking, Spaces & Pockets |
-| **Trade Republic** | `DE` | Cash / Clearing & Tagesgeld |
-| **Wise / Bunq / Openbank** | EU | Multi-currency accounts & savings |
-
-- **Setup**: Create a free developer app at [Enable Banking](https://enablebanking.com/) (`kid` Application ID + RSA PEM key + Redirect URL), select your bank, open the consent URL, and paste the callback URL/code.
-
-</details>
-
-<details>
-<summary>📈 <strong>3. Trade Republic (Native v2), Trading 212, Alpaca &amp; Finanzfluss</strong></summary>
+<summary>📈 <strong>2. Trade Republic (Native v2), Trading 212, Alpaca &amp; Finanzfluss</strong></summary>
 
 - **Trade Republic (Native v2)**: Enter phone number (`+49...`) and 4-digit PIN, then confirm the 4-digit App Push / SMS code. `TradeRepublicWSKeeper` keeps the session alive across restarts and deduplicates automatically against existing FinTS/PSD2/legacy `traderepublic` entries.
 - **Trading 212**: Enter your Trading 212 API Key & Secret (`live` or `demo`), toggle Pie/Position sensors, and track cash, dividends, and investments.
@@ -119,15 +138,29 @@ Multiple providers for the same institution (e.g., Native Trade Republic + Trade
 <!-- ha-marketplace:exclude-start -->
 ## 🚀 Installation
 
-### Via Home Assistant Marketplace (fka HACS) (Recommended)
+### Home Assistant Marketplace (fka HACS) (Recommended)
 
-1. Open **Home Assistant Marketplace (fka HACS)** in Home Assistant.
-2. Go to **Integrations** → **⋮** → **Custom Repositories** and add `https://github.com/FaserF/ha-finance-hub` (Category: **Integration**).
-3. Click **Download**, restart Home Assistant, and add **Finance & Banking Hub** under **Settings → Devices & Services**.
+[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=FaserF&repository=ha-finance-hub&category=integration)
+[![Open your Home Assistant instance and start setting up Finance & Banking Hub.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=finance_hub)
 
-### Automatic Legacy Migration
+1. Click the **Open in Marketplace** button above (or add `https://github.com/FaserF/ha-finance-hub` under **Marketplace → ⋮ → Custom repositories**, Category: **Integration**).
+2. Click **Download** and **Restart Home Assistant**.
+3. Click **Add Integration** above (or go to **Settings → Devices & Services → Add Integration → Finance & Banking Hub**).
 
-Upgrading from `ha-fints`, `ha-traderepublic`, `ha-trading212`, `ha-alpaca-markets`, or `ha-finanzfluss` automatically imports your config entries, deduplicates overlapping accounts (including Trade Republic via FinTS/PSD2 + native), and cleanly disables the legacy entries.
+> [!IMPORTANT]
+> **Upgrading from `ha-fints` (`fints` → `finance_hub` domain rename):**
+> If Home Assistant Marketplace / HACS shows:
+> *"The update could not be started: FaserF/ha-finance-hub changed its domain from fints to finance_hub, uninstall it and install it again."*
+>
+> 1. **Do NOT delete your integration entries** under **Settings → Devices & Services** — your existing bank/broker configurations will be preserved!
+> 2. Open **Marketplace / HACS**, **Remove / Uninstall** the old `ha-fints` / `fints` repository, then click the **Open in Marketplace** badge above to **Download `FaserF/ha-finance-hub`**.
+> 3. **Restart Home Assistant** — all active entries from `fints`, `traderepublic`, `trading212`, `alpaca_markets`, and `finanzfluss` migrate automatically into `finance_hub` and legacy repos are cleaned up.
+
+### Manual Installation
+
+1. Download the latest release from [GitHub Releases](https://github.com/FaserF/ha-finance-hub/releases).
+2. Extract and copy `custom_components/finance_hub` into `config/custom_components/`.
+3. Restart Home Assistant and click the **Add Integration** badge above.
 
 <!-- ha-marketplace:exclude-end -->
 

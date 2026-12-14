@@ -188,7 +188,7 @@ class EnableBankingFlowMixin(config_entries.ConfigFlow if TYPE_CHECKING else obj
                             errors=errors,
                             description_placeholders={
                                 "cp_url": "https://enablebanking.com/cp/applications",
-                                "guide_url": "https://github.com/SurfHost/ha-enablebanking#setup",
+                                "guide_url": "https://github.com/FaserF/ha-finance-hub#-open-banking-psd2--enable-banking-setup",
                             },
                         )
                     self._eb_data = {
@@ -238,10 +238,14 @@ class EnableBankingFlowMixin(config_entries.ConfigFlow if TYPE_CHECKING else obj
                                         country,
                                         "DE",
                                         "AT",
+                                        "LU",
+                                        "SE",
                                         "LT",
                                         "IE",
                                         "NL",
                                         "BE",
+                                        "FR",
+                                        "FI",
                                         "GB",
                                     )
                                     candidates.sort(
@@ -310,7 +314,7 @@ class EnableBankingFlowMixin(config_entries.ConfigFlow if TYPE_CHECKING else obj
             errors=errors,
             description_placeholders={
                 "cp_url": "https://enablebanking.com/cp/applications",
-                "guide_url": "https://github.com/SurfHost/ha-enablebanking#setup",
+                "guide_url": "https://github.com/FaserF/ha-finance-hub#-open-banking-psd2--enable-banking-setup",
             },
         )
 

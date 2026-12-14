@@ -96,7 +96,7 @@ class TradeRepublicFlowMixin:
                 }
             ),
             description_placeholders={
-                "compare_url": "https://github.com/FaserF/ha-fints"
+                "compare_url": "https://github.com/FaserF/ha-finance-hub"
             },
         )
 
