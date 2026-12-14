@@ -32,6 +32,7 @@ async def async_setup_panel(
     """Register embedded FinTS Copilot panel; returns cleanup callback."""
     cache_key = await hass.async_add_executor_job(_panel_cache_key)
     if cache_key is None:
+
         @callback
         def _noop() -> None:
             return None

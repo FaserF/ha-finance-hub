@@ -121,7 +121,7 @@ export class FinTSSyncBadge extends LitElement {
   }
 }
 
-class FinTSPortfolioDashboardStrategy {
+class FinTSPortfolioDashboardStrategy extends HTMLElement {
   static async generate() {
     return {
       title: "FinTS Copilot",
@@ -147,13 +147,20 @@ class FinTSPortfolioDashboardStrategy {
 }
 
 if (typeof window !== "undefined") {
-  const w = window as unknown as { customCards?: unknown[]; customStrategies?: Record<string, unknown> };
+  if (!customElements.get("ll-strategy-dashboard-fints-portfolio-dashboard")) {
+    customElements.define("ll-strategy-dashboard-fints-portfolio-dashboard", FinTSPortfolioDashboardStrategy);
+  }
+  const w = window as unknown as { customCards?: unknown[]; customStrategies?: unknown[] };
   w.customCards ??= [];
   w.customCards.push(
     { type: "fints-networth-card", name: "FinTS Net Worth Card", description: "Copilot-style net worth hero card" },
     { type: "fints-allocation-card", name: "FinTS Allocation Card", description: "Proportional asset allocation bar" },
     { type: "fints-cashflow-card", name: "FinTS Cashflow Card", description: "Monthly income, expenses & savings rate" }
   );
-  w.customStrategies ??= {};
-  w.customStrategies["custom:fints-portfolio-dashboard"] = FinTSPortfolioDashboardStrategy;
+  if (!Array.isArray(w.customStrategies)) w.customStrategies = [];
+  w.customStrategies.push({
+    type: "fints-portfolio-dashboard",
+    strategyType: "dashboard",
+    name: "FinTS Portfolio Dashboard"
+  });
 }

@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
+from homeassistant.core import callback
 
 from .const import DOMAIN
 from .hub_coordinator import HUB_COORDINATOR_KEY
@@ -13,6 +15,8 @@ if TYPE_CHECKING:
     from homeassistant.core import CALLBACK_TYPE, HomeAssistant
 
 DATA_LLM_UNLOAD = f"{DOMAIN}_llm_unload"
+DATA_LLM_REFS = f"{DOMAIN}_llm_refs"
+DATA_LLM_LOCK = f"{DOMAIN}_llm_lock"
 
 
 def _is_supported() -> bool:
@@ -24,15 +28,15 @@ def _is_supported() -> bool:
 
 
 async def async_setup_llm_api(hass: HomeAssistant) -> CALLBACK_TYPE | None:
-    """Register read-only FinTS Copilot LLM API once when HA supports ToolResult."""
-    if DATA_LLM_UNLOAD in hass.data or not _is_supported():
+    """Register ref-counted read-only FinTS Copilot LLM API when HA supports ToolResult."""
+    if not _is_supported():
         return None
     from homeassistant.helpers import llm
 
     class _NetWorthTool(llm.Tool):
         name = "fints_get_net_worth"
         description = "Get total net worth, depot, cash, ETF, stock, and crypto totals."
-        parameters = vol.Schema({})
+        parameters: Any = vol.Schema({})
 
         async def async_call(
             self,
@@ -56,7 +60,7 @@ async def async_setup_llm_api(hass: HomeAssistant) -> CALLBACK_TYPE | None:
     class _CashflowTool(llm.Tool):
         name = "fints_get_cashflow_summary"
         description = "Get monthly income, expenses, and savings rate summary."
-        parameters = vol.Schema({})
+        parameters: Any = vol.Schema({})
 
         async def async_call(
             self,
@@ -85,8 +89,23 @@ async def async_setup_llm_api(hass: HomeAssistant) -> CALLBACK_TYPE | None:
                 tools=[_NetWorthTool(), _CashflowTool()],
             )
 
-    unload = llm.async_register_api(
-        hass, _FinTSAPI(hass=hass, id=DOMAIN, name="FinTS Copilot")
-    )
-    hass.data[DATA_LLM_UNLOAD] = unload
-    return unload
+    lock = hass.data.setdefault(DATA_LLM_LOCK, asyncio.Lock())
+    async with lock:
+        refs = hass.data.get(DATA_LLM_REFS, 0)
+        if refs == 0:
+            hass.data[DATA_LLM_UNLOAD] = llm.async_register_api(
+                hass, _FinTSAPI(hass=hass, id=DOMAIN, name="FinTS Copilot")
+            )
+        hass.data[DATA_LLM_REFS] = refs + 1
+
+    @callback
+    def _async_release() -> None:
+        remaining = max(0, hass.data.get(DATA_LLM_REFS, 1) - 1)
+        hass.data[DATA_LLM_REFS] = remaining
+        if (
+            remaining == 0
+            and (unload := hass.data.pop(DATA_LLM_UNLOAD, None)) is not None
+        ):
+            unload()
+
+    return _async_release

@@ -6,6 +6,6 @@ describe("fints dashboard bundle", () => {
     expect(customElements.get("fints-networth-card")).toBeDefined();
     expect(customElements.get("fints-allocation-card")).toBeDefined();
     expect(customElements.get("fints-cashflow-card")).toBeDefined();
-    expect((window as unknown as { customStrategies: Record<string, unknown> }).customStrategies["custom:fints-portfolio-dashboard"]).toBeDefined();
+    expect(customElements.get("ll-strategy-dashboard-fints-portfolio-dashboard")).toBeDefined();
   });
 });

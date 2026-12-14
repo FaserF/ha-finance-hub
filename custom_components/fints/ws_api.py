@@ -41,7 +41,11 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
         data = hub.data or {}
         accounts: list[dict[str, Any]] = []
         for entry_id, coord in domain_data.items():
-            if entry_id == HUB_COORDINATOR_KEY or not hasattr(coord, "data") or not coord.data:
+            if (
+                entry_id == HUB_COORDINATOR_KEY
+                or not hasattr(coord, "data")
+                or not coord.data
+            ):
                 continue
             bank = str(coord.data.get("bank_name") or "FinTS")
             conn_type = str(getattr(coord, "connection_type", "fints"))
