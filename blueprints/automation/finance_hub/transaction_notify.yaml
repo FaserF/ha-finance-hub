@@ -1,0 +1,86 @@
+blueprint:
+  name: "Finance Hub: Bank Transaction Notification (HA & Telegram)"
+  description: >
+    Send instant Home Assistant Companion App and/or Telegram notifications whenever a new
+    transaction is detected on any Finance Hub bank/broker account (ING, Trade Republic, Revolut, PayPal, etc.).
+  domain: automation
+  input:
+    transaction_sensors:
+      name: Monitored Last Transaction Sensors
+      description: Select one or more Finance Hub `last_transaction` sensor entities.
+      selector:
+        entity:
+          domain: sensor
+          multiple: true
+    min_amount:
+      name: Minimum Absolute Amount (EUR)
+      description: Only notify when |amount| >= this value (0 = notify on all transactions).
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 100000
+          step: 1
+          unit_of_measurement: EUR
+    notify_ha_service:
+      name: Home Assistant Notify Service (Optional)
+      description: E.g. `notify.mobile_app_pixel` (leave empty to skip).
+      default: ""
+      selector:
+        text:
+    telegram_chat_id:
+      name: Telegram Chat ID (Optional)
+      description: Numeric Telegram chat_id for `telegram_bot.send_message` (leave empty to skip).
+      default: ""
+      selector:
+        text:
+
+mode: queued
+max: 10
+
+trigger:
+  - platform: state
+    entity_id: !input transaction_sensors
+
+condition:
+  - condition: template
+    value_template: >
+      {{ trigger.to_state is not none
+         and trigger.from_state is not none
+         and trigger.to_state.state not in ['unknown', 'unavailable', '']
+         and trigger.to_state.state != trigger.from_state.state
+         and (trigger.to_state.attributes.get('amount', 0) | float(0) | abs) >= (min_amount | float(0)) }}
+
+variables:
+  min_amount: !input min_amount
+  notify_ha_service: !input notify_ha_service
+  telegram_chat_id: !input telegram_chat_id
+  bank_name: "{{ trigger.to_state.attributes.get('friendly_name', trigger.entity_id) }}"
+  amount: "{{ trigger.to_state.attributes.get('amount', 0) }}"
+  currency: "{{ trigger.to_state.attributes.get('currency', 'EUR') }}"
+  counterparty: "{{ trigger.to_state.attributes.get('applicant_name', trigger.to_state.state) }}"
+  purpose: "{{ trigger.to_state.attributes.get('purpose', '') }}"
+  msg_text: >
+    💳 {{ bank_name }}: {{ amount }} {{ currency }}
+    Empfänger: {{ counterparty }}
+    {% if purpose %}Verwendungszweck: {{ purpose | truncate(120) }}{% endif %}
+
+action:
+  - if:
+      - condition: template
+        value_template: "{{ notify_ha_service | length > 0 }}"
+    then:
+      - service: "{{ notify_ha_service }}"
+        data:
+          title: "Neue Kontobewegung ({{ bank_name }})"
+          message: "{{ msg_text }}"
+          data:
+            url: "/finance-hub"
+  - if:
+      - condition: template
+        value_template: "{{ telegram_chat_id | string | length > 0 }}"
+    then:
+      - service: telegram_bot.send_message
+        data:
+          chat_id: "{{ telegram_chat_id }}"
+          message: "{{ msg_text }}"

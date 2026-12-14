@@ -1,0 +1,60 @@
+blueprint:
+  name: "Finance Hub: Monthly Budget Threshold Alert (HA & Telegram)"
+  description: >
+    Alert via Home Assistant and/or Telegram when remaining monthly budget drops below a configured threshold.
+  domain: automation
+  input:
+    budget_remaining_entity:
+      name: Hub Budget Remaining Sensor
+      selector:
+        entity:
+          domain: sensor
+    threshold_eur:
+      name: Alert Threshold (EUR)
+      default: 0
+      selector:
+        number:
+          min: -5000
+          max: 10000
+          step: 10
+          unit_of_measurement: EUR
+    notify_ha_service:
+      name: Home Assistant Notify Service (Optional)
+      default: ""
+      selector:
+        text:
+    telegram_chat_id:
+      name: Telegram Chat ID (Optional)
+      default: ""
+      selector:
+        text:
+
+mode: single
+
+trigger:
+  - platform: numeric_state
+    entity_id: !input budget_remaining_entity
+    below: !input threshold_eur
+
+variables:
+  notify_ha_service: !input notify_ha_service
+  telegram_chat_id: !input telegram_chat_id
+  rem: "{{ states(trigger.entity_id) }}"
+
+action:
+  - if:
+      - condition: template
+        value_template: "{{ notify_ha_service | length > 0 }}"
+    then:
+      - service: "{{ notify_ha_service }}"
+        data:
+          title: "⚠️ Monatsbudget unterschritten"
+          message: "Verbleibendes Monatsbudget: {{ rem }} EUR."
+  - if:
+      - condition: template
+        value_template: "{{ telegram_chat_id | string | length > 0 }}"
+    then:
+      - service: telegram_bot.send_message
+        data:
+          chat_id: "{{ telegram_chat_id }}"
+          message: "⚠️ Monatsbudget unterschritten: Verbleibendes Budget {{ rem }} EUR."

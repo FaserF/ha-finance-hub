@@ -82,6 +82,11 @@ export class FinTSCopilotPanel extends LitElement {
   @state() private _recCadence: "monthly" | "quarterly" | "yearly" | "weekly" | "daily" = "monthly";
   @state() private _recStart = new Date().toISOString().slice(0, 10);
   @state() private _mmImportPrompt: { imported: number; skipped: number; years: string[]; dryRun: boolean; hasEntry: boolean } | null = null;
+  @state() private _statsMode: "expense" | "income" = "expense";
+  @state() private _statsScope: "annually" | "monthly" = "annually";
+  @state() private _statsYear = new Date().getFullYear().toString();
+  @state() private _ledgerMonth = new Date().toISOString().slice(0, 7);
+  @state() private _ledgerDailyView = true;
 
   // Manual account & CSV import
   @state() private _maId = "";
@@ -999,8 +1004,16 @@ export class FinTSCopilotPanel extends LitElement {
 
       <div class="grid-2">
         <div class="card">
-          <div class="card-head"><h3 class="card-title">Spending by Category (30d)</h3></div>
-          ${renderHorizontalBars(catBars, "#6366f1")}
+          <div class="card-head">
+            <h3 class="card-title">Kategorien-Statistik (${this._statsScope === "annually" ? this._statsYear : this._ledgerMonth}) ${infoTip("MoneyManager-style Income vs Expenses category donut and ranked breakdown by year or month.")}</h3>
+            <div class="pills">
+              <button class="sm ${this._statsMode === "expense" ? "active" : ""}" @click=${() => (this._statsMode = "expense")}>Ausgaben</button>
+              <button class="sm ${this._statsMode === "income" ? "active" : ""}" @click=${() => (this._statsMode = "income")}>Einnahmen</button>
+              <button class="sm ${this._statsScope === "annually" ? "active" : ""}" @click=${() => (this._statsScope = "annually")}>Jahr</button>
+              <button class="sm ${this._statsScope === "monthly" ? "active" : ""}" @click=${() => (this._statsScope = "monthly")}>Monat</button>
+            </div>
+          </div>
+          ${this._renderCategoryStatsDonut(txs)}
         </div>
         <div class="card">
           <div class="card-head"><h3 class="card-title">Monthly Budgets & Recurring Subscriptions</h3></div>
@@ -1125,10 +1138,14 @@ export class FinTSCopilotPanel extends LitElement {
       <div class="card">
         <div class="card-head">
           <div>
-            <h3 class="card-title">Transaction Ledger (${txs.length}) ${infoTip("Combined FinTS & supplemental MoneyManager transactions. Internal transfers & securities settlements (e.g. WP.ABRECHNUNG) are hidden by default.")}</h3>
+            <h3 class="card-title">${tr(resolveLang(this.hass?.locale?.language), "tx_ledger")} (${txs.length}) ${infoTip("Combined FinTS & MoneyManager transactions with month switcher and daily Income/Expense subtotals.")}</h3>
             <span class="sub">${txs.filter((t) => t.id && !(this._snap?.reviewed_tx_ids ?? []).includes(t.id)).length} ungeprüfte Transaktionen</span>
           </div>
           <div class="filters">
+            <button class="sm" @click=${() => this._shiftLedgerMonth(-1)}>◀</button>
+            <input type="month" .value=${this._ledgerMonth} @change=${(e: Event) => (this._ledgerMonth = (e.target as HTMLInputElement).value)} />
+            <button class="sm" @click=${() => this._shiftLedgerMonth(1)}>▶</button>
+            <button class="sm ${this._ledgerDailyView ? "active" : ""}" @click=${() => (this._ledgerDailyView = !this._ledgerDailyView)}>${this._ledgerDailyView ? "Tagesansicht" : "Tabelle"}</button>
             <input type="search" placeholder="Search counterparty, purpose..." .value=${this._txSearch}
               @input=${(e: Event) => (this._txSearch = (e.target as HTMLInputElement).value)} />
             <label style="font-size:0.82rem;display:flex;align-items:center;gap:6px;">
@@ -1145,6 +1162,7 @@ export class FinTSCopilotPanel extends LitElement {
             </button>
           </div>
         </div>
+        ${this._ledgerDailyView ? this._renderDailyGroupedLedger(txs) : html`
         <div class="table-wrap ha-desktop-only">
           <table>
             <thead><tr><th>Date</th><th>Counterparty</th><th>Purpose</th><th>Category</th><th class="num">Amount</th><th></th></tr></thead>
@@ -1175,7 +1193,7 @@ export class FinTSCopilotPanel extends LitElement {
               <div class="num ${Number(t.amount || 0) >= 0 ? "pos" : "neg"}"><strong>${fmtEur(t.amount, 2)}</strong></div>
             </div>
           `)}
-        </div>
+        </div>`}
         <div class="form-grid" style="margin-top:14px;">
           <input placeholder="Rule keyword (e.g. rewe)" .value=${this._rulePat} @input=${(e: Event) => (this._rulePat = (e.target as HTMLInputElement).value)} />
           <input placeholder="Category (e.g. Groceries)" .value=${this._ruleCat} @input=${(e: Event) => (this._ruleCat = (e.target as HTMLInputElement).value)} />
@@ -1187,6 +1205,93 @@ export class FinTSCopilotPanel extends LitElement {
             }}>Add Rule (${rules.length} active)</button>
         </div>
       </div>
+    `;
+  }
+
+  private _shiftLedgerMonth(delta: number) {
+    const [y, m] = this._ledgerMonth.split("-").map(Number);
+    const dt = new Date(y, m - 1 + delta, 1);
+    this._ledgerMonth = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`;
+    this._statsYear = String(dt.getFullYear());
+  }
+
+  private _renderCategoryStatsDonut(txs: CopilotSnapshot["transactions"]) {
+    const prefix = this._statsScope === "annually" ? this._statsYear : this._ledgerMonth;
+    const map: Record<string, number> = {};
+    let total = 0;
+    for (const t of txs) {
+      if (t.is_internal || !String(t.date || "").startsWith(prefix)) continue;
+      const amt = Number(t.amount || 0);
+      if (this._statsMode === "expense" && amt >= 0) continue;
+      if (this._statsMode === "income" && amt <= 0) continue;
+      const abs = Math.abs(amt);
+      const cat = t.category || "Other";
+      map[cat] = (map[cat] || 0) + abs;
+      total += abs;
+    }
+    const palette = ["#ef4444", "#f97316", "#eab308", "#22c55e", "#06b6d4", "#6366f1", "#a855f7", "#ec4899"];
+    const entries = Object.entries(map).sort((a, b) => b[1] - a[1]);
+    const segs = entries.slice(0, 8).map(([label, value], idx) => ({ label, value, color: palette[idx % palette.length] }));
+    return html`
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">
+        <button class="sm" @click=${() => (this._statsYear = String(Number(this._statsYear) - 1))}>◀</button>
+        <strong>${prefix}</strong>
+        <button class="sm" @click=${() => (this._statsYear = String(Number(this._statsYear) + 1))}>▶</button>
+      </div>
+      ${renderDonutChart(segs, this._statsMode === "expense" ? "Ausgaben" : "Einnahmen", fmtEur(total))}
+    `;
+  }
+
+  private _renderDailyGroupedLedger(txs: CopilotSnapshot["transactions"]) {
+    const filtered = txs.filter((t) => {
+      if (!String(t.date || "").startsWith(this._ledgerMonth)) return false;
+      if (this._onlyUnreviewed && t.id && (this._snap?.reviewed_tx_ids ?? []).includes(t.id)) return false;
+      return true;
+    });
+    const byDay: Record<string, typeof filtered> = {};
+    let mInc = 0;
+    let mExp = 0;
+    for (const t of filtered) {
+      const d = String(t.date || "").slice(0, 10);
+      (byDay[d] = byDay[d] || []).push(t);
+      const amt = Number(t.amount || 0);
+      if (amt >= 0) mInc += amt;
+      else mExp += Math.abs(amt);
+    }
+    const days = Object.keys(byDay).sort((a, b) => b.localeCompare(a));
+    return html`
+      <div class="grid" style="margin-bottom:10px;">
+        <div class="kpi"><div class="k">Einnahmen (${this._ledgerMonth})</div><div class="v pos">${fmtEur(mInc, 2)}</div></div>
+        <div class="kpi"><div class="k">Ausgaben (${this._ledgerMonth})</div><div class="v neg">${fmtEur(mExp, 2)}</div></div>
+        <div class="kpi"><div class="k">Saldo</div><div class="v ${mInc - mExp >= 0 ? "pos" : "neg"}">${fmtEur(mInc - mExp, 2)}</div></div>
+      </div>
+      ${days.length
+        ? days.map((d) => {
+            const items = byDay[d];
+            const dInc = items.filter((x) => Number(x.amount || 0) >= 0).reduce((a, x) => a + Number(x.amount || 0), 0);
+            const dExp = items.filter((x) => Number(x.amount || 0) < 0).reduce((a, x) => a + Math.abs(Number(x.amount || 0)), 0);
+            return html`
+              <div style="margin-bottom:10px;border:1px solid var(--border);border-radius:10px;padding:8px 12px;">
+                <div style="display:flex;justify-content:space-between;font-size:0.82rem;margin-bottom:6px;">
+                  <strong>${fmtDate(d, this.hass?.locale?.language || "de-DE")}</strong>
+                  <span><span class="pos">+${fmtEur(dInc, 2)}</span> · <span class="neg">-${fmtEur(dExp, 2)}</span></span>
+                </div>
+                ${items.map((t) => {
+                  const isRev = Boolean(t.id && (this._snap?.reviewed_tx_ids ?? []).includes(t.id));
+                  return html`
+                    <div class="row-item">
+                      <span><span class="pill">${t.category || "Other"}</span> <strong>${t.applicant_name || t.applicant || "—"}</strong><div class="sub">${String(t.purpose || "").slice(0, 70)}</div></span>
+                      <div style="display:flex;align-items:center;gap:6px;">
+                        <strong class="${Number(t.amount || 0) >= 0 ? "pos" : "neg"}">${fmtEur(t.amount, 2)}</strong>
+                        ${t.id && !isRev ? html`<button class="sm" @click=${() => this._callAction({ type: "finance_hub/mark_tx_reviewed", tx_ids: [t.id] }, "Geprüft.")}>✓</button>` : ""}
+                      </div>
+                    </div>
+                  `;
+                })}
+              </div>
+            `;
+          })
+        : html`<div class="empty">No transactions in ${this._ledgerMonth}.</div>`}
     `;
   }
 

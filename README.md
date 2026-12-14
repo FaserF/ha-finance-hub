@@ -246,6 +246,12 @@ Connect **PayPal**, **Klarna**, **Revolut**, **N26**, **C24 Bank**, **Wise**, **
 
 ## 🤖 Automation Examples
 
+Ready-to-use, configurable Home Assistant Blueprints (supporting **HA Companion App** and **Telegram** notifications) are included in [`blueprints/automation/finance_hub/`](blueprints/automation/finance_hub/):
+
+- [`transaction_notify.yaml`](blueprints/automation/finance_hub/transaction_notify.yaml): Instant notifications on new ING, Trade Republic, Revolut, or PayPal transactions (with configurable min amount).
+- [`reauth_2fa_notify.yaml`](blueprints/automation/finance_hub/reauth_2fa_notify.yaml): Alerts when a bank/broker needs 2FA/TAN approval, PSD2 consent renewal, or goes offline.
+- [`budget_alert_notify.yaml`](blueprints/automation/finance_hub/budget_alert_notify.yaml): Alerts when remaining monthly budget drops below a threshold.
+
 <details>
 <summary>🔔 <strong>Notify on TAN/2FA Challenge or Large Expense</strong></summary>
 

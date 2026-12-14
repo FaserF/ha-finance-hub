@@ -1,0 +1,72 @@
+blueprint:
+  name: "Finance Hub: Pending 2FA / Re-Auth / Connection Alert (HA & Telegram)"
+  description: >
+    Notify via Home Assistant and/or Telegram when a bank or broker (ING, Trade Republic,
+    Revolut, PayPal, FinTS, Finanzfluss) requires 2FA/TAN approval, PSD2 consent renewal, or goes offline.
+  domain: automation
+  input:
+    connectivity_entities:
+      name: Monitored Connectivity / Status Entities
+      description: Select Finance Hub binary_sensor connectivity or repair/status entities.
+      selector:
+        entity:
+          multiple: true
+    notify_ha_service:
+      name: Home Assistant Notify Service (Optional)
+      default: ""
+      selector:
+        text:
+    telegram_chat_id:
+      name: Telegram Chat ID (Optional)
+      default: ""
+      selector:
+        text:
+
+mode: queued
+
+trigger:
+  - platform: state
+    entity_id: !input connectivity_entities
+    to: "off"
+    for:
+      minutes: 5
+  - platform: event
+    event_type: repairs_issue_created
+    event_data:
+      domain: finance_hub
+
+variables:
+  notify_ha_service: !input notify_ha_service
+  telegram_chat_id: !input telegram_chat_id
+  alert_title: >
+    {% if trigger.platform == 'event' %}
+      ⚠️ Finance Hub: Anmeldung / Aktion erforderlich
+    {% else %}
+      ⚠️ Bankverbindung unterbrochen: {{ trigger.to_state.attributes.get('friendly_name', trigger.entity_id) }}
+    {% endif %}
+  alert_msg: >
+    {% if trigger.platform == 'event' %}
+      Bitte in Home Assistant → Einstellungen → Reparaturen oder im Finance Hub Panel prüfen (2FA / Re-Auth / Consent).
+    {% else %}
+      {{ trigger.to_state.attributes.get('friendly_name', trigger.entity_id) }} ist seit 5 Minuten offline oder wartet auf Freigabe.
+    {% endif %}
+
+action:
+  - if:
+      - condition: template
+        value_template: "{{ notify_ha_service | length > 0 }}"
+    then:
+      - service: "{{ notify_ha_service }}"
+        data:
+          title: "{{ alert_title }}"
+          message: "{{ alert_msg }}"
+          data:
+            url: "/finance-hub"
+  - if:
+      - condition: template
+        value_template: "{{ telegram_chat_id | string | length > 0 }}"
+    then:
+      - service: telegram_bot.send_message
+        data:
+          chat_id: "{{ telegram_chat_id }}"
+          message: "{{ alert_title }}\n{{ alert_msg }}"
