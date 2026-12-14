@@ -21,12 +21,6 @@ from homeassistant.helpers.selector import (
 )
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
-_flow_section: Any
-try:
-    from homeassistant.data_entry_flow import section as _flow_section
-except ImportError:  # pragma: no cover - older HA fallback
-    _flow_section = None
-
 from .client import FinTSClient
 from .const import (
     CONF_BANK_CODE,
@@ -63,6 +57,12 @@ from .providers import (
 )
 from .providers.flows import ProvidersFlowMixin
 from .traderepublic_flow import TradeRepublicFlowMixin
+
+_flow_section: Any
+try:
+    from homeassistant.data_entry_flow import section as _flow_section
+except ImportError:  # pragma: no cover - older HA fallback
+    _flow_section = None
 
 _LOGGER = logging.getLogger(__name__)
 
