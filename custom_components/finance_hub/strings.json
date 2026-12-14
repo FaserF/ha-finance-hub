@@ -40,7 +40,7 @@
       },
       "eb_credentials": {
         "title": "PSD2 / Enable Banking Setup",
-        "description": "Supports **PayPal**, **Klarna**, Revolut, N26, C24, Wise, bunq & 2,500+ European institutions via PSD2.\n\n1. Sign up at [Enable Banking Control Panel]({cp_url}), create a **Production** API application with Redirect URL `https://enablebanking.com/`, and download the `APP_ID.pem` key file.\n2. Upload the `.pem` file below — the Application ID is auto-detected from the filename (and existing keys are reused automatically for additional banks).\n\nStep-by-step guide: [Open Banking (PSD2) Setup Guide]({guide_url}).",
+        "description": "Supports **PayPal**, **Klarna**, Revolut, N26, C24, Wise, bunq & 2,500+ European institutions via PSD2.\n\n1. Sign up at [Enable Banking Control Panel]({cp_url}), create a **Production** API application with Redirect URL `enablebanking.com`, and download the `APP_ID.pem` key file.\n2. Upload the `.pem` file below — the Application ID is auto-detected from the filename (and existing keys are reused automatically for additional banks).\n\nStep-by-step guide: [Open Banking (PSD2) Setup Guide]({guide_url}).",
         "data": {
           "reuse_existing_key": "Reuse existing Enable Banking certificate (recommended)",
           "eb_key_file": "Upload separate Enable Banking Private Key (.pem, optional)",
