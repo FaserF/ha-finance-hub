@@ -299,7 +299,6 @@
     },
     "legacy_migrated": {
       "title": "Migriert ({legacy_domain}): {source}",
-      "description": "`{source}` (`{legacy_domain}`, Eintrag `{entry_id}`) wurde automatisch in **Finance & Banking Hub** migriert und der alte Eintrag deaktiviert, um doppelte Abfragen zu vermeiden. Die alte Einzel-Integration kann nun deinstalliert werden.",
       "fix_flow": {
         "step": {
           "confirm": {

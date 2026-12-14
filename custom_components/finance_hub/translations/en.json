@@ -299,7 +299,6 @@
     },
     "legacy_migrated": {
       "title": "Migrated {legacy_domain}: {source}",
-      "description": "`{source}` (`{legacy_domain}`, entry `{entry_id}`) was automatically migrated into **Finance & Banking Hub** and its legacy entry was disabled to avoid duplicate polling. You may now uninstall the legacy standalone integration.",
       "fix_flow": {
         "step": {
           "confirm": {
