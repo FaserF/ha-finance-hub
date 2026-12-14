@@ -159,7 +159,7 @@ def get_bank_device_id(
 
     config_url = _di_val("configuration_url")
     device = dev_reg.async_get_or_create(
-        config_entry_id=(entry.entry_id if entry is not None else bank_code or "hub"),
+        config_entry_id=entry.entry_id,
         identifiers=_di_val("identifiers", set()),
         name=_di_val("name"),
         manufacturer=_di_val("manufacturer"),
