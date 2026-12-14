@@ -19,12 +19,15 @@ from .const import (
     DOMAIN,
 )
 from .coordinator import FinTSDataUpdateCoordinator
+from .frontend import async_setup_frontend
 from .hub_coordinator import (
     HUB_COORDINATOR_KEY,
     HUB_ENTITIES_ADDED_KEY,
     FinTSPortfolioHubCoordinator,
 )
+from .llm_api import async_setup_llm_api
 from .services import async_setup_services, async_unload_services
+from .ws_api import async_setup_ws_api
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -36,6 +39,7 @@ PLATFORMS: list[Platform] = [
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    async_setup_ws_api(hass)
     """Set up the FinTS component from YAML if configured."""
     if DOMAIN in config:
         hass.async_create_task(
@@ -142,6 +146,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         )
 
     await async_setup_services(hass)
+    entry.async_on_unload(await async_setup_frontend(hass))
+    if (unload_llm := await async_setup_llm_api(hass)) is not None:
+        entry.async_on_unload(unload_llm)
     _async_cleanup_legacy_entities_and_devices(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
