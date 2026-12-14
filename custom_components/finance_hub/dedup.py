@@ -73,7 +73,7 @@ def _priority_of(record: dict[str, Any]) -> int:
 
 
 def _is_healthy(record: dict[str, Any]) -> bool:
-    if record.get("online") is False:
+    if record.get("online") is False or record.get("stale") is True:
         return False
     return (
         record.get("balance") is not None

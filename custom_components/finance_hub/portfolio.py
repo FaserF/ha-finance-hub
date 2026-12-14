@@ -251,6 +251,7 @@ def compute_portfolio_analytics(
 ) -> dict[str, Any]:
     """Aggregate cash, depots, asset classes, interest, and Top/Flop movers across all sources."""
     tr_broker = (external_data.get("brokers") or {}).get("trade_republic") or {}
+    tr_stale = bool(tr_broker.get("stale", False))
     tr_primary_available = bool(
         tr_broker.get(
             "available",
@@ -259,6 +260,7 @@ def compute_portfolio_analytics(
             or tr_broker.get("positions_count", 0) > 0,
         )
     )
+    tr_primary_fresh = tr_primary_available and not tr_stale
     tr_fallback_available = False
     deduplicated_accounts: list[str] = []
     fints_cash = 0.0
@@ -272,7 +274,7 @@ def compute_portfolio_analytics(
         bal = round(float(a.get("balance") or 0.0), 2)
         if _is_traderepublic_account(acc_name, bank_name):
             tr_fallback_available = True
-            if tr_primary_available:
+            if tr_primary_fresh and not a.get("stale"):
                 deduplicated_accounts.append(f"{bank_name}: {acc_name} ({bal:.2f} EUR)")
                 continue
         fints_cash += bal
@@ -305,6 +307,7 @@ def compute_portfolio_analytics(
                 "annual_interest": round(bal * (rate / 100.0), 2),
                 "currency": str(a.get("currency") or "EUR"),
                 "provider": provider,
+                "stale": bool(a.get("stale", False)),
             }
         )
 
@@ -329,6 +332,8 @@ def compute_portfolio_analytics(
                     "interest_source": rate_src,
                     "annual_interest": round(bal * (rate / 100.0), 2),
                     "currency": str(ext_acc.get("currency") or "EUR"),
+                    "provider": str(ext_acc.get("provider") or broker.lower().replace(" ", "_")),
+                    "stale": bool(ext_acc.get("stale", False)),
                 }
             )
 

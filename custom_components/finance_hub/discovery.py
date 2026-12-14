@@ -157,7 +157,9 @@ def _collect_traderepublic(hass: HomeAssistant) -> dict[str, Any]:
         "exemption_limit": 0.0,
         "exemption_used": 0.0,
         "accounts": [],
+        "stale": False,
     }
+    stale_flags: list[bool] = []
     from .const import CONF_CONNECTION_TYPE, CONNECTION_TYPE_TR_NATIVE, DOMAIN
 
     native_entries = [
@@ -181,6 +183,8 @@ def _collect_traderepublic(hass: HomeAssistant) -> dict[str, Any]:
         if data is None:
             continue
         result["discovered"] = True
+        entry_stale = bool(data.get("stale", False)) if isinstance(data, dict) else False
+        stale_flags.append(entry_stale)
         cash = _to_float(_get_field(data, "available_cash", "cash", default=0.0))
         net_val = _to_float(_get_field(data, "net_value", "total_value", default=0.0))
         invested = _to_float(
@@ -233,12 +237,15 @@ def _collect_traderepublic(hass: HomeAssistant) -> dict[str, Any]:
             if ent_domain == DOMAIN
             else "traderepublic",
             "online": getattr(coord, "last_update_success", True),
+            "stale": entry_stale,
             "balance": round(cash, 2),
             "currency": "EUR",
         }
         if interest_rate is not None:
             tr_account["interest_rate"] = _to_float(interest_rate)
         result["accounts"].append(tr_account)
+    if stale_flags:
+        result["stale"] = all(stale_flags)
     return result
 
 
@@ -316,6 +323,9 @@ def _collect_trading212(hass: HomeAssistant) -> dict[str, Any]:
                 if ent_domain == DOMAIN
                 else "trading212",
                 "online": getattr(coord, "last_update_success", True),
+                "stale": bool(data.get("stale", False))
+                if isinstance(data, dict)
+                else False,
                 "balance": round(cash, 2),
                 "currency": "EUR",
             }
@@ -379,6 +389,9 @@ def _collect_alpaca(hass: HomeAssistant) -> dict[str, Any]:
                 "type": "cash",
                 "provider": "native_alpaca" if ent_domain == DOMAIN else "alpaca",
                 "online": getattr(coord, "last_update_success", True),
+                "stale": bool(data.get("stale", False))
+                if isinstance(data, dict)
+                else False,
                 "balance": round(cash, 2),
                 "currency": str(data.get("currency") or "USD"),
             }
@@ -439,6 +452,9 @@ def _collect_finanzfluss(hass: HomeAssistant) -> dict[str, Any]:
                     if ent_domain == DOMAIN
                     else "finanzfluss",
                     "online": getattr(coord, "last_update_success", True),
+                    "stale": bool(data.get("stale", False))
+                    if isinstance(data, dict)
+                    else False,
                     "balance": round(bal, 2),
                     "currency": str(acc.get("currency") or "EUR"),
                 }
@@ -491,6 +507,7 @@ def discover_external_brokers(
                 "depot_value": round(tr["depot_value"], 2),
                 "positions_count": len(tr["positions"]),
                 "available": tr_available,
+                "stale": bool(tr.get("stale", False)),
             }
             total_cash += tr["cash"]
             total_depot += tr["depot_value"]

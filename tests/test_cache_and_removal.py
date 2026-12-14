@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from custom_components.finance_hub import async_remove_entry
-from custom_components.finance_hub.traderepublic_api import InvalidAuthError
+from custom_components.finance_hub.portfolio import compute_portfolio_analytics
 from custom_components.finance_hub.traderepublic_coordinator import (
     TradeRepublicNativeCoordinator,
 )
@@ -88,3 +88,57 @@ async def test_async_remove_entry_cleans_caches_unless_configured_to_keep() -> N
         assert "finance_hub_alpaca_cache_e_del" in removed_keys
         assert "finance_hub_ff_cache_e_del" in removed_keys
         assert "finance_hub_tr_49176123" in removed_keys
+
+
+def test_stale_tr_prefers_fresh_psd2_cash_while_keeping_cached_crypto() -> None:
+    """When TR Native is stale, fresh PSD2 cash is preferred while cached TR crypto is kept."""
+    res = compute_portfolio_analytics(
+        fints_accounts={
+            "tr_psd2": {
+                "name": "Trade Republic (PSD2)",
+                "bank_name": "Trade Republic",
+                "iban": "DE89500105175407324931",
+                "balance": 7601.59,
+                "stale": False,
+                "provider": "psd2",
+            }
+        },
+        fints_holdings_accounts={},
+        external_data={
+            "brokers": {
+                "trade_republic": {
+                    "cash": 5000.0,
+                    "depot_value": 6800.0,
+                    "positions_count": 1,
+                    "available": True,
+                    "stale": True,
+                }
+            },
+            "accounts": [
+                {
+                    "id": "tr_cash_1",
+                    "name": "Trade Republic Cash",
+                    "broker": "Trade Republic",
+                    "iban": "DE89500105175407324931",
+                    "type": "cash",
+                    "provider": "native_traderepublic",
+                    "online": False,
+                    "stale": True,
+                    "balance": 5000.0,
+                    "currency": "EUR",
+                }
+            ],
+            "positions": [
+                {
+                    "name": "Bitcoin",
+                    "broker": "Trade Republic",
+                    "market_value": 6800.0,
+                    "instrument_type": "crypto",
+                }
+            ],
+        },
+        manual_accounts={},
+    )
+    assert res["total_cash"] == pytest.approx(7601.59)
+    assert res["crypto_total"] == pytest.approx(6800.0)
+    assert res["total_depot"] == pytest.approx(6800.0)
