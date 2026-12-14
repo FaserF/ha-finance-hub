@@ -15,6 +15,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN
+from .providers.informer import async_resolve_informer
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -299,6 +300,17 @@ class FinTSXRayEngine:
                     pass
 
         fetched = await self._fetch_justetf(isin)
+        if not fetched or fetched.get("ter") is None:
+            try:
+                inf = await async_resolve_informer(
+                    async_get_clientsession(self.hass), isin
+                )
+                detail = inf.get("detail")
+                if isinstance(detail, dict):
+                    merged = {**(fetched or {}), **{k: v for k, v in detail.items() if v}}
+                    fetched = merged
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.debug("Informer enrichment failed for %s: %s", isin, err)
         if fetched:
             self._cache[isin] = {
                 "updated_at": datetime.now(UTC).isoformat(),

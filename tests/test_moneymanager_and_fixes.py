@@ -186,3 +186,27 @@ def test_yield_and_tax_summary_and_depots_konten_split() -> None:
     assert res["interest_eur"] == 15.0
     assert res["taxes_fees_eur"] == -30.25
 
+
+def test_parse_informer_html_extracts_nuxt_etf_details() -> None:
+    """parse_informer_html extracts title, ISIN, WKN, TER, and replication from Nuxt SSR."""
+    from custom_components.finance_hub.providers.informer import parse_informer_html
+
+    html = """
+    <html><head>
+    <title>Xtrackers AI &amp; Big Data UCITS ETF | IE00BGV5VN51 | A2N6LC</title>
+    </head><body>
+    <script id="__NUXT_DATA__" type="application/json">
+    [{"isin":1,"name":2,"totalExpenseRatio":3,"replicationMethod":4,"isDistributing":5,"fundVolume":6},
+    "IE00BGV5VN51","Xtrackers Artificial Intelligence and Big Data UCITS ETF 1C",0.35,"physical",false,5000000000]
+    </script></body></html>
+    """
+    res = parse_informer_html(html, "https://www.finanzfluss.de/informer/etf/ie00bgv5vn51/")
+    assert res is not None
+    assert res["isin"] == "IE00BGV5VN51"
+    assert res["wkn"] == "A2N6LC"
+    assert res["ter"] == 0.35
+    assert res["replication"] == "physical"
+    assert res["distribution"] == "Thesaurierend"
+    assert res["asset_type"] == "etf"
+
+

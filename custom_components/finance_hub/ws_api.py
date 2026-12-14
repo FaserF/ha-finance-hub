@@ -31,6 +31,7 @@ from .providers import (
     CONNECTION_TYPE_MONEYMANAGER,
     CONNECTION_TYPE_TRADING212,
 )
+from .providers.informer import async_resolve_informer
 from .traderepublic_api import CannotConnectError, InvalidAuthError, OTPRequiredError
 from .traderepublic_auth import async_web_login_init, async_web_login_verify
 
@@ -266,6 +267,23 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
                 ),
             },
         )
+
+    @websocket_api.websocket_command(
+        {
+            "type": "finance_hub/informer_lookup",
+            vol.Required("query"): str,
+        }
+    )
+    @websocket_api.async_response
+    async def ws_informer_lookup(
+        hass: HomeAssistant,
+        connection: websocket_api.ActiveConnection,
+        msg: dict[str, Any],
+    ) -> None:
+        res = await async_resolve_informer(
+            async_get_clientsession(hass), str(msg["query"])
+        )
+        connection.send_result(msg["id"], res)
 
     @websocket_api.websocket_command(
         {
@@ -609,4 +627,5 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_set_asset_override)
     websocket_api.async_register_command(hass, ws_import_transactions)
     websocket_api.async_register_command(hass, ws_mark_tx_reviewed)
+    websocket_api.async_register_command(hass, ws_informer_lookup)
     hass.data[DATA_WS_REGISTERED] = True

@@ -58,6 +58,10 @@ export class FinTSCopilotPanel extends LitElement {
   @state() private _moversRange: "1D" | "MAX" = "MAX";
   @state() private _bookingSearch = "";
   @state() private _onlyUnreviewed = false;
+  @state() private _informerQuery = "";
+  @state() private _informerDetail: Record<string, any> | null = null;
+  @state() private _informerResults: Array<Record<string, any>> = [];
+  @state() private _informerBusy = false;
 
   // Manual account & CSV import
   @state() private _maId = "";
@@ -208,6 +212,25 @@ export class FinTSCopilotPanel extends LitElement {
     }
   }
 
+  private async _lookupInformer(query: string) {
+    const q = query.trim();
+    if (!q || !this.hass) return;
+    this._informerQuery = q;
+    this._informerBusy = true;
+    try {
+      const res = await this.hass.callWS<{
+        results?: Array<Record<string, any>>;
+        detail?: Record<string, any> | null;
+      }>({ type: "finance_hub/informer_lookup", query: q });
+      this._informerDetail = res?.detail ?? null;
+      this._informerResults = res?.results ?? [];
+    } catch (err) {
+      this._error = err instanceof Error ? err.message : String(err);
+    } finally {
+      this._informerBusy = false;
+    }
+  }
+
   private async _callAction(payload: Record<string, unknown>, okMsg: string): Promise<boolean> {
     if (!this.hass) return false;
     this._busy = true;
@@ -223,6 +246,25 @@ export class FinTSCopilotPanel extends LitElement {
       return false;
     } finally {
       this._busy = false;
+    }
+  }
+
+  private async _lookupInformer(query: string) {
+    const q = query.trim();
+    if (!q || !this.hass) return;
+    this._informerQuery = q;
+    this._informerBusy = true;
+    try {
+      const res = await this.hass.callWS<{
+        results?: Array<Record<string, any>>;
+        detail?: Record<string, any> | null;
+      }>({ type: "finance_hub/informer_lookup", query: q });
+      this._informerDetail = res?.detail ?? null;
+      this._informerResults = res?.results ?? [];
+    } catch (err) {
+      this._error = err instanceof Error ? err.message : String(err);
+    } finally {
+      this._informerBusy = false;
     }
   }
 
@@ -587,7 +629,7 @@ export class FinTSCopilotPanel extends LitElement {
                     <td class="num"><strong>${fmtEur(val, 2)}</strong></td>
                     <td class="num">${weight.toFixed(1)}%</td>
                     <td class="num ${pnl >= 0 ? "pos" : "neg"}">${fmtEur(pnl, 2)}</td>
-                    <td class="num ${pnlPct >= 0 ? "pos" : "neg"}">${fmtPct(pnlPct)}</td>
+                    <td class="num ${pnlPct >= 0 ? "pos" : "neg"}">${fmtPct(pnlPct)} ${pos.isin ? html`<button class="sm" title="Finanzfluss Informer Details" @click=${() => this._lookupInformer(pos.isin!)}>🔍</button>` : ""}</td>
                   </tr>
                 `;
               })}
@@ -616,6 +658,54 @@ export class FinTSCopilotPanel extends LitElement {
       </div>
 
       ${this._renderBookingsCard()}
+      ${this._renderInformerCard()}
+    `;
+  }
+
+  private _renderInformerCard() {
+    const d = this._informerDetail;
+    return html`
+      <div class="card">
+        <div class="card-head">
+          <h3 class="card-title">Finanzfluss Informer Suche &amp; Details ${infoTip("Resolve any ISIN, Finanzfluss Informer URL, ETF, stock, crypto, or bank/depot query for live metadata.")}</h3>
+          <div class="filters">
+            <input type="search" placeholder="ISIN, Name oder Finanzfluss-URL..." .value=${this._informerQuery}
+              @input=${(e: Event) => (this._informerQuery = (e.target as HTMLInputElement).value)}
+              @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter") this._lookupInformer(this._informerQuery); }} />
+            <button class="primary sm" ?disabled=${this._informerBusy || !this._informerQuery.trim()}
+              @click=${() => this._lookupInformer(this._informerQuery)}>${this._informerBusy ? "Lädt..." : "Auflösen"}</button>
+          </div>
+        </div>
+        ${d ? html`
+          <div style="margin-bottom:10px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <strong>${d.name}</strong>
+              ${d.url ? html`<a href=${d.url} target="_blank" rel="noopener noreferrer" class="pill accent">Finanzfluss Informer ↗</a>` : ""}
+            </div>
+            <div class="sub" style="margin-top:4px;">
+              ${d.isin ? `ISIN: ${d.isin}` : ""} ${d.wkn ? `· WKN: ${d.wkn}` : ""} ${d.ter != null ? `· TER: ${Number(d.ter).toFixed(2)}%` : ""}
+              ${d.replication ? `· ${d.replication}` : ""} ${d.distribution ? `· ${d.distribution}` : ""}
+              ${d.fund_volume ? `· Volumen: ${fmtEur(Number(d.fund_volume) / 1e6, 1)} Mio.` : ""}
+            </div>
+            ${Array.isArray(d.top_holdings) && d.top_holdings.length ? html`
+              <div style="margin-top:8px;">
+                <div class="k" style="margin-bottom:4px;">Top Holdings</div>
+                ${d.top_holdings.slice(0, 5).map((h: any) => html`
+                  <div class="row-item"><span>${h.name}</span><strong>${h.weight_pct ? `${Number(h.weight_pct).toFixed(2)}%` : "—"}</strong></div>
+                `)}
+              </div>
+            ` : ""}
+          </div>
+        ` : ""}
+        ${!d && this._informerResults.length ? html`
+          ${this._informerResults.map((r) => html`
+            <div class="row-item">
+              <span><strong>${r.name}</strong> <span class="pill">${r.asset_type || "info"}</span></span>
+              <a href=${r.search_url || r.url} target="_blank" rel="noopener noreferrer" class="pill accent">Öffnen ↗</a>
+            </div>
+          `)}
+        ` : (!d ? html`<div class="empty">Enter an ISIN (e.g. IE00BGV5VN51), URL, or click 🔍 on any position above.</div>` : "")}
+      </div>
     `;
   }
 
