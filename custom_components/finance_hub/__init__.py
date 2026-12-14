@@ -45,6 +45,38 @@ from .traderepublic_keeper import TradeRepublicWSKeeper
 from .ws_api import async_setup_ws_api
 
 _LOGGER = logging.getLogger(__name__)
+_MARKETPLACE_CHECKED_KEY = "_marketplace_checked"
+
+
+async def async_ensure_marketplace_repo(
+    hass: HomeAssistant, repo_full_name: str = "FaserF/ha-finance-hub"
+) -> bool:
+    """Ensure the repository is registered in Home Assistant Marketplace (fka HACS)."""
+    for domain in ("marketplace", "hacs"):
+        manager = hass.data.get(domain)
+        if manager is None:
+            continue
+        repos = getattr(manager, "repositories", None)
+        if isinstance(repos, dict):
+            for repo_obj in repos.values():
+                full_name = (
+                    getattr(getattr(repo_obj, "data", None), "full_name", "") or ""
+                )
+                if full_name.lower() == repo_full_name.lower():
+                    return True
+        register_fn = getattr(manager, "async_register_repository", None)
+        if callable(register_fn):
+            try:
+                await register_fn(repo_full_name, "integration")
+                return True
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.debug(
+                    "Could not register %s in %s: %s",
+                    repo_full_name,
+                    domain,
+                    err,
+                )
+    return False
 
 PLATFORMS: list[Platform] = [
     Platform.SENSOR,
@@ -103,6 +135,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hub_coord: FinTSPortfolioHubCoordinator = domain_data[HUB_COORDINATOR_KEY]
 
     hass.async_create_task(async_migrate_legacy_integrations(hass))
+    if not domain_data.get(_MARKETPLACE_CHECKED_KEY):
+        domain_data[_MARKETPLACE_CHECKED_KEY] = True
+        hass.async_create_task(async_ensure_marketplace_repo(hass))
 
     if entry.data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_HUB:
         # Consolidate any legacy/duplicate portfolio_hub devices & entities onto the standalone Hub entry

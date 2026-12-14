@@ -12,41 +12,41 @@
 [![CI Orchestrator](https://github.com/FaserF/ha-finance-hub/actions/workflows/ci-orchestrator.yml/badge.svg)](https://github.com/FaserF/ha-finance-hub/actions/workflows/ci-orchestrator.yml)
 <!-- ha-marketplace:exclude-end -->
 
-A unified, privacy-focused Home Assistant **Finance & Banking Hub** (`finance_hub`) combining German/Austrian **FinTS 3.0 / HBCI**, European **PSD2 / Open Banking** (Enable Banking), **Trade Republic** (Native v2 API + WebSocket keep-alive), **Trading 212**, **Alpaca Markets** (Paper & Live with `confirm_live` guard), and **Finanzfluss Copilot** � powered by a 5-tier dynamic cross-source deduplication engine and the **Finance Copilot PLUS** embedded UI.
+A unified, privacy-focused Home Assistant **Finance & Banking Hub** (`finance_hub`) combining German/Austrian **FinTS 3.0 / HBCI**, European **PSD2 / Open Banking** (Enable Banking), **Trade Republic** (Native v2 API + WebSocket keep-alive), **Trading 212**, **Alpaca Markets** (Paper & Live with `confirm_live` guard), and **Finanzfluss Copilot** — powered by a 5-tier dynamic cross-source deduplication engine and the **Finance Copilot PLUS** embedded UI.
 
 > [!NOTE]
 > **Unified Finance & Banking Hub:** `FaserF/ha-finance-hub` (formerly `FaserF/ha-fints`) consolidates and replaces the official [Home Assistant Core `fints`](https://www.home-assistant.io/integrations/fints/) integration, [`SurfHost/ha-enablebanking`](https://github.com/SurfHost/ha-enablebanking) (PSD2 / Enable Banking basis), [`FaserF/ha-traderepublic`](https://github.com/FaserF/ha-traderepublic), [`FaserF/ha-trading212`](https://github.com/FaserF/ha-trading212), [`FaserF/ha-alpaca-markets`](https://github.com/FaserF/ha-alpaca-markets), and [`FaserF/ha-finanzfluss`](https://github.com/FaserF/ha-finanzfluss) into one maintained integration. Active entries from all 5 legacy domains (`fints`, `traderepublic`, `trading212`, `alpaca_markets`, `finanzfluss`) are **automatically migrated & deduplicated** on startup.
 
 ---
 
-## ?? Quick Links
+## 🔗 Quick Links
 
 | | | | |
 | :--- | :--- | :--- | :--- |
-| [?? Providers](#-supported-providers) | [? Features](#-features) | [?? Deduplication](#-5-tier-cross-source-deduplication) | [?? Installation](#-installation) |
-| [?? Configuration](#?-configuration) | [?? Entities](#-entities) | [?? Services](#-services) | [?? Automations](#-automation-examples) |
-| [??? Security](SECURITY.md) | [? Troubleshooting](#-troubleshooting) | [????? Development](AGENTS.md) | [?? License](LICENSE) |
+| [🏦 Providers](#-supported-providers) | [✨ Features](#-features) | [🔀 Deduplication](#-5-tier-cross-source-deduplication) | [🚀 Installation](#-installation) |
+| [⚙️ Configuration](#️-configuration) | [📊 Entities](#-entities) | [🛠️ Services](#️-services) | [🤖 Automations](#-automation-examples) |
+| [🛡️ Security](SECURITY.md) | [❓ Troubleshooting](#-troubleshooting) | [👨‍💻 Development](AGENTS.md) | [📄 License](LICENSE) |
 
 ---
 
-## ?? Supported Providers
+## 🏦 Supported Providers
 
 | Provider | Coverage | Cash & Balances | Depot / Holdings | Transactions | Special Capabilities |
 |---|---|---|---|---|---|
-| **FinTS 3.0 / HBCI** | 1,200+ DE / AT Banks | ? | ? | ? | Universal IBAN/BLZ directory search, TAN / 2FA status |
-| **PSD2 / Open Banking (Enable Banking)** | 2,500+ EU Banks | ? | ? *(Cash only)* | ? | Revolut, N26, C24, Wise, Bunq, Openbank, Trade Republic Cash |
-| **Trade Republic (Native v2)** | Dedicated Broker | ? + ECB Interest | ? (ISIN, PnL, Qty) | ? (Timeline) | App Push / 2FA, `tr_refresh` persistent keeper, Savings Plans, Tax Exemption |
-| **Trading 212** | Dedicated Broker | ? | ? (Invest, ISA, Pies) | ? (Orders/Divs) | Pie breakdown, pending orders, live/demo environment |
-| **Alpaca Markets** | US Stocks & Crypto | ? (Buying Power) | ? | ? (Orders) | Market clock, Paper & Live trading services (`confirm_live` safety guard) |
-| **Finanzfluss Copilot** | Multi-Bank Aggregator | ? | ? | ? | Tracks external banks, depots, crypto, and real estate |
-| **Manual & CSV Accounts** | Any Bank / Cash / Loan | ? | ? *(Overrides)* | ? *(CSV/JSON)* | `ing_csv`, `revolut_csv`, `generic_csv`, `json` import |
+| **FinTS 3.0 / HBCI** | 1,200+ DE / AT Banks | ✅ | ✅ | ✅ | Universal IBAN/BLZ directory search, TAN / 2FA status |
+| **PSD2 / Open Banking (Enable Banking)** | 2,500+ EU Banks | ✅ | ❌ *(Cash only)* | ✅ | Revolut, N26, C24, Wise, Bunq, Openbank, Trade Republic Cash |
+| **Trade Republic (Native v2)** | Dedicated Broker | ✅ + ECB Interest | ✅ (ISIN, PnL, Qty) | ✅ (Timeline) | App Push / 2FA, `tr_refresh` persistent keeper, Savings Plans, Tax Exemption |
+| **Trading 212** | Dedicated Broker | ✅ | ✅ (Invest, ISA, Pies) | ✅ (Orders/Divs) | Pie breakdown, pending orders, live/demo environment |
+| **Alpaca Markets** | US Stocks & Crypto | ✅ (Buying Power) | ✅ | ✅ (Orders) | Market clock, Paper & Live trading services (`confirm_live` safety guard) |
+| **Finanzfluss Copilot** | Multi-Bank Aggregator | ✅ | ✅ | ❌ | Tracks external banks, depots, crypto, and real estate |
+| **Manual & CSV Accounts** | Any Bank / Cash / Loan | ✅ | ✅ *(Overrides)* | ✅ *(CSV/JSON)* | `ing_csv`, `revolut_csv`, `generic_csv`, `json` import |
 
 ---
 
-## ? Features
+## ✨ Features
 
 - **Finance Copilot PLUS Embedded UI**: Native Home Assistant 2026.12 sidebar panel with global bank/asset-class filter bar, Net Worth & Performance charts, Portfolio X-Ray (Regions, Countries, Sectors, Currencies, Top Holdings, TER), Cash & Interest Hub, Cashflow/Budgets/Subscriptions, and inline CSV Import.
-- **Universal Search Onboarding**: Type an IBAN, 8-digit BLZ, or bank/broker name in a single search box � BLZ, FinTS HTTPS URL, and login hints auto-fill automatically.
+- **Universal Search Onboarding**: Type an IBAN, 8-digit BLZ, or bank/broker name in a single search box — BLZ, FinTS HTTPS URL, and login hints auto-fill automatically.
 - **Persistent Trade Republic Keeper**: Background `TradeRepublicWSKeeper` rotates `tr_session` via `tr_refresh` before expiration and restores persisted tokens across Home Assistant restarts.
 - **Smart Analytics & Cashflow**: Computes monthly income/expenses, savings rate, automatic internal-transfer deduplication, recurring subscription detection, monthly category budgets, Top/Flop movers, and ECB HICP inflation-adjusted net worth.
 - **Privacy & Security**: IBANs are masked (`DE89 **** **** **** **12 34`), credentials scrubbed from diagnostics/logs, and live Alpaca orders gated by an explicit `confirm_live: true` guard.
@@ -54,7 +54,7 @@ A unified, privacy-focused Home Assistant **Finance & Banking Hub** (`finance_hu
 
 ---
 
-## ?? 5-Tier Cross-Source Deduplication
+## 🔀 5-Tier Cross-Source Deduplication
 
 Multiple providers for the same institution (e.g., Native Trade Republic + Trade Republic PSD2 + Finanzfluss) can run simultaneously without double-counting:
 
@@ -63,15 +63,15 @@ Multiple providers for the same institution (e.g., Native Trade Republic + Trade
 | **Tier 1** | **Native Broker** (`Trade Republic`, `Trading 212`, `Alpaca`) | Authoritative for depot positions, ISINs, buy-in, savings plans, and order actions |
 | **Tier 2** | **FinTS 3.0 / HBCI** | Authoritative for German/Austrian checking, savings, and FinTS depots |
 | **Tier 3** | **PSD2 / Enable Banking** | European Open Banking cash/transactions & fallback when FinTS is unavailable |
-| **Tier 4** | **Finanzfluss Copilot** | Fills remaining banks, crypto, and real estate not covered by Tiers 1�3 |
+| **Tier 4** | **Finanzfluss Copilot** | Fills remaining banks, crypto, and real estate not covered by Tiers 1–3 |
 | **Tier 5** | **Manual & CSV Accounts** | Offline cash, loans, and custom asset overrides |
 
 ---
 
-## ?? Provider Details & Setup Guides
+## 📖 Provider Details & Setup Guides
 
 <details>
-<summary>?? <strong>1. FinTS 3.0 / HBCI</strong> � 1,200+ German &amp; Austrian Banks</summary>
+<summary>🏦 <strong>1. FinTS 3.0 / HBCI</strong> — 1,200+ German &amp; Austrian Banks</summary>
 
 | Institution | BLZ Example | FinTS Server URL |
 |---|---|---|
@@ -91,7 +91,7 @@ Multiple providers for the same institution (e.g., Native Trade Republic + Trade
 </details>
 
 <details>
-<summary>???? <strong>2. PSD2 / Open Banking (Enable Banking)</strong> � 2,500+ European Institutions</summary>
+<summary>🇪🇺 <strong>2. PSD2 / Open Banking (Enable Banking)</strong> — 2,500+ European Institutions</summary>
 
 | Institution | Country | Typical Use Case |
 |---|---|---|
@@ -105,7 +105,7 @@ Multiple providers for the same institution (e.g., Native Trade Republic + Trade
 </details>
 
 <details>
-<summary>?? <strong>3. Trade Republic (Native v2), Trading 212, Alpaca &amp; Finanzfluss</strong></summary>
+<summary>📈 <strong>3. Trade Republic (Native v2), Trading 212, Alpaca &amp; Finanzfluss</strong></summary>
 
 - **Trade Republic (Native v2)**: Enter phone number (`+49...`) and 4-digit PIN, then confirm the 4-digit App Push / SMS code. `TradeRepublicWSKeeper` keeps the session alive across restarts and deduplicates automatically against existing FinTS/PSD2/legacy `traderepublic` entries.
 - **Trading 212**: Enter your Trading 212 API Key & Secret (`live` or `demo`), toggle Pie/Position sensors, and track cash, dividends, and investments.
@@ -117,13 +117,13 @@ Multiple providers for the same institution (e.g., Native Trade Republic + Trade
 ---
 
 <!-- ha-marketplace:exclude-start -->
-## ?? Installation
+## 🚀 Installation
 
 ### Via Home Assistant Marketplace (fka HACS) (Recommended)
 
 1. Open **Home Assistant Marketplace (fka HACS)** in Home Assistant.
-2. Go to **Integrations** ? **?** ? **Custom Repositories** and add `https://github.com/FaserF/ha-finance-hub` (Category: **Integration**).
-3. Click **Download**, restart Home Assistant, and add **Finance & Banking Hub** under **Settings ? Devices & Services**.
+2. Go to **Integrations** → **⋮** → **Custom Repositories** and add `https://github.com/FaserF/ha-finance-hub` (Category: **Integration**).
+3. Click **Download**, restart Home Assistant, and add **Finance & Banking Hub** under **Settings → Devices & Services**.
 
 ### Automatic Legacy Migration
 
@@ -133,10 +133,10 @@ Upgrading from `ha-fints`, `ha-traderepublic`, `ha-trading212`, `ha-alpaca-marke
 
 ---
 
-## ?? Configuration
+## ⚙️ Configuration
 
 <details>
-<summary>?? <strong>Options Flow Settings</strong></summary>
+<summary>⚙️ <strong>Options Flow Settings</strong></summary>
 
 - **Update Interval**: Polling frequency in seconds (default: `14400` / 4h, min `1800` / 30m for FinTS/PSD2).
 - **TAN Medium**: Device name for multi-device push TAN setups.
@@ -149,10 +149,10 @@ Upgrading from `ha-fints`, `ha-traderepublic`, `ha-trading212`, `ha-alpaca-marke
 
 ---
 
-## ?? Entities
+## 📊 Entities
 
 <details>
-<summary>?? <strong>Per-Bank &amp; Account Entities</strong> (Sensors, Binary Sensor &amp; Button)</summary>
+<summary>🏦 <strong>Per-Bank &amp; Account Entities</strong> (Sensors, Binary Sensor &amp; Button)</summary>
 
 | Entity | Platform | Description | State / Unit | Key Attributes |
 |---|---|---|---|---|
@@ -162,12 +162,12 @@ Upgrading from `ha-fints`, `ha-traderepublic`, `ha-trading212`, `ha-alpaca-marke
 | **Account Balance** | `sensor` | Individual checking/savings balance | `EUR` (`total`) | `iban`, `owner_name`, `product_name`, `last_update` |
 | **Latest Transaction** | `sensor` | Most recent transaction amount & metadata | `EUR` (`measurement`) | `iban`, `date`, `purpose`, `applicant_name`, `currency` |
 | **Depot Holdings** | `sensor` | Individual depot valuation & holdings list | `EUR` (`total`) | `holdings_count`, `holdings` (ISIN, name, pieces, market_value, profit_loss) |
-| **Sync Bank Data** | `button` | Immediate refresh trigger | � | � |
+| **Sync Bank Data** | `button` | Immediate refresh trigger | — | — |
 
 </details>
 
 <details>
-<summary>?? <strong>Wealth &amp; Portfolio Hub Entities</strong></summary>
+<summary>💼 <strong>Wealth &amp; Portfolio Hub Entities</strong></summary>
 
 | Entity | Default | Description | State / Unit |
 |---|---|---|---|
@@ -185,10 +185,10 @@ Upgrading from `ha-fints`, `ha-traderepublic`, `ha-trading212`, `ha-alpaca-marke
 
 ---
 
-## ?? Services
+## 🛠️ Services
 
 <details>
-<summary>?? <strong>All 13 Services Reference</strong></summary>
+<summary>🛠️ <strong>All 13 Services Reference</strong></summary>
 
 | Service | Description | Key Parameters |
 |---|---|---|
@@ -210,10 +210,10 @@ Upgrading from `ha-fints`, `ha-traderepublic`, `ha-trading212`, `ha-alpaca-marke
 
 ---
 
-## ?? Automation Examples
+## 🤖 Automation Examples
 
 <details>
-<summary>?? <strong>Notify on TAN/2FA Challenge or Large Expense</strong></summary>
+<summary>🔔 <strong>Notify on TAN/2FA Challenge or Large Expense</strong></summary>
 
 ```yaml
 alias: "Finance Hub: Notify on TAN / Re-auth Required"
@@ -232,20 +232,20 @@ action:
 
 ---
 
-## ? Troubleshooting
+## ❓ Troubleshooting
 
 <details>
-<summary>? <strong>Common Issues &amp; Solutions</strong></summary>
+<summary>💡 <strong>Common Issues &amp; Solutions</strong></summary>
 
 - **Trade Republic `HTTP 401` after restart**: Re-authenticate once via the Reauth prompt so `TradeRepublicWSKeeper` stores a fresh `tr_refresh` token; subsequent restarts rotate automatically.
-- **FinTS Rate Limits / `9010` errors**: Keep `update_interval` $\ge 1800$ s and avoid rapid manual `sync` calls.
+- **FinTS Rate Limits / `9010` errors**: Keep `update_interval` ≥ 1800 s and avoid rapid manual `sync` calls.
 - **Duplicate Accounts**: The 5-tier deduplication engine automatically merges overlapping institutions; you can also exclude individual entries in **Options Flow**.
 
 </details>
 
 ---
 
-## ?? Credits & Acknowledgements
+## 🙏 Credits & Acknowledgements
 
-- **[Home Assistant Core ints](https://www.home-assistant.io/integrations/fints/)** � Original Home Assistant FinTS 3.0 / HBCI integration concept.
-- **[SurfHost/ha-enablebanking](https://github.com/SurfHost/ha-enablebanking)** � Basis and inspiration for the PSD2 / Open Banking (Enable Banking) integration, RS256 JWT authentication, ASPSP consent flow, and `ITAV > CLBD` balance priority logic.
+- **[Home Assistant Core `fints`](https://www.home-assistant.io/integrations/fints/)** — Original Home Assistant FinTS 3.0 / HBCI integration concept.
+- **[SurfHost/ha-enablebanking](https://github.com/SurfHost/ha-enablebanking)** — Basis and inspiration for the PSD2 / Open Banking (Enable Banking) integration, RS256 JWT authentication, ASPSP consent flow, and `ITAV > CLBD` balance priority logic.
