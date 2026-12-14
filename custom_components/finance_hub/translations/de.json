@@ -352,6 +352,26 @@
           "description": "Optionale Konfigurations-ID."
         }
       }
+    },
+    "import_transactions": {
+      "name": "Umsätze importieren",
+      "description": "Historische Umsätze aus CSV oder JSON in den persistenten Speicher importieren."
+    },
+    "upsert_manual_account": {
+      "name": "Manuelles Konto anlegen/aktualisieren",
+      "description": "Manuelles externes Konto (z. B. Revolut, Bargeld, Kredit) erstellen oder aktualisieren."
+    },
+    "set_category_rule": {
+      "name": "Kategorieregel festlegen",
+      "description": "Regel zur automatischen Umsatzkategorisierung hinzufügen oder aktualisieren."
+    },
+    "set_budget": {
+      "name": "Monatsbudget festlegen",
+      "description": "Monatliches Ausgabenlimit für eine Kategorie festlegen."
+    },
+    "set_asset_override": {
+      "name": "Asset-Klasse überschreiben",
+      "description": "Asset-Klasse eines Wertpapiers anhand von ISIN oder Ticker überschreiben."
     }
   }
 }
