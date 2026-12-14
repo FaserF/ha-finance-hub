@@ -153,10 +153,10 @@ def get_bank_device_id(
     dev_reg = dr.async_get(hass)
 
     def _di_val(attr: str, default: Any = None) -> Any:
-        if isinstance(bank_info, dict):
-            return bank_info.get(attr, default)
         if hasattr(bank_info, attr):
             return getattr(bank_info, attr, default)
+        if isinstance(bank_info, dict):
+            return bank_info.get(attr, default)
         return default
 
     config_url = _di_val("configuration_url")
