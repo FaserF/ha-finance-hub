@@ -34,6 +34,7 @@ from .providers import (
 from .providers.informer import async_resolve_informer
 from .traderepublic_api import CannotConnectError, InvalidAuthError, OTPRequiredError
 from .traderepublic_auth import async_web_login_init, async_web_login_verify
+from .ws_moneymanager import async_register_moneymanager_ws
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -694,4 +695,5 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_informer_lookup)
     websocket_api.async_register_command(hass, ws_set_goal)
     websocket_api.async_register_command(hass, ws_set_position_tag)
+    async_register_moneymanager_ws(hass, websocket_api)
     hass.data[DATA_WS_REGISTERED] = True

@@ -154,6 +154,8 @@ export interface CopilotSnapshot {
     categories?: Record<string, number>;
     excluded_internal_transfers?: number;
     monthly_series?: Array<{ month: string; income: number; expenses: number }>;
+    multi_year_summary?: Array<{ year: string; income: number; expenses: number; balance: number; savings_rate: number; tx_count: number }>;
+    recurring_rules?: Array<{ id: string; name: string; tx_type: string; amount: number; cadence: string; start_date: string; category: string; account: string }>;
     bookings?: {
       buys_count: number;
       sells_count: number;

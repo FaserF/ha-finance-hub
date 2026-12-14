@@ -71,6 +71,17 @@ export class FinTSCopilotPanel extends LitElement {
   @state() private _breakdownEnabled = false;
   @state() private _tagId = "";
   @state() private _tagVal = "";
+  @state() private _txType: "expense" | "income" | "transfer" = "expense";
+  @state() private _txAmt = "";
+  @state() private _txDate = new Date().toISOString().slice(0, 10);
+  @state() private _txCat = "Groceries";
+  @state() private _txAcc = "Bargeld";
+  @state() private _txNote = "";
+  @state() private _recName = "";
+  @state() private _recAmt = "";
+  @state() private _recCadence: "monthly" | "quarterly" | "yearly" | "weekly" | "daily" = "monthly";
+  @state() private _recStart = new Date().toISOString().slice(0, 10);
+  @state() private _mmImportPrompt: { imported: number; skipped: number; years: string[]; dryRun: boolean; hasEntry: boolean } | null = null;
 
   // Manual account & CSV import
   @state() private _maId = "";
@@ -1043,6 +1054,84 @@ export class FinTSCopilotPanel extends LitElement {
 
       <div class="card">
         <div class="card-head">
+          <h3 class="card-title">Neue Buchung (MoneyManager Mini-App) ${infoTip("Create permanent Expense, Income, or Transfer entries stored in Finance Hub.")}</h3>
+          <div class="pills">
+            <button class="sm ${this._txType === "expense" ? "active" : ""}" @click=${() => (this._txType = "expense")}>Ausgabe</button>
+            <button class="sm ${this._txType === "income" ? "active" : ""}" @click=${() => (this._txType = "income")}>Einnahme</button>
+            <button class="sm ${this._txType === "transfer" ? "active" : ""}" @click=${() => (this._txType = "transfer")}>Umbuchung</button>
+          </div>
+        </div>
+        <div class="form-grid" style="margin-top:0;">
+          <input type="date" .value=${this._txDate} @input=${(e: Event) => (this._txDate = (e.target as HTMLInputElement).value)} />
+          <input type="number" step="0.01" placeholder="Betrag €" .value=${this._txAmt} @input=${(e: Event) => (this._txAmt = (e.target as HTMLInputElement).value)} />
+          <input placeholder="Kategorie (z.B. Groceries)" .value=${this._txCat} @input=${(e: Event) => (this._txCat = (e.target as HTMLInputElement).value)} />
+          <input placeholder="Konto (z.B. Bargeld)" .value=${this._txAcc} @input=${(e: Event) => (this._txAcc = (e.target as HTMLInputElement).value)} />
+          <input placeholder="Notiz / Empfänger" .value=${this._txNote} @input=${(e: Event) => (this._txNote = (e.target as HTMLInputElement).value)} />
+          <button class="primary" ?disabled=${this._busy || !this._txAmt}
+            @click=${async () => {
+              if (await this._callAction({
+                type: "finance_hub/add_manual_transaction",
+                tx_type: this._txType,
+                amount: Number(this._txAmt),
+                date: this._txDate,
+                category: this._txCat,
+                account: this._txAcc,
+                note: this._txNote,
+              }, "Buchung gespeichert.")) {
+                this._txAmt = ""; this._txNote = "";
+              }
+            }}>Speichern</button>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head"><h3 class="card-title">Daueraufträge / Recurring (${(a?.recurring_rules ?? []).length}) ${infoTip("Automatically generates due recurring transactions in Finance Hub.")}</h3></div>
+          ${(a?.recurring_rules ?? []).map((r) => html`
+            <div class="row-item">
+              <span><strong>${r.name}</strong> <span class="pill">${r.cadence}</span><div class="sub">${r.category} · ${r.account}</div></span>
+              <strong class="${r.tx_type === "income" ? "pos" : "neg"}">${fmtEur(r.amount, 2)}</strong>
+            </div>
+          `)}
+          <div class="form-grid">
+            <input placeholder="Name (z.B. Miete)" .value=${this._recName} @input=${(e: Event) => (this._recName = (e.target as HTMLInputElement).value)} />
+            <input type="number" step="0.01" placeholder="Betrag €" .value=${this._recAmt} @input=${(e: Event) => (this._recAmt = (e.target as HTMLInputElement).value)} />
+            <select .value=${this._recCadence} @change=${(e: Event) => (this._recCadence = (e.target as HTMLSelectElement).value as any)}>
+              <option value="monthly">Monatlich</option>
+              <option value="quarterly">Quartalsweise</option>
+              <option value="yearly">Jährlich</option>
+              <option value="weekly">Wöchentlich</option>
+            </select>
+            <input type="date" .value=${this._recStart} @input=${(e: Event) => (this._recStart = (e.target as HTMLInputElement).value)} />
+            <button ?disabled=${this._busy || !this._recName || !this._recAmt}
+              @click=${() => {
+                const id = this._recName.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+                this._callAction({ type: "finance_hub/set_recurring_rule", id, name: this._recName, tx_type: "expense", amount: Number(this._recAmt), cadence: this._recCadence, start_date: this._recStart, dry_run: true }, "Dry-Run geprüft.");
+              }}>Dry-Run</button>
+            <button class="primary" ?disabled=${this._busy || !this._recName || !this._recAmt}
+              @click=${async () => {
+                const id = this._recName.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+                if (await this._callAction({ type: "finance_hub/set_recurring_rule", id, name: this._recName, tx_type: "expense", amount: Number(this._recAmt), cadence: this._recCadence, start_date: this._recStart, dry_run: false }, "Dauerauftrag gespeichert.")) {
+                  this._recName = ""; this._recAmt = "";
+                }
+              }}>Speichern</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3 class="card-title">Mehrjahres-Statistik ${infoTip("Multi-year income, expenses, and savings rate across all imported MoneyManager & FinTS years.")}</h3></div>
+          ${(a?.multi_year_summary ?? []).length
+            ? (a?.multi_year_summary ?? []).map((y) => html`
+                <div class="row-item">
+                  <span><strong>${y.year}</strong> <span class="pill">${y.tx_count} Tx</span><div class="sub">Sparquote: ${y.savings_rate}%</div></span>
+                  <div class="num"><span class="pos">+${fmtEur(y.income)}</span> / <span class="neg">-${fmtEur(y.expenses)}</span><div class="sub">Saldo: ${fmtEur(y.balance)}</div></div>
+                </div>
+              `)
+            : html`<div class="empty">No multi-year history yet.</div>`}
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
           <h3 class="card-title">Einnahmen &amp; Ausgaben ${infoTip("Monthly income vs expenses bar chart across available transaction history.")}</h3>
           <span class="sub">Kontostand: <strong>${fmtEur(this._snap?.portfolio?.total_cash, 2)}</strong></span>
         </div>
@@ -1187,7 +1276,53 @@ export class FinTSCopilotPanel extends LitElement {
         </div>
 
         <div class="card">
-          <div class="card-head"><h3 class="card-title">CSV / JSON Transaction Backfill</h3></div>
+          <div class="card-head"><h3 class="card-title">MoneyManager Sync, Migration &amp; Reverse Export ${infoTip("Import all historical MoneyManager years (with Dry-Run preview), optionally remove the HA MoneyManager integration afterwards, or export back to MoneyManager TSV/API.")}</h3></div>
+          <div class="filters" style="margin-bottom:10px;">
+            <button class="sm" ?disabled=${this._busy} @click=${async () => {
+              if (!this.hass) return;
+              this._busy = true;
+              try {
+                const res = await this.hass.callWS<any>({ type: "finance_hub/import_from_moneymanager", dry_run: true });
+                this._mmImportPrompt = { imported: res.imported, skipped: res.skipped_duplicates, years: res.years || [], dryRun: true, hasEntry: Boolean(res.has_mm_entry) };
+              } catch (e) { this._error = e instanceof Error ? e.message : String(e); } finally { this._busy = false; }
+            }}>Dry-Run Import</button>
+            <button class="primary sm" ?disabled=${this._busy} @click=${async () => {
+              if (!this.hass) return;
+              this._busy = true;
+              try {
+                const res = await this.hass.callWS<any>({ type: "finance_hub/import_from_moneymanager", dry_run: false });
+                this._mmImportPrompt = { imported: res.imported, skipped: res.skipped_duplicates, years: res.years || [], dryRun: false, hasEntry: Boolean(res.has_mm_entry) };
+                await this._load();
+              } catch (e) { this._error = e instanceof Error ? e.message : String(e); } finally { this._busy = false; }
+            }}>Alle Daten importieren</button>
+            <button class="sm" ?disabled=${this._busy} @click=${async () => {
+              if (!this.hass) return;
+              const res = await this.hass.callWS<any>({ type: "finance_hub/export_to_moneymanager", mode: "tsv", dry_run: false });
+              const blob = new Blob([res.tsv || ""], { type: "text/tab-separated-values;charset=utf-8" });
+              const a = document.createElement("a");
+              a.href = URL.createObjectURL(blob);
+              a.download = "moneymanager-export.tsv";
+              a.click();
+              URL.revokeObjectURL(a.href);
+              this._msg = `Exported ${res.count} transactions for MoneyManager.`;
+            }}>Export für MoneyManager (TSV)</button>
+            <button class="sm" ?disabled=${this._busy} @click=${() => this._callAction({ type: "finance_hub/export_to_moneymanager", mode: "push", dry_run: true }, "Push Dry-Run abgeschlossen.")}>Push Dry-Run</button>
+          </div>
+          ${this._mmImportPrompt ? html`
+            <div class="banner ok">
+              ${this._mmImportPrompt.dryRun ? "Dry-Run Vorschau:" : "Import abgeschlossen:"}
+              <strong>${this._mmImportPrompt.imported}</strong> neue Transaktionen (${this._mmImportPrompt.skipped} Duplikate übersprungen, Jahre: ${this._mmImportPrompt.years.join(", ") || "—"}).
+              ${!this._mmImportPrompt.dryRun && this._mmImportPrompt.hasEntry ? html`
+                <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                  <span>MoneyManager-Schnittstelle jetzt aus Home Assistant entfernen?</span>
+                  <button class="primary sm" @click=${async () => { await this._callAction({ type: "finance_hub/remove_moneymanager_entry", dry_run: false }, "MoneyManager-Integration entfernt."); this._mmImportPrompt = null; }}>Entfernen</button>
+                  <button class="sm" @click=${() => (this._mmImportPrompt = null)}>Behalten</button>
+                </div>
+              ` : ""}
+            </div>
+          ` : ""}
+          <hr style="border:none;border-top:1px solid var(--border);margin:12px 0;" />
+          <h4 class="card-title" style="margin-bottom:8px;">CSV / JSON Transaction Backfill</h4>
           <div class="form-stack">
             <input placeholder="Account ID (e.g. ing_giro)" .value=${this._impAcc} @input=${(e: Event) => (this._impAcc = (e.target as HTMLInputElement).value)} />
             <select .value=${this._impSrc} @change=${(e: Event) => (this._impSrc = (e.target as HTMLSelectElement).value)}>

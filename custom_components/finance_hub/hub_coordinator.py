@@ -35,6 +35,10 @@ from .dedup import deduplicate_transactions
 from .discovery import discover_external_brokers
 from .history_store import FinTSHistoryStore
 from .mariadb_sync import async_sync_mariadb
+from .moneymanager_sync import (
+    compute_multi_year_summary,
+    materialize_recurring_transactions,
+)
 from .plus_features import compute_plus_analytics, compute_portfolio_breakdown
 from .portfolio import compute_portfolio_analytics
 from .providers import CONNECTION_TYPE_MONEYMANAGER
@@ -292,6 +296,7 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ecb_deposit_rate=ecb_deposit_rate,
         )
 
+        materialize_recurring_transactions(self.history_store, dry_run=False)
         all_txs = deduplicate_transactions(
             self.history_store.get_all_transactions() + mm_transactions
         )
@@ -301,6 +306,12 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             own_names=own_names,
             custom_rules=self.history_store.data.get("category_rules", []),
             budgets=self.history_store.data.get("budgets", {}),
+        )
+        analytics["multi_year_summary"] = compute_multi_year_summary(
+            all_txs, own_ibans, own_names
+        )
+        analytics["recurring_rules"] = list(
+            self.history_store.data.get("recurring_rules") or []
         )
 
         self.history_store.record_daily_snapshot(

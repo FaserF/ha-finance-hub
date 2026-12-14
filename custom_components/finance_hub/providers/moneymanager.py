@@ -396,6 +396,65 @@ class MoneyManagerApiClient:
             "transactions": transactions,
         }
 
+    async def create_entry(
+        self,
+        *,
+        date: str,
+        amount: float,
+        category: str,
+        account: str,
+        entry_type: str = "Expense",
+        note: str = "",
+        detail: str = "",
+        mbid: str = "1",
+    ) -> bool:
+        """Create a new transaction entry in MoneyManager PC Manager."""
+        init_data = await self.request("moneyBook/getInitData")
+        low = entry_type.lower()
+        in_out_code = "0" if low == "income" else ("2" if low == "transfer" else "1")
+        entry_type_str = "Income" if in_out_code == "0" else ("Transfer" if in_out_code == "2" else "Expense")
+        cat_list = init_data.get("category_0" if in_out_code == "0" else "category_1", [])
+        mcid = ""
+        mb_cat = category
+        for c in cat_list:
+            if str(c.get("mcname", "")).lower() == category.lower():
+                mcid = str(c.get("mcid", ""))
+                mb_cat = str(c.get("mcname", category))
+                break
+        asset_list = init_data.get("assetNames", [])
+        asset_id = str(asset_list[0].get("assetId", "")) if asset_list else ""
+        pay_type = str(asset_list[0].get("assetName", account)) if asset_list else account
+        for a in asset_list:
+            if str(a.get("assetName", "")).lower() == account.lower():
+                asset_id = str(a.get("assetId", ""))
+                pay_type = str(a.get("assetName", account))
+                break
+        session = await self._get_session()
+        cookies = {"sessionid": self._session_id} if self._session_id else {}
+        async with asyncio.timeout(6):
+            async with session.post(
+                f"{self.base_url}/moneyBook/create",
+                data={
+                    "mbDate": date,
+                    "assetId": asset_id,
+                    "payType": pay_type,
+                    "mcid": mcid,
+                    "mbCategory": mb_cat,
+                    "mbContent": note,
+                    "mbCash": str(amount),
+                    "inOutCode": in_out_code,
+                    "inOutType": entry_type_str,
+                    "mbDetailContent": detail,
+                    "mbid": mbid,
+                },
+                headers={"User-Agent": "HomeAssistant-FinanceHub/1.0"},
+                cookies=cookies,
+            ) as resp:
+                if resp.status != 200:
+                    return False
+                text = await resp.text(encoding="utf-8", errors="replace")
+                return "success:true" in text.lower().replace(" ", "")
+
 
 class MoneyManagerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """MoneyManager coordinator with persistent cache fallback (supplemental source)."""
