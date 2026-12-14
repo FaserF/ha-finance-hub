@@ -2,6 +2,7 @@ import { LitElement, html, nothing, svg } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import type { CopilotSnapshot, HassLike, PositionItem, XRayDimensionItem } from "../../shared/types";
 import { fmtDate, fmtEur, fmtPct, infoTip, renderDonutChart, renderHorizontalBars, renderIncomeExpenseBars, renderNetWorthChart, renderTwrorChart, sliceSnapshots } from "./charts";
+import { resolveLang, tr } from "./i18n";
 import { type HaNavItem, renderHaNav, renderHaTopBar } from "./ha-panel-shell";
 import { panelStyles } from "./styles";
 
@@ -332,7 +333,7 @@ export class FinTSCopilotPanel extends LitElement {
       <div class="card">
         <div class="card-head">
           <div>
-            <div class="k">${isFiltered ? `Filtered Net Worth (${[this._globalBank, this._globalClass.toUpperCase()].filter(Boolean).join(" · ")})` : "Total Net Worth"} ${infoTip("Sum of all deduplicated cash accounts, securities depots, and supplemental manual accounts.")}</div>
+            <div class="k">${isFiltered ? `Filtered (${[this._globalBank, this._globalClass.toUpperCase()].filter(Boolean).join(" · ")})` : tr(resolveLang(this.hass?.locale?.language), "total_net_worth")} ${infoTip("Sum of all deduplicated cash accounts, securities depots, and supplemental manual accounts.")}</div>
             <div class="hero">${fmtEur(netWorthVal, 2)}</div>
             <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
               <span class="pill ${delta < 0 ? "neg" : "pos"}">${delta >= 0 ? "+" : ""}${fmtEur(delta, 2)} (${fmtPct(deltaPct)}) · ${rangeLabel}</span>
@@ -355,14 +356,14 @@ export class FinTSCopilotPanel extends LitElement {
 
       <div class="grid">
         <div class="kpi">
-          <div class="k">Depot Value ${infoTip("Current market value of all deduplicated ETF, stock, and crypto positions across brokers.")}</div>
+          <div class="k">${tr(resolveLang(this.hass?.locale?.language), "depot_value")} ${infoTip("Current market value of all deduplicated ETF, stock, and crypto positions across brokers.")}</div>
           <div class="v">${fmtEur(depotVal, 2)}</div>
           <div class="v-sub ${pnlVal < 0 ? "neg" : "pos"}">
             PnL: ${fmtEur(pnlVal, 2)} (${fmtPct(pnlPctVal)})
           </div>
         </div>
         <div class="kpi">
-          <div class="k">Cash &amp; Liquidity ${infoTip("Sum of all deduplicated Giro, Tagesgeld, Festgeld, and broker settlement accounts. Annual interest is estimated from configured/ECB rates.")}</div>
+          <div class="k">${tr(resolveLang(this.hass?.locale?.language), "cash_liquidity")} ${infoTip("Sum of all deduplicated Giro, Tagesgeld, Festgeld, and broker settlement accounts. Annual interest is estimated from configured/ECB rates.")}</div>
           <div class="v">${fmtEur(cashVal, 2)}</div>
           <div class="v-sub">Est. Interest: ${fmtEur(p?.expected_annual_interest, 2)}/yr</div>
         </div>
@@ -380,7 +381,7 @@ export class FinTSCopilotPanel extends LitElement {
 
       <div class="grid-2">
         <div class="card">
-          <div class="card-head"><h3 class="card-title">Asset Allocation ${infoTip("Breakdown of total net worth across ETFs, Stocks, Crypto, and Cash.")}</h3></div>
+          <div class="card-head"><h3 class="card-title">${tr(resolveLang(this.hass?.locale?.language), "asset_allocation")} ${infoTip("Breakdown of total net worth across ETFs, Stocks, Crypto, and Cash.")}</h3></div>
           ${renderDonutChart(
             [
               { label: "ETFs", value: etfsVal, color: "#6366f1" },
@@ -393,7 +394,7 @@ export class FinTSCopilotPanel extends LitElement {
           )}
         </div>
         <div class="card">
-          <div class="card-head"><h3 class="card-title">Wealth by Institution ${infoTip("Total depot + cash balance per bank or broker after cross-source deduplication. Click a row to filter.")}</h3></div>
+          <div class="card-head"><h3 class="card-title">${tr(resolveLang(this.hass?.locale?.language), "wealth_by_inst")} ${infoTip("Total depot + cash balance per bank or broker after cross-source deduplication. Click a row to filter.")}</h3></div>
           ${byBroker.length
             ? byBroker.map(
                 ([name, val]) => html`
@@ -1270,12 +1271,13 @@ export class FinTSCopilotPanel extends LitElement {
   }
 
   render() {
+    const lang = resolveLang(this.hass?.locale?.language);
     const tabs: Array<HaNavItem<TabId>> = [
-      { id: "overview", label: "Overview", icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>` },
-      { id: "portfolio", label: "Portfolio & X-Ray", shortLabel: "Portfolio", icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M11 2v20c-5.07-.5-9-4.79-9-10s3.93-9.5 9-10zm2.03 0v8.99H22c-.47-4.74-4.24-8.52-8.97-8.99zm0 11.01V22c4.74-.47 8.5-4.25 8.97-8.99h-8.97z"/></svg>` },
-      { id: "cash", label: "Cash & Interest", shortLabel: "Cash", icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M21 18v1c0 1.1-.9 2-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14c1.1 0 2 .9 2 2v1h-9a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h9zm-9-2h10V8H12v8zm4-2.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/></svg>` },
-      { id: "cashflow", label: "Cashflow & Budgets", shortLabel: "Cashflow", icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M16 6l2.29 2.29-4.88 4.88-4-4L2 16.59 3.41 18l6-6 4 4 6.3-6.29L22 12V6z"/></svg>` },
-      { id: "accounts", label: "Accounts & Import", shortLabel: "Accounts", icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M4 10v7h3v-7H4zm6 0v7h3v-7h-3zM2 22h19v-3H2v3zm14-12v7h3v-7h-3zm-4.5-9L2 6v2h19V6l-9.5-5z"/></svg>` },
+      { id: "overview", label: tr(lang, "tab_overview"), icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>` },
+      { id: "portfolio", label: tr(lang, "tab_portfolio"), shortLabel: "Portfolio", icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M11 2v20c-5.07-.5-9-4.79-9-10s3.93-9.5 9-10zm2.03 0v8.99H22c-.47-4.74-4.24-8.52-8.97-8.99zm0 11.01V22c4.74-.47 8.5-4.25 8.97-8.99h-8.97z"/></svg>` },
+      { id: "cash", label: tr(lang, "tab_cash"), shortLabel: "Cash", icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M21 18v1c0 1.1-.9 2-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14c1.1 0 2 .9 2 2v1h-9a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h9zm-9-2h10V8H12v8zm4-2.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/></svg>` },
+      { id: "cashflow", label: tr(lang, "tab_cashflow"), shortLabel: "Cashflow", icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M16 6l2.29 2.29-4.88 4.88-4-4L2 16.59 3.41 18l6-6 4 4 6.3-6.29L22 12V6z"/></svg>` },
+      { id: "accounts", label: tr(lang, "tab_accounts"), shortLabel: "Accounts", icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M4 10v7h3v-7H4zm6 0v7h3v-7h-3zM2 22h19v-3H2v3zm14-12v7h3v-7h-3zm-4.5-9L2 6v2h19V6l-9.5-5z"/></svg>` },
     ];
     const activeFilters = (this._globalBank ? 1 : 0) + (this._globalClass ? 1 : 0);
     const brandIcon = svg`<svg width="18" height="18" viewBox="0 0 32 32" fill="none">
