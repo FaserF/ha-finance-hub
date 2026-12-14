@@ -298,13 +298,13 @@
       "description": "Your Trade Republic account ({phone}) was automatically migrated into **Finance & Banking Hub (`fints`)** and the standalone `traderepublic` entry was disabled to avoid duplicate polling. You can now uninstall the old `ha-traderepublic` integration."
     },
     "legacy_migrated": {
-      "title": "Migrated into Finance & Banking Hub",
-      "description": "`{source}` was automatically migrated into **Finance & Banking Hub** and its legacy entry was disabled to avoid duplicate polling. You may now uninstall the legacy standalone integration.",
+      "title": "Migrated {legacy_domain}: {source}",
+      "description": "`{source}` (`{legacy_domain}`, entry `{entry_id}`) was automatically migrated into **Finance & Banking Hub** and its legacy entry was disabled to avoid duplicate polling. You may now uninstall the legacy standalone integration.",
       "fix_flow": {
         "step": {
           "confirm": {
-            "title": "Confirm migration cleanup",
-            "description": "`{source}` was automatically migrated into **Finance & Banking Hub**. Submit to dismiss this notice and remove the disabled legacy config entry."
+            "title": "Confirm migration cleanup ({source})",
+            "description": "`{source}` from `{legacy_domain}` (entry `{entry_id}`) was automatically migrated into **Finance & Banking Hub**.\n\nSubmit to dismiss this notice and remove the disabled legacy config entry."
           }
         }
       }

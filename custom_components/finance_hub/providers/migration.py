@@ -149,7 +149,11 @@ async def async_migrate_legacy_integrations(hass: HomeAssistant) -> int:
                 is_persistent=False,
                 severity=ir.IssueSeverity.WARNING,
                 translation_key="legacy_migrated",
-                translation_placeholders={"source": title},
+                translation_placeholders={
+                    "source": title,
+                    "legacy_domain": leg_domain,
+                    "entry_id": old.entry_id,
+                },
                 data={
                     "entry_id": old.entry_id,
                     "legacy_domain": leg_domain,
@@ -182,11 +186,16 @@ def _cleanup_legacy_repairs(hass: HomeAssistant) -> None:
             "addon_migrated_to_native_"
         ):
             ir.async_delete_issue(hass, issue_domain, issue_id)
-        elif (
-            issue_domain == DOMAIN
-            and issue_id.startswith("migrated_")
-            and not issue.is_fixable
-        ):
+        elif issue_domain == DOMAIN and issue_id.startswith("migrated_"):
+            placeholders = dict(issue.translation_placeholders or {})
+            needs_upgrade = (
+                not issue.is_fixable
+                or not placeholders.get("legacy_domain")
+                or not placeholders.get("source")
+                or not placeholders.get("entry_id")
+            )
+            if not needs_upgrade:
+                continue
             legacy_entry_id = issue_id.split("_")[-1] if "_" in issue_id else ""
             old_entry = (
                 hass.config_entries.async_get_entry(legacy_entry_id)
@@ -196,6 +205,7 @@ def _cleanup_legacy_repairs(hass: HomeAssistant) -> None:
             if old_entry is None:
                 ir.async_delete_issue(hass, DOMAIN, issue_id)
             else:
+                source_title = old_entry.title or old_entry.domain
                 ir.async_create_issue(
                     hass,
                     DOMAIN,
@@ -204,11 +214,14 @@ def _cleanup_legacy_repairs(hass: HomeAssistant) -> None:
                     is_persistent=False,
                     severity=ir.IssueSeverity.WARNING,
                     translation_key="legacy_migrated",
-                    translation_placeholders=issue.translation_placeholders
-                    or {"source": old_entry.title or old_entry.domain},
+                    translation_placeholders={
+                        "source": source_title,
+                        "legacy_domain": old_entry.domain,
+                        "entry_id": old_entry.entry_id,
+                    },
                     data={
                         "entry_id": old_entry.entry_id,
                         "legacy_domain": old_entry.domain,
-                        "source": old_entry.title or old_entry.domain,
+                        "source": source_title,
                     },
                 )

@@ -236,11 +236,18 @@ class FinTSRepairFlow(RepairsFlow):
 class LegacyMigratedRepairFlow(RepairsFlow):
     """Repair flow to confirm legacy migration and clean up disabled legacy entry."""
 
-    def __init__(self, issue_id: str, legacy_entry_id: str, source: str) -> None:
+    def __init__(
+        self,
+        issue_id: str,
+        legacy_entry_id: str,
+        legacy_domain: str,
+        source: str,
+    ) -> None:
         """Initialize the legacy migration cleanup flow."""
         super().__init__()
         self._issue_id = issue_id
         self._legacy_entry_id = legacy_entry_id
+        self._legacy_domain = legacy_domain
         self._source = source
 
     async def async_step_init(
@@ -266,7 +273,11 @@ class LegacyMigratedRepairFlow(RepairsFlow):
         return self.async_show_form(
             step_id="confirm",
             data_schema=vol.Schema({}),
-            description_placeholders={"source": self._source},
+            description_placeholders={
+                "source": self._source,
+                "legacy_domain": self._legacy_domain,
+                "entry_id": self._legacy_entry_id,
+            },
         )
 
 
@@ -278,16 +289,29 @@ async def async_create_fix_flow(
     """Create a repair fix flow for FinTS / Enable Banking / migration issues."""
     if issue_id.startswith("migrated_"):
         legacy_entry_id = str((data or {}).get("entry_id") or "")
-        if not legacy_entry_id:
-            parts = issue_id.split("_")
-            if len(parts) >= 3:
-                legacy_entry_id = parts[-1]
+        if not legacy_entry_id and "_" in issue_id:
+            legacy_entry_id = issue_id.split("_")[-1]
+        legacy_domain = str((data or {}).get("legacy_domain") or "")
+        if not legacy_domain and "_" in issue_id:
+            parts = issue_id.removeprefix("migrated_").rsplit("_", 1)
+            if parts:
+                legacy_domain = parts[0]
+        old_entry = (
+            hass.config_entries.async_get_entry(legacy_entry_id)
+            if legacy_entry_id
+            else None
+        )
         source = str(
-            (data or {}).get("source") or legacy_entry_id or "Legacy integration"
+            (data or {}).get("source")
+            or (old_entry.title if old_entry is not None else "")
+            or legacy_entry_id
+            or "Legacy integration"
         )
         return LegacyMigratedRepairFlow(
             issue_id=issue_id,
             legacy_entry_id=legacy_entry_id,
+            legacy_domain=legacy_domain
+            or (old_entry.domain if old_entry else "legacy"),
             source=source,
         )
 
