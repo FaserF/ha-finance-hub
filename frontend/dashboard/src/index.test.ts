@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import "./index";
 
-describe("fints dashboard bundle", () => {
+describe("finance-hub dashboard bundle", () => {
   it("registers copilot cards and dashboard strategy", () => {
-    expect(customElements.get("fints-networth-card")).toBeDefined();
-    expect(customElements.get("fints-allocation-card")).toBeDefined();
-    expect(customElements.get("fints-cashflow-card")).toBeDefined();
-    expect(customElements.get("ll-strategy-dashboard-fints-portfolio-dashboard")).toBeDefined();
+    expect(customElements.get("finance-hub-networth-card")).toBeDefined();
+    expect(customElements.get("finance-hub-allocation-card")).toBeDefined();
+    expect(customElements.get("finance-hub-cashflow-card")).toBeDefined();
+    expect(customElements.get("ll-strategy-dashboard-finance-hub-portfolio-dashboard")).toBeDefined();
   });
 });

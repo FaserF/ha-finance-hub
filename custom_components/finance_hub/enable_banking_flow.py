@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import logging
 import re
 import secrets
@@ -48,15 +49,32 @@ _UUID_RE = re.compile(
 )
 
 
-def _extract_auth_code(raw_input: str) -> str:
-    """Extract OAuth authorization code from raw code or full callback URL."""
+def _is_safe_redirect_url(url: str) -> bool:
+    """Allow https:// redirect URLs or local http://localhost / 127.0.0.1 callbacks."""
+    parsed = urlparse(url.strip())
+    if parsed.scheme == "https" and bool(parsed.netloc):
+        return True
+    if parsed.scheme == "http" and parsed.hostname in ("localhost", "127.0.0.1", "::1"):
+        return True
+    return False
+
+
+def _extract_auth_code_and_state(raw_input: str) -> tuple[str, str | None]:
+    """Extract OAuth authorization code and optional state from raw code or callback URL."""
     val = raw_input.strip()
     if "code=" in val:
         parsed = urlparse(val)
         qs = parse_qs(parsed.query)
-        if qs.get("code"):
-            return qs["code"][0]
-    return val
+        code = qs["code"][0] if qs.get("code") else val
+        state = qs["state"][0] if qs.get("state") else None
+        return code, state
+    return val, None
+
+
+def _extract_auth_code(raw_input: str) -> str:
+    """Extract OAuth authorization code from raw code or full callback URL."""
+    code, _ = _extract_auth_code_and_state(raw_input)
+    return code
 
 
 def _extract_app_id_from_filename(filename: str) -> str:
@@ -128,6 +146,8 @@ class EnableBankingFlowMixin(config_entries.ConfigFlow if TYPE_CHECKING else obj
                 errors["base"] = "invalid_key"
             elif not app_id:
                 errors["base"] = "missing_app_id"
+            elif not _is_safe_redirect_url(redirect_url):
+                errors["base"] = "invalid_redirect_url"
             else:
                 probe = EnableBankingClient(
                     hass=self.hass,
@@ -429,9 +449,10 @@ class EnableBankingFlowMixin(config_entries.ConfigFlow if TYPE_CHECKING else obj
             country=self._eb_data[CONF_EB_COUNTRY],
         )
         try:
+            self._eb_oauth_state = secrets.token_urlsafe(24)
             self._eb_auth_url = await client.async_start_auth(
                 redirect_url=self._eb_data[CONF_EB_REDIRECT_URL],
-                state=secrets.token_urlsafe(16),
+                state=self._eb_oauth_state,
                 psu_type=self._eb_data.get("eb_psu_type", "personal"),
             )
         except ConfigEntryAuthFailed as err:
@@ -539,7 +560,23 @@ class EnableBankingFlowMixin(config_entries.ConfigFlow if TYPE_CHECKING else obj
             raw_code = str(user_input.get("auth_code") or "").strip()
             if not raw_code:
                 return await self._async_prepare_eb_auth(errors)
-            code = _extract_auth_code(raw_code)
+            code, returned_state = _extract_auth_code_and_state(raw_code)
+            expected_state = getattr(self, "_eb_oauth_state", "")
+            if (
+                returned_state is not None
+                and expected_state
+                and not hmac.compare_digest(returned_state, expected_state)
+            ):
+                errors["base"] = "invalid_auth"
+                return self.async_show_form(
+                    step_id="eb_authorize",
+                    data_schema=vol.Schema({vol.Optional("auth_code", default=""): str}),
+                    errors=errors,
+                    description_placeholders={
+                        "auth_url": getattr(self, "_eb_auth_url", ""),
+                        "aspsp": self._eb_data.get(CONF_EB_ASPSP_NAME, ""),
+                    },
+                )
             client = EnableBankingClient(
                 hass=self.hass,
                 app_id=self._eb_data[CONF_EB_APP_ID],

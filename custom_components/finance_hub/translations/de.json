@@ -2,10 +2,10 @@
   "config": {
     "step": {
       "user": {
-        "title": "Bank auswählen",
-        "description": "Wählen Sie Ihre Bank aus **allen unterstützten Instituten** (Fokus auf DE & AT FinTS 3.0 Banken sowie 2.500+ europäische PSD2 / Open-Banking-Banken in DE, AT, NL, BE, FR, ES, GB usw.).\n- FinTS BLZ & Server-URL werden automatisch vorausgefüllt.\n- Falls Ihre Bank oder Ihr Land nicht gelistet ist, wählen Sie **Manuell / Andere Bank** oder **Andere europäische Bank (PSD2)**.\n\nDokumentation: [Unterstützte Banken & Einrichtung]({docs_url})",
+        "title": "Bank oder Broker verbinden",
+        "description": "Gib deine **IBAN**, **8-stellige BLZ** oder einen **Bank-/Broker-Namen** ein (z. B. `DE89 5001 0517...`, `ING`, `Trade Republic`, `Trading 212`, `Alpaca`, `Finanzfluss`, `Sparkasse`, `Revolut`) — oder wähle oben direkt aus.\n- **Auto-Fill:** IBAN & BLZ füllen Bankname, FinTS-HTTPS-Server-URL und Anmelde-Tipp automatisch aus.\n\nDokumentation: [Unterstützte Banken & Einrichtung]({docs_url})",
         "data": {
-          "bank_selection": "Bank / Institut"
+          "bank_selection": "IBAN, BLZ, Bank oder Broker suchen"
         }
       },
       "tr_hint": {
@@ -16,15 +16,26 @@
         }
       },
       "fints_setup": {
-        "title": "FinTS 3.0 / HBCI Einrichtung",
-        "description": "Geben Sie Ihre Online-Banking-Zugangsdaten ein. Hilfe zu BLZ oder FinTS-Server-URL:\n- [Unterstützte Banken & Server-URLs]({docs_url})\n- [FinTS.org Offizielles Portal]({fints_portal_url})\n\n**Tipps:** Verwenden Sie Ihren Online-Banking-Login / Legitimations-ID / VR-NetKey (meist **nicht** die IBAN). Lassen Sie **Kundennummer** leer, sofern nicht von Ihrer Bank verlangt.",
+        "title": "{bank_name} verbinden (FinTS 3.0)",
+        "description": "**{login_hint}**\n\nBLZ und FinTS-HTTPS-Server-URL werden automatisch vorausgefüllt (unter **Erweiterte Einstellungen** anpassbar).\n\nHilfe: [Unterstützte Banken]({docs_url}) · [FinTS.org]({fints_portal_url})",
         "data": {
-          "bank_code": "Bankleitzahl / BLZ (8-stellig, z. B. 50010517 für ING)",
-          "login": "Anmeldename / Benutzername (oder Legitimations-ID)",
+          "bank_code": "Bankleitzahl / BLZ (8-stellig, z. B. 50010517)",
+          "login": "Anmeldename / Benutzername",
           "pin": "Online-Banking PIN / Passwort",
-          "server": "FinTS-Server-URL (HTTPS)",
+          "server": "FinTS-Server-URL (HTTPS erforderlich)",
           "customer_id": "Kundennummer / Kunden-ID (optional)",
-          "product_id": "FinTS Produkt-ID (vorausgefüllt — Standard belassen)"
+          "product_id": "FinTS Produkt-ID (Standard belassen)"
+        },
+        "sections": {
+          "advanced": {
+            "name": "Erweiterte Einstellungen (vorausgefüllte BLZ, Server-URL, Kunden-ID, Produkt-ID)",
+            "data": {
+              "bank_code": "Bankleitzahl / BLZ (8-stellig)",
+              "server": "FinTS-Server-URL (HTTPS erforderlich)",
+              "customer_id": "Kundennummer / Kunden-ID (leer lassen sofern nicht verlangt)",
+              "product_id": "FinTS Produkt-ID (Standard belassen)"
+            }
+          }
         }
       },
       "eb_credentials": {
@@ -143,7 +154,10 @@
     },
     "error": {
       "cannot_connect": "Verbindung zum Banking-Server fehlgeschlagen. Bitte prüfen Sie URL und Netzwerk.",
-      "invalid_auth": "Ungültige Zugangsdaten oder Autorisierung von der Bank abgewiesen.",
+      "invalid_auth": "Ungültige Zugangsdaten oder Autorisierung von der Bank abgewiesen. Hinweis: Nach 3 falschen PIN-Versuchen sperren Banken oft vorübergehend den Online-Zugang.",
+      "invalid_server_url": "Die FinTS-Server-URL muss mit https:// beginnen (unverschlüsseltes http:// wird aus Sicherheitsgründen blockiert).",
+      "invalid_redirect_url": "Die Redirect-URL muss mit https:// (oder http://localhost für lokale Callbacks) beginnen.",
+      "no_bank_found": "Keine passende Bank gefunden. Wähle Manuell / Andere Bank, Andere europäische Bank (PSD2) oder gehe zurück zur Suche.",
       "invalid_key": "Ungültiger RSA Private Key (.pem). Bitte eine gültige unverschlüsselte PEM-Datei von Enable Banking hochladen.",
       "missing_app_id": "Application ID erforderlich (Datei als UUID.pem belassen oder manuell eingeben).",
       "sandbox_no_bank": "Deine Enable-Banking-App befindet sich im Sandbox-Modus (es wurden nur Mock-ASPSP-/Testbanken geliefert). Stelle die App im Enable Banking Control Panel auf Production um und lade den Production-.pem-Key hoch.",
@@ -181,7 +195,7 @@
           "mariadb_port": "MariaDB Port",
           "mariadb_database": "MariaDB Datenbank",
           "mariadb_user": "MariaDB Benutzername",
-          "REDACTED_SECRET_13436": "MariaDB Passwort"
+          "mariadb_password": "MariaDB Passwort (leer lassen um bestehendes zu behalten)"
         }
       }
     }

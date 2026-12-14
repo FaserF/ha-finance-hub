@@ -33,7 +33,8 @@ A unified, privacy-focused Home Assistant **Finance & Banking Hub** (`finance_hu
 
 ## ✨ Features
 
-- **Direct Bank Connection**: Communicates directly via HTTPS FinTS/HBCI endpoints. No third-party data aggregators (Plaid, Tink, Klarna) and no recurring fees.
+- **Direct FinTS & Multi-Broker Connections**: Communicates directly via HTTPS with FinTS 3.0/HBCI banks and native broker APIs (Trade Republic, Trading 212, Alpaca), or via Enable Banking for European PSD2 Open Banking.
+- **Universal Search Onboarding**: Type an IBAN, 8-digit BLZ, or bank/broker name in a single search box — BLZ, FinTS HTTPS URL, and bank-specific login hints are auto-filled automatically.
 - **Multi-Account Support**: Automatically detects and creates sensors for all SEPA accounts associated with your login (checking, savings, money market).
 - **Accurate Balances**: Real-time monetary sensors with currency support (`EUR`) and `total` state class for long-term statistics and Energy/Finance dashboards.
 - **Aggregated Total Balance**: Automatically tracks the cumulative balance across all accounts at a financial institution.
@@ -42,7 +43,7 @@ A unified, privacy-focused Home Assistant **Finance & Banking Hub** (`finance_hu
 - **On-Demand Synchronization**: Button entity and `finance_hub.sync` service to refresh data outside scheduled intervals.
 - **Privacy Masking**: IBANs are masked (`DE89 **** **** **** **12 34`) and credentials (PIN, login) are scrubbed from diagnostics and logs.
 - **Native Trade Republic & Multi-Broker Hub**: Built-in **Native Trade Republic API** (App Push / 2FA, `tr_refresh` restart-survival, full Depot, Savings Plans, Tax Exemption) plus automatic migration from legacy `ha-traderepublic` and auto-discovery of `trading212`.
-- **Finance Copilot UI**: Unified sidebar panel & Lovelace dashboard cards for Net Worth, Portfolio Allocation, Cashflow, Connected Institutions, and inline Trade Republic Re-Auth.
+- **Finance Copilot PLUS UI**: Native embedded Home Assistant sidebar panel with interactive Net Worth & Performance charts, Portfolio X-Ray (Regions/Countries/Sectors/Currencies/Top Holdings/TER), Cash & Interest Hub, Cashflow/Budgets/Subscriptions, and inline Accounts/CSV Import manager.
 - **Persistent History & CSV Backfill**: Stores deduplicated transactions and daily net-worth snapshots in `.storage/`, with CSV/JSON import (`ing_csv`, `revolut_csv`, `generic_csv`, `json`) and manual external accounts (e.g., Revolut, cash, loans).
 - **Cashflow & Portfolio Analytics**: Computes monthly income, expenses, balance, savings rate, internal-transfer deduplication, recurring subscription detection, monthly budgets, asset-class breakdowns (ETFs, Stocks, Crypto), and Top/Flop movers.
 - **Asynchronous Architecture**: Fully non-blocking execution using Home Assistant's executor pool to safeguard the event loop.
@@ -284,9 +285,13 @@ Configure custom transaction categorization rules, monthly category budgets, and
 
 ## 🔒 Security & Privacy
 
-- **Zero Cloud Intermediaries**: All TLS sessions terminate directly between your local Home Assistant instance and your financial institution.
-- **Credentials Protection**: Passwords and PINs are encrypted using Home Assistant's secure storage and are never exposed in state attributes or frontend interfaces.
-- **Masked Diagnostics**: Integration diagnostic dumps automatically redact PINs, passwords, logins, and middle IBAN segments.
+Because this integration handles sensitive banking and brokerage credentials, we document all security properties, storage mechanics, external connections, and known concerns **transparently without omissions**.
+
+- **Storage Reality**: Home Assistant stores config entries (`.storage/core.config_entries`) and history/cache files as **unencrypted plaintext JSON** on disk. Protect your HA host with full-disk encryption, MFA, and encrypted backups.
+- **Network Transparency**: FinTS 3.0 connects directly via enforced `https://` to your bank. PSD2 Open Banking routes through **Enable Banking** (a licensed PSD2 intermediary) using short-lived 5-minute RS256 JWTs. Optional Portfolio X-Ray queries held ISINs on `justetf.com`.
+- **Hardening & Redaction**: Diagnostics scrub all provider secrets (PINs, API keys, private keys, tokens, passwords). IBANs and account numbers are masked (`DE89 **** **** **** **12 34`) in entity attributes and logs. Live order actions require explicit `confirm_live: true`.
+
+👉 **Read the full, transparent security assessment, data-flow matrix, threat model, and hardening checklist in [SECURITY.md](SECURITY.md).**
 
 ---
 

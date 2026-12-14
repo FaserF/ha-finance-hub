@@ -21,6 +21,8 @@ from .const import (
     CONNECTION_TYPE_TR_NATIVE,
     DOMAIN,
 )
+from .helpers import mask_iban, mask_phone
+from .history_store import parse_csv_transactions
 from .hub_coordinator import HUB_COORDINATOR_KEY
 from .providers import (
     CONNECTION_TYPE_ALPACA,
@@ -117,9 +119,10 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
             if ctype == CONNECTION_TYPE_TR_NATIVE:
                 cdata = (getattr(coord, "data", None) or {}) if coord else {}
                 keeper = domain_data.get(f"{entry.entry_id}_tr_keeper")
+                masked_phone = mask_phone(entry.data.get(CONF_TR_PHONE_NUMBER, ""))
                 tr_status = {
                     "entry_id": entry.entry_id,
-                    "phone_number": str(entry.data.get(CONF_TR_PHONE_NUMBER, "")),
+                    "phone_number": masked_phone,
                     "has_session": bool(entry.data.get(CONF_TR_SESSION_TOKEN)),
                     "has_refresh": bool(entry.data.get(CONF_TR_REFRESH_TOKEN)),
                     "session_ttl": _jwt_ttl(entry.data.get(CONF_TR_SESSION_TOKEN)),
@@ -131,7 +134,7 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
                 }
                 accounts.append(
                     {
-                        "name": f"Trade Republic Cash ({entry.data.get(CONF_TR_PHONE_NUMBER, '')})",
+                        "name": f"Trade Republic Cash ({masked_phone})" if masked_phone else "Trade Republic Cash",
                         "bank": "Trade Republic",
                         "type": ctype,
                         "balance": float(cdata.get("available_cash") or 0),
@@ -189,9 +192,15 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
                 continue
             bank = str(cdata.get("bank_name") or entry.title or "FinTS")
             for acc in (coord.data.get("accounts") or {}).values():
+                acc_label = str(
+                    acc.get("product_name")
+                    or acc.get("name")
+                    or mask_iban(acc.get("iban"))
+                    or "Account"
+                )
                 accounts.append(
                     {
-                        "name": str(acc.get("name") or acc.get("iban") or "Account"),
+                        "name": acc_label,
                         "bank": bank,
                         "type": ctype,
                         "balance": float(acc.get("balance") or 0),
@@ -201,15 +210,29 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
                 )
 
         snapshots = hub.history_store.get_recent_snapshots(365)
-        txs = hub.history_store.get_all_transactions()[:100]
+        txs = hub.history_store.get_all_transactions()[:200]
+        manual_accounts = [
+            {
+                **acc,
+                "iban": mask_iban(acc.get("iban")) if acc.get("iban") else "",
+            }
+            for acc in (hub.history_store.data.get("manual_accounts") or {}).values()
+            if isinstance(acc, dict)
+        ]
         connection.send_result(
             msg["id"],
             {
                 "portfolio": data.get("portfolio", {}),
                 "analytics": data.get("analytics", {}),
                 "xray": data.get("xray", {}),
+                "inflation_source": data.get("inflation_source", ""),
                 "snapshots": snapshots,
                 "accounts": accounts,
+                "manual_accounts": manual_accounts,
+                "category_rules": list(
+                    hub.history_store.data.get("category_rules") or []
+                ),
+                "budgets": dict(hub.history_store.data.get("budgets") or {}),
                 "connections": connections,
                 "traderepublic": tr_status,
                 "transactions": txs,
@@ -363,9 +386,170 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
             await hub.async_recompute()
         connection.send_result(msg["id"], {"ok": True})
 
+    @websocket_api.websocket_command(
+        {
+            "type": "finance_hub/upsert_manual_account",
+            vol.Required("account_id"): str,
+            vol.Required("name"): str,
+            vol.Required("balance"): vol.Coerce(float),
+            vol.Optional("account_type", default="girokonto"): vol.In(
+                [
+                    "cash",
+                    "girokonto",
+                    "tagesgeld",
+                    "festgeld",
+                    "verrechnungskonto",
+                    "depot",
+                    "other",
+                ]
+            ),
+            vol.Optional("currency", default="EUR"): str,
+            vol.Optional("iban", default=""): str,
+            vol.Optional("interest_rate"): vol.Any(vol.Coerce(float), str, None),
+        }
+    )
+    @websocket_api.require_admin
+    @websocket_api.async_response
+    async def ws_upsert_manual_account(
+        hass: HomeAssistant,
+        connection: websocket_api.ActiveConnection,
+        msg: dict[str, Any],
+    ) -> None:
+        hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
+        if hub is None:
+            connection.send_error(msg["id"], "not_ready", "Finance Hub is not loaded")
+            return
+        await hub.history_store.async_load()
+        hub.history_store.upsert_manual_account(
+            account_id=msg["account_id"].strip(),
+            name=msg["name"].strip(),
+            balance=float(msg["balance"]),
+            account_type=msg["account_type"],
+            currency=msg["currency"],
+            iban=msg["iban"],
+            interest_rate=msg.get("interest_rate"),
+        )
+        await hub.async_recompute()
+        connection.send_result(msg["id"], {"ok": True})
+
+    @websocket_api.websocket_command(
+        {
+            "type": "finance_hub/set_budget",
+            vol.Required("category"): str,
+            vol.Required("monthly_limit"): vol.Coerce(float),
+        }
+    )
+    @websocket_api.require_admin
+    @websocket_api.async_response
+    async def ws_set_budget(
+        hass: HomeAssistant,
+        connection: websocket_api.ActiveConnection,
+        msg: dict[str, Any],
+    ) -> None:
+        hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
+        if hub is None:
+            connection.send_error(msg["id"], "not_ready", "Finance Hub is not loaded")
+            return
+        await hub.history_store.async_load()
+        hub.history_store.set_budget(msg["category"], float(msg["monthly_limit"]))
+        await hub.async_recompute()
+        connection.send_result(msg["id"], {"ok": True})
+
+    @websocket_api.websocket_command(
+        {
+            "type": "finance_hub/set_category_rule",
+            vol.Required("pattern"): str,
+            vol.Required("category"): str,
+        }
+    )
+    @websocket_api.require_admin
+    @websocket_api.async_response
+    async def ws_set_category_rule(
+        hass: HomeAssistant,
+        connection: websocket_api.ActiveConnection,
+        msg: dict[str, Any],
+    ) -> None:
+        hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
+        if hub is None:
+            connection.send_error(msg["id"], "not_ready", "Finance Hub is not loaded")
+            return
+        await hub.history_store.async_load()
+        hub.history_store.set_category_rule(msg["pattern"], msg["category"])
+        await hub.async_recompute()
+        connection.send_result(msg["id"], {"ok": True})
+
+    @websocket_api.websocket_command(
+        {
+            "type": "finance_hub/set_asset_override",
+            vol.Required("identifier"): str,
+            vol.Required("asset_class"): vol.In(["etf", "stock", "crypto", "other"]),
+        }
+    )
+    @websocket_api.require_admin
+    @websocket_api.async_response
+    async def ws_set_asset_override(
+        hass: HomeAssistant,
+        connection: websocket_api.ActiveConnection,
+        msg: dict[str, Any],
+    ) -> None:
+        hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
+        if hub is None:
+            connection.send_error(msg["id"], "not_ready", "Finance Hub is not loaded")
+            return
+        await hub.history_store.async_load()
+        hub.history_store.set_asset_override(msg["identifier"], msg["asset_class"])
+        await hub.async_recompute()
+        connection.send_result(msg["id"], {"ok": True})
+
+    @websocket_api.websocket_command(
+        {
+            "type": "finance_hub/import_transactions",
+            vol.Required("account_id"): str,
+            vol.Optional("source_type", default="generic_csv"): vol.In(
+                ["ing_csv", "revolut_csv", "generic_csv", "json"]
+            ),
+            vol.Required("csv_content"): str,
+        }
+    )
+    @websocket_api.require_admin
+    @websocket_api.async_response
+    async def ws_import_transactions(
+        hass: HomeAssistant,
+        connection: websocket_api.ActiveConnection,
+        msg: dict[str, Any],
+    ) -> None:
+        hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
+        if hub is None:
+            connection.send_error(msg["id"], "not_ready", "Finance Hub is not loaded")
+            return
+        raw_content = str(msg["csv_content"])
+        if len(raw_content.encode("utf-8")) > 5 * 1024 * 1024:
+            connection.send_error(
+                msg["id"], "payload_too_large", "Import content exceeds 5 MB limit"
+            )
+            return
+        await hub.history_store.async_load()
+        parsed = parse_csv_transactions(
+            raw_content,
+            source_type=msg["source_type"],
+            account_id=msg["account_id"],
+        )
+        added = hub.history_store.upsert_transactions(
+            msg["account_id"], parsed, source=msg["source_type"]
+        )
+        await hub.async_recompute()
+        connection.send_result(
+            msg["id"], {"ok": True, "parsed": len(parsed), "added": added}
+        )
+
     websocket_api.async_register_command(hass, ws_copilot_snapshot)
     websocket_api.async_register_command(hass, ws_sync_now)
     websocket_api.async_register_command(hass, ws_tr_login_init)
     websocket_api.async_register_command(hass, ws_tr_login_verify)
     websocket_api.async_register_command(hass, ws_tr_set_cookie)
+    websocket_api.async_register_command(hass, ws_upsert_manual_account)
+    websocket_api.async_register_command(hass, ws_set_budget)
+    websocket_api.async_register_command(hass, ws_set_category_rule)
+    websocket_api.async_register_command(hass, ws_set_asset_override)
+    websocket_api.async_register_command(hass, ws_import_transactions)
     hass.data[DATA_WS_REGISTERED] = True

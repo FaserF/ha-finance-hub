@@ -24,7 +24,7 @@ from .const import (
     DEFAULT_PRODUCT_ID,
     DEFAULT_TRANSACTION_DAYS,
 )
-from .helpers import fetch_fints_bank_extras, normalize_fints_tx
+from .helpers import fetch_fints_bank_extras, mask_iban, normalize_fints_tx
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -491,7 +491,9 @@ class FinTSClient:
                 break
 
         if target_account is None:
-            raise HomeAssistantError(f"Account with IBAN/Number {iban} not found.")
+            raise HomeAssistantError(
+                f"Account matching {mask_iban(iban)} not found."
+            )
 
         raw_txs = client.get_transactions(
             target_account,
@@ -560,7 +562,7 @@ class FinTSClient:
 
         if target_account is None:
             raise HomeAssistantError(
-                f"Depot / Holdings account '{account_identifier}' not found."
+                f"Depot / Holdings account '{mask_iban(account_identifier)}' not found."
             )
 
         raw_holdings = client.get_holdings(target_account)
@@ -596,5 +598,5 @@ class FinTSClient:
                 self._sync_get_holdings, account_identifier
             )
         except Exception as err:
-            _LOGGER.error("Holdings fetch failed (%s): %s", account_identifier, err)
+            _LOGGER.error("Holdings fetch failed: %s", err)
             raise HomeAssistantError(f"Holdings error: {err}") from err

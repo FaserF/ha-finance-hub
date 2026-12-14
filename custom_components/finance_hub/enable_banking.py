@@ -19,7 +19,7 @@ from .const import DEFAULT_FETCH_TRANSACTIONS, DEFAULT_TRANSACTION_DAYS
 _LOGGER = logging.getLogger(__name__)
 
 ENABLE_BANKING_API_URL = "https://api.enablebanking.com"
-JWT_TTL_SECONDS = 82800  # 23h (< 24h Enable Banking cap)
+JWT_TTL_SECONDS = 300  # 5m short-lived per-request JWT
 _MAX_TX_PAGES = 20
 
 # Prefer interim available (ITAV) over closing booked (CLBD)

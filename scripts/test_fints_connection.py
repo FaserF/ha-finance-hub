@@ -63,11 +63,15 @@ def main() -> None:
 
     args = parser.parse_args()
 
+    if not str(args.server).strip().lower().startswith("https://"):
+        print("[SECURITY ERROR] FinTS server URL must use https://")
+        sys.exit(2)
+
     pin = args.pin
     if not pin:
-        pin = getpass.getpass(f"Enter PIN for {args.login} @ BLZ {args.blz}: ")
+        pin = getpass.getpass("Enter online banking PIN: ")
 
-    print(f"\nConnecting to {args.server} for BLZ {args.blz}...")
+    print("\nConnecting to configured FinTS HTTPS server...")
 
     client = FinTS3PinTanClient(
         bank_identifier=args.blz,
@@ -88,15 +92,10 @@ def main() -> None:
             try:
                 bal = client.get_balance(acc)
                 if bal and hasattr(bal, "amount"):
-                    amt = (
-                        bal.amount.amount
-                        if hasattr(bal.amount, "amount")
-                        else bal.amount
-                    )
                     curr = getattr(bal.amount, "currency", "EUR")
-                    print(f"       Balance: {amt} {curr}")
-            except Exception as b_err:
-                print(f"       Balance could not be fetched: {b_err}")
+                    print(f"       Balance retrieved ({curr})")
+            except Exception:
+                print("       Balance could not be fetched.")
 
     except (FinTSClientPINError, FinTSClientTemporaryAuthError) as err:
         print(f"[AUTH ERROR] Invalid credentials or PIN: {err}")

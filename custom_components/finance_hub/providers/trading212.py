@@ -15,7 +15,7 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import (
     CoordinatorEntity,
@@ -48,7 +48,8 @@ class Trading212Client:
         env: str = "live",
     ) -> None:
         self._session = session
-        self._base = T212_URLS.get(env, T212_URLS["live"])
+        self.env = env if env in T212_URLS else "live"
+        self._base = T212_URLS[self.env]
         token = base64.b64encode(f"{api_key}:{api_secret}".encode()).decode()
         self._headers = {
             "Authorization": f"Basic {token}",
@@ -105,10 +106,20 @@ class Trading212Client:
             "currency": "EUR",
         }
 
-    async def cancel_order(self, order_id: str) -> None:
+    def _guard_demo_or_confirmed(self, confirm_live: bool) -> None:
+        if self.env == "live" and not confirm_live:
+            raise HomeAssistantError(
+                "Trading 212 order cancellation on live accounts requires confirm_live=true."
+            )
+
+    async def cancel_order(
+        self, order_id: str, *, confirm_live: bool = False
+    ) -> None:
+        self._guard_demo_or_confirmed(confirm_live)
         await self._request("DELETE", f"/api/v0/equity/orders/{order_id}")
 
-    async def cancel_all_orders(self) -> int:
+    async def cancel_all_orders(self, *, confirm_live: bool = False) -> int:
+        self._guard_demo_or_confirmed(confirm_live)
         orders = await self._request("GET", "/api/v0/equity/orders")
         if not isinstance(orders, list):
             return 0
@@ -116,7 +127,7 @@ class Trading212Client:
         for o in orders:
             oid = o.get("id") if isinstance(o, dict) else None
             if oid is not None:
-                await self.cancel_order(str(oid))
+                await self.cancel_order(str(oid), confirm_live=confirm_live)
                 count += 1
         return count
 

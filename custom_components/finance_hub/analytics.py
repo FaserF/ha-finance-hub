@@ -164,6 +164,22 @@ def is_internal_transfer(
     return any(kw in haystack for kw in INTERNAL_TRANSFER_KEYWORDS)
 
 
+_MAX_RULE_PATTERN_LEN = 128
+_UNSAFE_REGEX_RE = re.compile(r"\([^)]*[+*][^)]*\)[+*{]|(\.\*){2,}")
+
+
+def _rule_matches(pattern: str, haystack: str) -> bool:
+    """Safely match a user category rule against transaction text without ReDoS."""
+    if not pattern or len(pattern) > _MAX_RULE_PATTERN_LEN:
+        return False
+    if _UNSAFE_REGEX_RE.search(pattern):
+        return pattern in haystack
+    try:
+        return bool(re.search(pattern, haystack))
+    except re.error:
+        return pattern in haystack
+
+
 def categorize_transaction(
     tx: dict[str, Any],
     custom_rules: list[dict[str, str]] | None = None,
@@ -176,12 +192,8 @@ def categorize_transaction(
         category = str(rule.get("category") or "").strip()
         if not pattern or not category:
             continue
-        try:
-            if re.search(pattern, haystack):
-                return category
-        except re.error:
-            if pattern in haystack:
-                return category
+        if _rule_matches(pattern, haystack):
+            return category
 
     for category, keywords in DEFAULT_CATEGORY_RULES:
         if any(kw in haystack for kw in keywords):

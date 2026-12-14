@@ -4,9 +4,47 @@ from __future__ import annotations
 
 import io
 import logging
+import re
 import tarfile
 from dataclasses import dataclass
 from urllib.parse import unquote
+
+_DE_IBAN_RE = re.compile(r"^DE\d{2}(\d{8})\d{10}$")
+_BLZ_RE = re.compile(r"^\d{8}$")
+
+
+def extract_blz_from_iban(raw: str) -> str | None:
+    """Extract an 8-digit German BLZ from an IBAN or bare 8-digit BLZ string."""
+    cleaned = re.sub(r"\s+", "", str(raw or "")).upper()
+    if _BLZ_RE.match(cleaned):
+        return cleaned
+    m = _DE_IBAN_RE.match(cleaned)
+    if m:
+        return m.group(1)
+    return None
+
+
+def get_bank_login_hint(bank_code: str = "", bank_name: str = "", server: str = "") -> str:
+    """Return a concise, beginner-friendly login hint for common German banks."""
+    code = str(bank_code or "").strip()
+    hay = f"{bank_name} {server}".lower()
+    if code == "50010517" or "ing-diba" in hay or "ing." in hay:
+        return "ING: Enter your 10-digit Zugangsnummer (account number without leading zeros) and your 5-digit PIN."
+    if code == "12030000" or "dkb" in hay:
+        return "DKB: Enter your DKB Anmeldename (login name) and online banking password."
+    if "sparkasse" in hay or "s-fints-pt" in hay or code == "50050201":
+        return "Sparkasse: Enter your Anmeldename or Legitimations-ID (16 digits) and your online banking PIN."
+    if "atruvia" in hay or any(k in hay for k in ("volksbank", "raiffeisen", "vr-", "gls", "psd", "triodos", "meine bank")):
+        return "Volksbank / Atruvia: Enter your VR-NetKey or Alias and your online banking PIN."
+    if code in ("10070000", "10077777") or "deutsche-bank" in hay or "norisbank" in hay:
+        return "Deutsche Bank / Norisbank: Use Filiale (3 digits) + Kontonummer (7 digits) + Unterkonto (2 digits) as login."
+    if code == "10040000" or "commerzbank" in hay:
+        return "Commerzbank: Enter your Teilnehmernummer / Benutzername and your online banking PIN."
+    if code == "10010010" or "postbank" in hay:
+        return "Postbank: Enter your Postbank ID (not your account number) and password."
+    if code == "76030080" or "consorsbank" in hay:
+        return "Consorsbank: Enter your 9-digit Kontonummer and your online banking PIN."
+    return "Use your online banking Login / Username / Legitimations-ID / VR-NetKey (usually NOT your IBAN)."
 
 import aiohttp
 from homeassistant.core import HomeAssistant
@@ -354,7 +392,7 @@ def parse_aqbanking_de_archive(raw_bytes: bytes) -> dict[str, FinTSBankPreset]:
     member = tar.extractfile("de/banks.data")
     if member is None:
         return {}
-    text = member.read().decode("utf-8", errors="replace")
+    text = member.read(10 * 1024 * 1024).decode("utf-8", errors="replace")
     parsed: dict[str, FinTSBankPreset] = {}
     blz = ""
     name = ""

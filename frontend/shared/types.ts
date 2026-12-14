@@ -1,6 +1,7 @@
 export interface HassLike {
   callWS<T = unknown>(msg: Record<string, unknown>): Promise<T>;
   states?: Record<string, { state: string; attributes: Record<string, unknown> }>;
+  user?: { is_admin?: boolean; name?: string };
 }
 
 export interface SnapshotPoint {
@@ -8,6 +9,9 @@ export interface SnapshotPoint {
   net_worth: number;
   total_cash?: number;
   total_depot?: number;
+  etfs_total?: number;
+  stocks_total?: number;
+  crypto_total?: number;
 }
 
 export interface TRStatus {
@@ -23,6 +27,78 @@ export interface TRStatus {
   savings_plans_count: number;
 }
 
+export interface PositionItem {
+  id?: string;
+  name?: string;
+  isin?: string;
+  ticker?: string;
+  broker?: string;
+  asset_class?: string;
+  quantity?: number;
+  current_price?: number;
+  market_value?: number;
+  value?: number;
+  invested?: number;
+  profit_loss?: number;
+  profit_loss_percent?: number;
+  gain_pct?: number;
+  currency?: string;
+}
+
+export interface XRayDimensionItem {
+  label: string;
+  value: number;
+  pct: number;
+  positions?: Array<{ name?: string; isin?: string; value?: number }>;
+}
+
+export interface XRayData {
+  enabled?: boolean;
+  regions?: XRayDimensionItem[];
+  countries?: XRayDimensionItem[];
+  sectors?: XRayDimensionItem[];
+  currencies?: XRayDimensionItem[];
+  top_holdings?: Array<{ name: string; weight_pct: number; value?: number }>;
+  weighted_ter?: number | null;
+  performance_risk?: {
+    cagr_pct?: number | null;
+    twror_pct?: number | null;
+    volatility_1y_pct?: number | null;
+    sharpe_ratio?: number | null;
+    max_drawdown_pct?: number | null;
+    return_30d_pct?: number | null;
+    return_ytd_pct?: number | null;
+  };
+  [key: string]: unknown;
+}
+
+export interface BudgetBucket {
+  limit: number;
+  spent: number;
+  remaining: number;
+  percent_used: number;
+}
+
+export interface CashAccountItem {
+  name: string;
+  broker?: string;
+  account_type?: string;
+  balance: number;
+  currency?: string;
+  interest_rate?: number | null;
+}
+
+export interface ManualAccountItem {
+  id: string;
+  name: string;
+  balance: number;
+  type: string;
+  currency: string;
+  iban?: string;
+  interest_rate?: number | string | null;
+  updated_at?: string;
+}
+
 export interface CopilotSnapshot {
   portfolio: {
     total_net_worth: number;
@@ -31,20 +107,67 @@ export interface CopilotSnapshot {
     etfs_total: number;
     stocks_total: number;
     crypto_total: number;
-    all_positions?: Array<{ name?: string; isin?: string; value?: number; asset_class?: string; gain_pct?: number }>;
+    total_invested?: number;
+    unrealized_pnl?: number;
+    unrealized_pnl_percent?: number;
+    by_broker?: Record<string, number>;
+    girokonto_total?: number;
+    tagesgeld_total?: number;
+    festgeld_total?: number;
+    verrechnungskonto_total?: number;
+    ecb_deposit_rate?: number;
+    expected_annual_interest?: number;
+    expected_monthly_interest?: number;
+    weighted_cash_interest_rate?: number;
+    real_cash_yield_percent?: number;
+    inflation_rate?: number;
+    inflation_adjusted_net_worth?: number;
+    cash_accounts?: CashAccountItem[];
+    top_movers?: PositionItem[];
+    flop_movers?: PositionItem[];
+    all_positions?: PositionItem[];
     deduplicated_accounts?: string[];
   };
   analytics: {
+    income_30d?: number;
+    expenses_30d?: number;
+    net_cashflow_30d?: number;
+    savings_rate_30d?: number;
     monthly_income?: number;
     monthly_expenses?: number;
     savings_rate_pct?: number;
+    by_category?: Record<string, number>;
     categories?: Record<string, number>;
-    subscriptions?: Array<{ merchant?: string; amount?: number }>;
+    excluded_internal_transfers?: number;
+    budget_buckets?: Record<string, BudgetBucket>;
+    budgets?: Record<string, BudgetBucket>;
+    subscriptions?: Array<{
+      name?: string;
+      merchant?: string;
+      cadence?: string;
+      amount?: number;
+      monthly_cost?: number;
+      last_date?: string;
+    }>;
   };
-  xray: Record<string, unknown>;
+  xray: XRayData;
+  inflation_source?: string;
   snapshots: SnapshotPoint[];
   accounts: Array<{ name: string; bank: string; type: string; balance: number; currency: string; online: boolean }>;
+  manual_accounts?: ManualAccountItem[];
+  category_rules?: Array<{ pattern: string; category: string }>;
+  budgets?: Record<string, number>;
   connections?: Array<{ entry_id: string; title: string; type: string; online: boolean }>;
   traderepublic?: TRStatus | null;
-  transactions: Array<{ date?: string; purpose?: string; applicant?: string; amount?: number; category?: string }>;
+  transactions: Array<{
+    id?: string;
+    date?: string;
+    purpose?: string;
+    applicant_name?: string;
+    applicant?: string;
+    amount?: number;
+    currency?: string;
+    category?: string;
+    is_internal?: boolean;
+  }>;
 }

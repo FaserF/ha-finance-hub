@@ -103,14 +103,16 @@ async def async_web_login_init(
             _LOGGER.warning(
                 "Trade Republic v2 login rate-limited/rejected (%s): %s",
                 resp.status,
-                body,
+                err_code or "rate_limited",
             )
             raise CannotConnectError(
                 f"Trade Republic rejected login ({err_code or resp.status}); wait or use cookie fallback"
             )
         if resp.status >= 400:
             _LOGGER.warning(
-                "Trade Republic v2 login init failed (%s): %s", resp.status, body
+                "Trade Republic v2 login init failed (%s): %s",
+                resp.status,
+                err_code or "http_error",
             )
             raise CannotConnectError(
                 f"Login init failed with HTTP {resp.status}"
@@ -210,7 +212,7 @@ async def async_web_login_verify(
                 _LOGGER.warning(
                     "Trade Republic v2 authenticator verify rejected (%s): %s",
                     vresp.status,
-                    vbody,
+                    _extract_error_code(vbody) or "rejected",
                 )
                 raise InvalidAuthError("Invalid or expired 2FA code")
             if vresp.status >= 400:
@@ -229,7 +231,7 @@ async def async_web_login_verify(
             _LOGGER.warning(
                 "Trade Republic v2 login process check rejected (%s): %s",
                 resp.status,
-                err_code or body,
+                err_code or "rejected",
             )
             raise InvalidAuthError(
                 f"Login process rejected or expired ({err_code or resp.status})"

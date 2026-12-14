@@ -49,6 +49,26 @@ def mask_iban(iban: str | None) -> str:
     return " ".join(full[i : i + 4] for i in range(0, len(full), 4))
 
 
+def mask_login(login: str | None) -> str:
+    """Mask an online banking login/username for safe display and logging."""
+    val = str(login or "").strip()
+    if not val:
+        return ""
+    if len(val) <= 4:
+        return "****"
+    return f"{val[:2]}{'*' * max(2, len(val) - 4)}{val[-2:]}"
+
+
+def mask_phone(phone: str | None) -> str:
+    """Mask a phone number keeping only country prefix and last 2 digits."""
+    val = str(phone or "").strip()
+    if not val:
+        return ""
+    if len(val) <= 5:
+        return "****"
+    return f"{val[:3]}{'*' * max(3, len(val) - 5)}{val[-2:]}"
+
+
 def mask_sensitive_data(data: Any) -> Any:
     """Recursively scrub sensitive credentials (PIN, passwords, keys, sessions, IBANs) from data structures."""
     sensitive_keys = {
@@ -56,11 +76,31 @@ def mask_sensitive_data(data: Any) -> Any:
         "pin",
         "password",
         "passwd",
-        "REDACTED_SECRET_13436",
+        "mariadb_password",
+        "redacted_secret_13436",
         "token",
         "secret",
         "access_token",
         "refresh_token",
+        "session_token",
+        "tr_session_token",
+        "tr_refresh_token",
+        "phone_number",
+        "tr_phone_number",
+        "api_key",
+        "api_secret",
+        "api_key_id",
+        "api_secret_key",
+        "key_id",
+        "secret_key",
+        "email",
+        "ff_email",
+        "ff_password",
+        "ff_token",
+        "ff_refresh_token",
+        "wapi_token",
+        "auth_code",
+        "code",
         "private_key",
         "eb_private_key",
         "session_id",
@@ -128,7 +168,8 @@ def get_bank_device_info(entry: ConfigEntry | None = None, version: str = "", *,
                 bank_name = preset.label.split(" (", 1)[0].strip()
                 break
     if bank_name:
-        display_name = f"{bank_name} ({login})" if login else bank_name
+        masked_login = mask_login(login)
+        display_name = f"{bank_name} ({masked_login})" if masked_login else bank_name
     else:
         display_name = f"FinTS Bank ({bank_code})"
     website_url = resolve_bank_website_url(

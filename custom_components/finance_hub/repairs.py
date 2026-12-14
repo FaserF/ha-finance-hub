@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import hmac
 import logging
-import uuid
+import secrets
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
@@ -46,15 +47,16 @@ from .enable_banking_flow import DEFAULT_EB_REDIRECT_URL
 _LOGGER = logging.getLogger(__name__)
 
 
-def _extract_code(raw: str) -> str:
-    """Extract OAuth authorization code from a callback URL or raw code string."""
+def _extract_code_and_state(raw: str) -> tuple[str, str | None]:
+    """Extract OAuth authorization code and optional state from a callback URL or raw code string."""
     cleaned = raw.strip()
     if "code=" in cleaned:
         parsed = urlparse(cleaned)
         qs = parse_qs(parsed.query)
-        if qs.get("code"):
-            return str(qs["code"][0]).strip()
-    return cleaned
+        code = str(qs["code"][0]).strip() if qs.get("code") else cleaned
+        state = str(qs["state"][0]).strip() if qs.get("state") else None
+        return code, state
+    return cleaned, None
 
 
 class FinTSRepairFlow(RepairsFlow):
@@ -66,6 +68,7 @@ class FinTSRepairFlow(RepairsFlow):
         self._issue_id = issue_id
         self._entry_id = entry_id
         self._auth_url: str = ""
+        self._oauth_state: str = ""
         self._eb_client: EnableBankingClient | None = None
 
     def _get_entry(self) -> ConfigEntry | None:
@@ -103,9 +106,17 @@ class FinTSRepairFlow(RepairsFlow):
             )
 
         if user_input is not None:
-            code = _extract_code(str(user_input.get("eb_code") or ""))
+            code, returned_state = _extract_code_and_state(
+                str(user_input.get("eb_code") or "")
+            )
             if not code:
                 errors["eb_code"] = "missing_auth_code"
+            elif (
+                returned_state is not None
+                and self._oauth_state
+                and not hmac.compare_digest(returned_state, self._oauth_state)
+            ):
+                errors["base"] = "invalid_auth"
             else:
                 try:
                     sess = await self._eb_client.async_create_session(code)
@@ -132,9 +143,10 @@ class FinTSRepairFlow(RepairsFlow):
                 redirect_url = str(
                     entry.data.get(CONF_EB_REDIRECT_URL) or DEFAULT_EB_REDIRECT_URL
                 )
+                self._oauth_state = secrets.token_urlsafe(24)
                 self._auth_url = await self._eb_client.async_start_auth(
                     redirect_url=redirect_url,
-                    state=str(uuid.uuid4()),
+                    state=self._oauth_state,
                     valid_days=180,
                 )
             except Exception as err:
@@ -205,8 +217,8 @@ class FinTSRepairFlow(RepairsFlow):
             step_id="renew_fints",
             data_schema=vol.Schema(
                 {
-                    vol.Required(
-                        CONF_PIN, default=str(entry.data.get(CONF_PIN, ""))
+                    vol.Optional(
+                        CONF_PIN, default=""
                     ): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
                     vol.Optional(
                         CONF_TAN_MEDIUM,

@@ -26,6 +26,7 @@ from .const import (
     SERVICE_UPSERT_MANUAL_ACCOUNT,
 )
 from .coordinator import FinTSDataUpdateCoordinator
+from .helpers import mask_iban
 from .history_store import parse_csv_transactions
 from .hub_coordinator import HUB_COORDINATOR_KEY, FinTSPortfolioHubCoordinator
 from .providers.alpaca import AlpacaCoordinator
@@ -189,7 +190,7 @@ async def async_setup_services(hass: HomeAssistant) -> None:
 
         if not target_coordinator:
             raise HomeAssistantError(
-                f"No FinTS account matching IBAN '{iban}' found in active configurations."
+                f"No FinTS account matching '{mask_iban(iban)}' found in active configurations."
             )
 
         if hasattr(target_coordinator.client, "session_id"):
@@ -241,7 +242,7 @@ async def async_setup_services(hass: HomeAssistant) -> None:
 
         if not target_coordinator:
             raise HomeAssistantError(
-                f"No FinTS depot account matching '{account}' found in active configurations."
+                f"No FinTS depot account matching '{mask_iban(account)}' found in active configurations."
             )
 
         holdings = await target_coordinator.client.async_get_holdings(account)
@@ -274,10 +275,26 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         content = call.data.get("csv_content")
         file_path = call.data.get("file_path")
         if not content and file_path:
-            path = Path(file_path)
-            if not path.is_file():
-                raise HomeAssistantError(f"Import file not found: {file_path}")
-            content = await hass.async_add_executor_job(path.read_text, "utf-8")
+            max_import_bytes = 10 * 1024 * 1024  # 10 MB
+
+            def _read_allowed_file(raw_path: str) -> str:
+                resolved = Path(raw_path).resolve()
+                is_allowed = getattr(hass.config, "is_allowed_path", None)
+                if callable(is_allowed) and not is_allowed(str(resolved)):
+                    raise HomeAssistantError(
+                        "Import file path is not in Home Assistant's allowlist_external_dirs."
+                    )
+                if not resolved.is_file():
+                    raise HomeAssistantError("Import file not found.")
+                if resolved.stat().st_size > max_import_bytes:
+                    raise HomeAssistantError(
+                        "Import file exceeds maximum allowed size (10 MB)."
+                    )
+                return resolved.read_text(encoding="utf-8")
+
+            content = await hass.async_add_executor_job(
+                _read_allowed_file, str(file_path)
+            )
         if not content:
             raise HomeAssistantError("Provide either 'csv_content' or 'file_path'.")
 
@@ -403,14 +420,19 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         coord = _resolve_provider_coord(
             hass, Trading212Coordinator, call.data.get("entry_id")
         )
-        await coord.client.cancel_order(str(call.data["order_id"]))
+        await coord.client.cancel_order(
+            str(call.data["order_id"]),
+            confirm_live=bool(call.data.get("confirm_live", False)),
+        )
         await coord.async_request_refresh()
 
     async def async_handle_t212_cancel_all(call: ServiceCall) -> None:
         coord = _resolve_provider_coord(
             hass, Trading212Coordinator, call.data.get("entry_id")
         )
-        await coord.client.cancel_all_orders()
+        await coord.client.cancel_all_orders(
+            confirm_live=bool(call.data.get("confirm_live", False))
+        )
         await coord.async_request_refresh()
 
     async def async_handle_alpaca_place(call: ServiceCall) -> None:
@@ -458,14 +480,23 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         "trading212_cancel_order",
         async_handle_t212_cancel,
         schema=vol.Schema(
-            {vol.Required("order_id"): cv.string, vol.Optional("entry_id"): cv.string}
+            {
+                vol.Required("order_id"): cv.string,
+                vol.Optional("entry_id"): cv.string,
+                vol.Optional("confirm_live", default=False): cv.boolean,
+            }
         ),
     )
     hass.services.async_register(
         DOMAIN,
         "trading212_cancel_all_orders",
         async_handle_t212_cancel_all,
-        schema=vol.Schema({vol.Optional("entry_id"): cv.string}),
+        schema=vol.Schema(
+            {
+                vol.Optional("entry_id"): cv.string,
+                vol.Optional("confirm_live", default=False): cv.boolean,
+            }
+        ),
     )
     hass.services.async_register(
         DOMAIN,

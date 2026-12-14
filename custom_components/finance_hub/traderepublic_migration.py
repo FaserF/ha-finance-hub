@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import logging
+import os
 from typing import Any
 
+import aiohttp
 from homeassistant.config_entries import ConfigEntryDisabler
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers import storage
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import (
     CONF_CONNECTION_TYPE,
@@ -24,6 +27,7 @@ from .const import (
     DEFAULT_TR_SCAN_INTERVAL,
     DOMAIN,
 )
+from .helpers import mask_phone
 
 _LOGGER = logging.getLogger(__name__)
 _MIGRATED_KEY = "_tr_entries_migrated"
@@ -110,26 +114,13 @@ async def async_migrate_legacy_traderepublic(hass: HomeAssistant) -> int:
         existing_phones.add(phone)
         migrated += 1
         _LOGGER.info(
-            "Migrated legacy traderepublic entry %s (%s) into fints and disabled old entry",
+            "Migrated legacy traderepublic entry %s (%s) into finance_hub and disabled old entry",
             tr_entry.entry_id,
-            phone,
+            mask_phone(phone),
         )
 
     return migrated
 
-"""Automatic migration from the legacy traderepublic Home Assistant add-on into FinTS."""
-
-from __future__ import annotations
-
-import logging
-import os
-from typing import Any
-
-import aiohttp
-from homeassistant.core import HomeAssistant
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
-
-_LOGGER = logging.getLogger(__name__)
 
 LEGACY_TRADEREPUBLIC_SLUGS = (
     "605cee21_traderepublic",

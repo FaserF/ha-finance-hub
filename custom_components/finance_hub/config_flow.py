@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from typing import Any
+from urllib.parse import urlparse
 
 import voluptuous as vol
 from homeassistant import config_entries
@@ -19,6 +20,11 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 from homeassistant.helpers.update_coordinator import UpdateFailed
+
+try:
+    from homeassistant.data_entry_flow import section as _flow_section
+except ImportError:  # pragma: no cover - older HA fallback
+    _flow_section = None
 
 from .client import FinTSClient
 from .const import (
@@ -44,7 +50,10 @@ from .fints_banks import (
     PSD2_ASPSP_NAMES,
     PSD2_BANK_PRESETS,
     async_get_fints_bank_map,
+    extract_blz_from_iban,
+    get_bank_login_hint,
 )
+from .helpers import mask_login
 from .options_flow import FinTSOptionsFlowHandler  # noqa: F401
 from .providers import (
     CONNECTION_TYPE_ALPACA,
@@ -71,6 +80,7 @@ class FinTSConfigFlow(
         self._reauth_entry: config_entries.ConfigEntry | None = None
         self._fints_preset_blz: str = ""
         self._fints_preset_server: str = ""
+        self._fints_preset_name: str = ""
         self._eb_preset_bank: str = ""
         self._eb_preset_country: str = "DE"
         self._eb_data: dict[str, Any] = {}
@@ -97,50 +107,123 @@ class FinTSConfigFlow(
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.ConfigFlowResult:
-        """Let the user select any supported bank (FinTS 3.0 or PSD2) first."""
+        """Single-step universal search box: type an IBAN, BLZ, or bank/broker name."""
         bank_map = await async_get_fints_bank_map(self.hass)
         psd2_map = {p.key: p for p in PSD2_BANK_PRESETS}
+        broker_quick_picks = [
+            SelectOptionDict(
+                value="psd2_traderepublic",
+                label="⭐ Trade Republic (Native API / Depot & Cash)",
+            ),
+            SelectOptionDict(
+                value="native_trading212",
+                label="⭐ Trading 212 (Native API / Depot & Pies)",
+            ),
+            SelectOptionDict(
+                value="native_alpaca",
+                label="⭐ Alpaca Markets (Native API / Paper & Live)",
+            ),
+            SelectOptionDict(
+                value="native_finanzfluss",
+                label="⭐ Finanzfluss Copilot (Multi-Bank Aggregator)",
+            ),
+        ]
+        popular_keys = (
+            "ing",
+            "dkb",
+            "sparkasse",
+            "volksbank",
+            "commerzbank",
+            "deutsche_bank",
+            "postbank",
+            "consorsbank",
+            "psd2_revolut",
+            "psd2_n26",
+            "psd2_c24",
+        )
         regular_banks = sorted(
             [
                 *[p for k, p in bank_map.items() if k != "manual"],
-                *[p for p in PSD2_BANK_PRESETS if p.key != "psd2_other"],
+                *[
+                    p
+                    for p in PSD2_BANK_PRESETS
+                    if p.key not in ("psd2_other", "psd2_traderepublic")
+                ],
             ],
             key=lambda p: p.label.lower(),
         )
-        all_banks = [
-            *regular_banks,
-            psd2_map["psd2_other"],
-            bank_map["manual"],
+        popular_opts: list[SelectOptionDict] = list(broker_quick_picks)
+        seen_keys = {o["value"] for o in popular_opts}
+        for pk in popular_keys:
+            preset_obj = bank_map.get(pk) or psd2_map.get(pk)
+            if preset_obj is not None and pk not in seen_keys:
+                popular_opts.append(
+                    SelectOptionDict(value=pk, label=f"⭐ {preset_obj.label}")
+                )
+                seen_keys.add(pk)
+        remaining_opts = [
+            SelectOptionDict(value=p.key, label=p.label)
+            for p in regular_banks
+            if p.key not in seen_keys
         ]
+        all_opts = [
+            *popular_opts,
+            *remaining_opts,
+            SelectOptionDict(
+                value="psd2_other", label=psd2_map["psd2_other"].label
+            ),
+            SelectOptionDict(value="manual", label=bank_map["manual"].label),
+        ]
+
         if user_input is not None:
             key = str(user_input.get("bank_selection", "")).strip()
             if key == "__back__":
                 return await self.async_step_user(None)
-            if key == "native_trading212":
+            q_low = key.lower()
+            if key == "native_trading212" or q_low in ("trading 212", "trading212", "t212"):
                 return await self.async_step_trading212()
-            if key == "native_alpaca":
+            if key == "native_alpaca" or q_low in ("alpaca", "alpaca markets"):
                 return await self.async_step_alpaca()
-            if key == "native_finanzfluss":
+            if key == "native_finanzfluss" or q_low in ("finanzfluss", "finanzfluss copilot"):
                 return await self.async_step_finanzfluss()
+            if key == "psd2_traderepublic" or q_low in ("trade republic", "traderepublic", "tr"):
+                self._eb_preset_bank = "Trade Republic"
+                self._eb_preset_country = "DE"
+                return await self.async_step_tr_hint()
             if key in psd2_map:
                 p = psd2_map[key]
                 self._eb_preset_bank = PSD2_ASPSP_NAMES.get(key, "")
                 self._eb_preset_country = p.country
-                if key == "psd2_traderepublic":
-                    return await self.async_step_tr_hint()
                 return await self.async_step_eb_credentials()
             preset = bank_map.get(key) or FINTS_PRESET_MAP.get(key)
             if preset is not None:
                 self._fints_preset_blz = preset.bank_code
                 self._fints_preset_server = preset.server
+                self._fints_preset_name = preset.label.split(" (", 1)[0].strip()
                 return await self.async_step_fints_setup()
-            # ha-db_infoscreen-style search: filter matching banks or show Back + Manual/Other
-            q = key.lower()
+
+            # Smart IBAN or 8-digit BLZ auto-detection
+            detected_blz = extract_blz_from_iban(key)
+            if detected_blz:
+                blz_match = bank_map.get(f"blz_{detected_blz}") or next(
+                    (b for b in bank_map.values() if b.bank_code == detected_blz),
+                    None,
+                )
+                self._fints_preset_blz = detected_blz
+                if blz_match is not None:
+                    self._fints_preset_server = blz_match.server
+                    self._fints_preset_name = blz_match.label.split(" (", 1)[0].strip()
+                else:
+                    self._fints_preset_server = ""
+                    self._fints_preset_name = f"BLZ {detected_blz}"
+                return await self.async_step_fints_setup()
+
+            # DBF-style smart search: filter matching banks & brokers
             matches = sorted(
                 [
                     b
                     for b in regular_banks
-                    if q in b.label.lower() or q in b.bank_code.lower()
+                    if q_low in b.label.lower() or q_low in b.bank_code.lower()
                 ],
                 key=lambda b: b.label.lower(),
             )
@@ -149,15 +232,14 @@ class FinTSConfigFlow(
                 if m.key in psd2_map:
                     self._eb_preset_bank = PSD2_ASPSP_NAMES.get(m.key, "")
                     self._eb_preset_country = psd2_map[m.key].country
-                    if m.key == "psd2_traderepublic":
-                        return await self.async_step_tr_hint()
                     return await self.async_step_eb_credentials()
                 self._fints_preset_blz = m.bank_code
                 self._fints_preset_server = m.server
+                self._fints_preset_name = m.label.split(" (", 1)[0].strip()
                 return await self.async_step_fints_setup()
             back_opts = [
                 SelectOptionDict(value="__back__", label="← Back (Change Search)"),
-                *[SelectOptionDict(value=b.key, label=b.label) for b in matches],
+                *[SelectOptionDict(value=b.key, label=b.label) for b in matches[:40]],
                 SelectOptionDict(
                     value="psd2_other", label=psd2_map["psd2_other"].label
                 ),
@@ -179,17 +261,17 @@ class FinTSConfigFlow(
                         )
                     }
                 ),
+                errors={"base": "no_bank_found"} if not matches else {},
                 description_placeholders={
                     "docs_url": "https://github.com/FaserF/ha-fints#-supported-banks"
                 },
             )
 
-        opts = [SelectOptionDict(value=p.key, label=p.label) for p in all_banks]
         schema = vol.Schema(
             {
                 vol.Required("bank_selection", default="ing"): SelectSelector(
                     SelectSelectorConfig(
-                        options=opts,
+                        options=all_opts,
                         mode=SelectSelectorMode.DROPDOWN,
                         custom_value=True,
                     )
@@ -204,79 +286,125 @@ class FinTSConfigFlow(
             },
         )
 
+    @staticmethod
+    def _is_valid_https_url(url: str) -> bool:
+        parsed = urlparse(url.strip())
+        return parsed.scheme == "https" and bool(parsed.netloc)
+
     async def async_step_fints_setup(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.ConfigFlowResult:
-        """Handle FinTS 3.0 / HBCI credential setup."""
+        """Handle FinTS 3.0 / HBCI credential setup with auto-filled BLZ/URL & collapsible advanced section."""
         errors: dict[str, str] = {}
 
         if user_input is not None:
-            bank_code = str(user_input[CONF_BANK_CODE]).strip()
-            login = str(user_input[CONF_LOGIN]).strip()
-            pin = str(user_input[CONF_PIN]).strip()
-            server = str(user_input[CONF_SERVER]).strip()
-            customer_id = user_input.get(CONF_CUSTOMER_ID)
+            adv = user_input.get("advanced")
+            adv_dict = adv if isinstance(adv, dict) else {}
+            bank_code = str(
+                user_input.get(CONF_BANK_CODE)
+                or adv_dict.get(CONF_BANK_CODE)
+                or self._fints_preset_blz
+                or ""
+            ).strip()
+            login = str(user_input.get(CONF_LOGIN) or "").strip()
+            pin = str(user_input.get(CONF_PIN) or "").strip()
+            server = str(
+                user_input.get(CONF_SERVER)
+                or adv_dict.get(CONF_SERVER)
+                or self._fints_preset_server
+                or ""
+            ).strip()
+            customer_id = user_input.get(CONF_CUSTOMER_ID) or adv_dict.get(
+                CONF_CUSTOMER_ID
+            )
             if customer_id:
                 customer_id = str(customer_id).strip()
             product_id = str(
-                user_input.get(CONF_PRODUCT_ID) or DEFAULT_PRODUCT_ID
+                user_input.get(CONF_PRODUCT_ID)
+                or adv_dict.get(CONF_PRODUCT_ID)
+                or DEFAULT_PRODUCT_ID
             ).strip()
 
-            unique_id = f"{bank_code}_{login}"
-            await self.async_set_unique_id(unique_id)
-            self._abort_if_unique_id_configured()
-
-            client = FinTSClient(
-                hass=self.hass,
-                bank_code=bank_code,
-                login=login,
-                pin=pin,
-                server=server,
-                customer_id=customer_id,
-                product_id=product_id,
-            )
-
-            try:
-                await client.async_connect_and_test()
-            except ConfigEntryAuthFailed:
-                errors["base"] = "invalid_auth"
-            except (UpdateFailed, HomeAssistantError):
-                errors["base"] = "cannot_connect"
-            except Exception:
-                _LOGGER.exception("Unexpected error validating FinTS credentials")
-                errors["base"] = "unknown"
+            if not self._is_valid_https_url(server):
+                errors["base"] = "invalid_server_url"
             else:
-                return self.async_create_entry(
-                    title=f"FinTS {bank_code} ({login})",
-                    data={
-                        CONF_CONNECTION_TYPE: CONNECTION_TYPE_FINTS,
-                        CONF_BANK_CODE: bank_code,
-                        CONF_LOGIN: login,
-                        CONF_PIN: pin,
-                        CONF_SERVER: server,
-                        CONF_CUSTOMER_ID: customer_id,
-                        CONF_PRODUCT_ID: product_id,
-                    },
+                unique_id = f"{bank_code}_{login}"
+                await self.async_set_unique_id(unique_id)
+                self._abort_if_unique_id_configured()
+
+                client = FinTSClient(
+                    hass=self.hass,
+                    bank_code=bank_code,
+                    login=login,
+                    pin=pin,
+                    server=server,
+                    customer_id=customer_id,
+                    product_id=product_id,
                 )
 
-        schema = vol.Schema(
-            {
-                vol.Required(CONF_BANK_CODE, default=self._fints_preset_blz): str,
-                vol.Required(CONF_LOGIN): str,
-                vol.Required(CONF_PIN): TextSelector(
-                    TextSelectorConfig(type=TextSelectorType.PASSWORD)
-                ),
-                vol.Required(CONF_SERVER, default=self._fints_preset_server): str,
-                vol.Optional(CONF_CUSTOMER_ID): str,
-                vol.Optional(CONF_PRODUCT_ID, default=DEFAULT_PRODUCT_ID): str,
-            }
-        )
+                try:
+                    await client.async_connect_and_test()
+                except ConfigEntryAuthFailed:
+                    errors["base"] = "invalid_auth"
+                except (UpdateFailed, HomeAssistantError):
+                    errors["base"] = "cannot_connect"
+                except Exception:
+                    _LOGGER.exception("Unexpected error validating FinTS credentials")
+                    errors["base"] = "unknown"
+                else:
+                    label = self._fints_preset_name or f"FinTS {bank_code}"
+                    return self.async_create_entry(
+                        title=f"{label} ({mask_login(login)})",
+                        data={
+                            CONF_CONNECTION_TYPE: CONNECTION_TYPE_FINTS,
+                            CONF_BANK_CODE: bank_code,
+                            CONF_LOGIN: login,
+                            CONF_PIN: pin,
+                            CONF_SERVER: server,
+                            CONF_CUSTOMER_ID: customer_id,
+                            CONF_PRODUCT_ID: product_id,
+                        },
+                    )
 
+        auto_filled = bool(self._fints_preset_blz and self._fints_preset_server)
+        fields: dict[Any, Any] = {}
+        if not auto_filled:
+            fields[vol.Required(CONF_BANK_CODE, default=self._fints_preset_blz)] = str
+            fields[vol.Required(CONF_SERVER, default=self._fints_preset_server)] = str
+        fields[vol.Required(CONF_LOGIN)] = str
+        fields[vol.Required(CONF_PIN)] = TextSelector(
+            TextSelectorConfig(type=TextSelectorType.PASSWORD)
+        )
+        advanced_fields: dict[Any, Any] = {}
+        if auto_filled:
+            advanced_fields[
+                vol.Optional(CONF_BANK_CODE, default=self._fints_preset_blz)
+            ] = str
+            advanced_fields[
+                vol.Optional(CONF_SERVER, default=self._fints_preset_server)
+            ] = str
+        advanced_fields[vol.Optional(CONF_CUSTOMER_ID)] = str
+        advanced_fields[vol.Optional(CONF_PRODUCT_ID, default=DEFAULT_PRODUCT_ID)] = str
+
+        if _flow_section is not None:
+            fields[vol.Optional("advanced")] = _flow_section(
+                vol.Schema(advanced_fields), {"collapsed": True}
+            )
+        else:
+            fields.update(advanced_fields)
+
+        login_hint = get_bank_login_hint(
+            self._fints_preset_blz,
+            self._fints_preset_name,
+            self._fints_preset_server,
+        )
         return self.async_show_form(
             step_id="fints_setup",
-            data_schema=schema,
+            data_schema=vol.Schema(fields),
             errors=errors,
             description_placeholders={
+                "bank_name": self._fints_preset_name or "Your Bank",
+                "login_hint": login_hint,
                 "docs_url": "https://github.com/FaserF/ha-fints#-supported-banks",
                 "fints_portal_url": "https://www.fints.org/de/",
             },
@@ -327,6 +455,11 @@ class FinTSConfigFlow(
                 "Cannot import FinTS from YAML: missing required connection parameter(s)"
             )
             return self.async_abort(reason="missing_parameters")
+        if not self._is_valid_https_url(server):
+            _LOGGER.error(
+                "Cannot import FinTS from YAML: server URL must use https://"
+            )
+            return self.async_abort(reason="invalid_server_url")
 
         unique_id = f"{bank_code}_{login}"
         await self.async_set_unique_id(unique_id)
@@ -366,7 +499,7 @@ class FinTSConfigFlow(
             _LOGGER.error(
                 "FinTS YAML import failed: Invalid PIN / authentication rejected by bank %s for user %s",
                 bank_code,
-                login,
+                mask_login(login),
             )
             return self.async_abort(reason="invalid_auth")
         except Exception as err:
@@ -376,7 +509,7 @@ class FinTSConfigFlow(
             )
 
         return self.async_create_entry(
-            title=f"FinTS {bank_code} ({login})",
+            title=f"FinTS {bank_code} ({mask_login(login)})",
             data=entry_data,
         )
 

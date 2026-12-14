@@ -80,6 +80,12 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
         hub_coord = self.hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
         if user_input is not None:
             updated = dict(user_input)
+            if not updated.get(CONF_MARIADB_PASSWORD):
+                existing_pw = self._config_entry.options.get(
+                    CONF_MARIADB_PASSWORD
+                ) or self._config_entry.options.get("REDACTED_SECRET_13436", "")
+                if existing_pw:
+                    updated[CONF_MARIADB_PASSWORD] = existing_pw
             if updated.get(CONF_INFLATION_MODE, DEFAULT_INFLATION_MODE) == "auto":
                 live_rate = await async_fetch_ecb_rate(self.hass, ECB_DE_HICP_URL)
                 if live_rate is not None:
@@ -292,7 +298,7 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
         schema_dict[
             vol.Optional(
                 CONF_MARIADB_PASSWORD,
-                default=self._config_entry.options.get(CONF_MARIADB_PASSWORD, ""),
+                default="",
             )
         ] = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 

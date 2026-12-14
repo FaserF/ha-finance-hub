@@ -19,6 +19,7 @@ from .const import DOMAIN
 _LOGGER = logging.getLogger(__name__)
 
 _XRAY_CACHE_TTL = timedelta(days=7)
+_ISIN_RE = re.compile(r"^[A-Z]{2}[A-Z0-9]{9}[0-9]$")
 _USER_AGENT = (
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36"
 )
@@ -281,7 +282,7 @@ class FinTSXRayEngine:
         """Return cached or freshly fetched X-Ray metadata for a position."""
         isin = str(pos.get("isin") or pos.get("id") or "").upper().strip()
         fallback = _heuristic_metadata(pos)
-        if not isin or len(isin) != 12 or not isin[:2].isalpha():
+        if not isin or not _ISIN_RE.match(isin):
             return fallback
 
         cached = self._cache.get(isin)

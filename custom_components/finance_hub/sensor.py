@@ -465,13 +465,15 @@ class FinTSAccountBalanceSensor(
             self.coordinator.data.get("bank_name") if self.coordinator.data else None
         )
 
+        masked_iban = mask_iban(acc.get("iban"))
+        masked_acc_num = mask_iban(acc.get("account_number"))
         attrs = {
-            ATTR_ACCOUNT: acc.get("iban") or acc.get("account_number"),
+            ATTR_ACCOUNT: masked_iban if acc.get("iban") else masked_acc_num,
             ATTR_ACCOUNT_TYPE: "balance",
             ATTR_BANK: bank_name,
-            ATTR_IBAN: mask_iban(acc.get("iban")),
+            ATTR_IBAN: masked_iban,
             ATTR_BIC: acc.get("bic"),
-            ATTR_ACCOUNT_NUMBER: acc.get("account_number"),
+            ATTR_ACCOUNT_NUMBER: masked_acc_num,
             ATTR_SUBACCOUNT: acc.get("subaccount"),
             ATTR_BANK_CODE: acc.get("blz"),
             ATTR_PRODUCT_NAME: acc.get("product_name"),
@@ -520,7 +522,7 @@ class FinTSHoldingsAccountSensor(
             self._attr_name = custom_name
         else:
             prod = account.get("product_name") or "Depot"
-            self._attr_name = f"{prod} {acc_num}"
+            self._attr_name = f"{prod} {mask_iban(acc_num)}"
 
         via_id = (
             get_bank_device_id(coordinator.hass, entry, version)
@@ -573,7 +575,7 @@ class FinTSHoldingsAccountSensor(
         )
 
         attributes: dict[str, Any] = {
-            ATTR_ACCOUNT: depot.get("account_number") or self.depot_key,
+            ATTR_ACCOUNT: mask_iban(depot.get("account_number") or self.depot_key),
             ATTR_ACCOUNT_TYPE: "holdings",
             ATTR_BANK: bank_name,
             ATTR_OWNER_NAME: depot.get("owner_name"),

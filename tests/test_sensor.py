@@ -183,7 +183,7 @@ def test_holdings_account_sensor(mock_hass, mock_config_entry):
     assert sensor.native_value == 12500.00
     assert sensor.native_unit_of_measurement == "EUR"
     attrs = sensor.extra_state_attributes
-    assert attrs["account"] == "9876543210"
+    assert attrs["account"] == "9876 **32 10"
     assert attrs["account_type"] == "holdings"
     assert attrs["bank"] == "Commerzbank AG"
     assert attrs["owner_name"] == "Max Mustermann"
