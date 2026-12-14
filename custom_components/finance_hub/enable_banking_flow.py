@@ -570,7 +570,9 @@ class EnableBankingFlowMixin(config_entries.ConfigFlow if TYPE_CHECKING else obj
                 errors["base"] = "invalid_auth"
                 return self.async_show_form(
                     step_id="eb_authorize",
-                    data_schema=vol.Schema({vol.Optional("auth_code", default=""): str}),
+                    data_schema=vol.Schema(
+                        {vol.Optional("auth_code", default=""): str}
+                    ),
                     errors=errors,
                     description_placeholders={
                         "auth_url": getattr(self, "_eb_auth_url", ""),

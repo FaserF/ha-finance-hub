@@ -101,7 +101,9 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         fetch_lock: asyncio.Lock = domain_data.setdefault(
             "tr_fetch_lock", asyncio.Lock()
         )
-        session_token = self.config_entry.data.get(CONF_TR_SESSION_TOKEN) or self.config_entry.data.get("session_token")
+        session_token = self.config_entry.data.get(
+            CONF_TR_SESSION_TOKEN
+        ) or self.config_entry.data.get("session_token")
 
         async with fetch_lock:
             is_first = self._last_success is None
@@ -162,7 +164,8 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                                     self.config_entry.options.get(
                                         CONF_TR_INTEREST_RATE,
                                         self.config_entry.data.get(
-                                            CONF_TR_INTEREST_RATE, DEFAULT_TR_INTEREST_RATE
+                                            CONF_TR_INTEREST_RATE,
+                                            DEFAULT_TR_INTEREST_RATE,
                                         ),
                                     )
                                 )

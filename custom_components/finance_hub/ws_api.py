@@ -134,7 +134,9 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
                 }
                 accounts.append(
                     {
-                        "name": f"Trade Republic Cash ({masked_phone})" if masked_phone else "Trade Republic Cash",
+                        "name": f"Trade Republic Cash ({masked_phone})"
+                        if masked_phone
+                        else "Trade Republic Cash",
                         "bank": "Trade Republic",
                         "type": ctype,
                         "balance": float(cdata.get("available_cash") or 0),

@@ -52,7 +52,9 @@ async def async_migrate_legacy_traderepublic(hass: HomeAssistant) -> int:
         hass.config_entries.async_entries("fints")
     )
     existing_phones = {
-        str(e.data.get(CONF_TR_PHONE_NUMBER) or e.data.get("phone_number") or "").strip()
+        str(
+            e.data.get(CONF_TR_PHONE_NUMBER) or e.data.get("phone_number") or ""
+        ).strip()
         for e in existing_entries
         if e.data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_TR_NATIVE
         or e.data.get("phone_number")
@@ -207,4 +209,3 @@ async def async_migrate_traderepublic_addon(
         except aiohttp.ClientError as err:
             _LOGGER.debug("Supervisor check for %s failed: %s", slug, err)
     return {"found": False, "stopped": False}
-

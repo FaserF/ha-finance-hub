@@ -217,9 +217,9 @@ class FinTSRepairFlow(RepairsFlow):
             step_id="renew_fints",
             data_schema=vol.Schema(
                 {
-                    vol.Optional(
-                        CONF_PIN, default=""
-                    ): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
+                    vol.Optional(CONF_PIN, default=""): TextSelector(
+                        TextSelectorConfig(type=TextSelectorType.PASSWORD)
+                    ),
                     vol.Optional(
                         CONF_TAN_MEDIUM,
                         default=str(entry.data.get(CONF_TAN_MEDIUM, "")),

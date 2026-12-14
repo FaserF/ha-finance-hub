@@ -143,24 +143,44 @@ def mask_sensitive_data(data: Any) -> Any:
     return data
 
 
-def get_bank_device_info(entry: ConfigEntry | None = None, version: str = "", *, bank_code: str | None = None, bank_name: str | None = None, **kwargs: Any) -> DeviceInfo:
+def get_bank_device_info(
+    entry: ConfigEntry | None = None,
+    version: str = "",
+    *,
+    bank_code: str | None = None,
+    bank_name: str | None = None,
+    **kwargs: Any,
+) -> DeviceInfo:
     """Return DeviceInfo for the bank institution / gateway."""
     from .fints_banks import FINTS_BANK_PRESETS, resolve_bank_website_url
 
-    conn_type = (entry.data if entry is not None else {}).get("connection_type", "fints")
+    conn_type = (entry.data if entry is not None else {}).get(
+        "connection_type", "fints"
+    )
     if conn_type == "enable_banking":
-        aspsp = str((entry.data if entry is not None else {}).get("eb_aspsp_name", "Open Banking"))
+        aspsp = str(
+            (entry.data if entry is not None else {}).get(
+                "eb_aspsp_name", "Open Banking"
+            )
+        )
         website_url = resolve_bank_website_url(aspsp_name=aspsp)
         return DeviceInfo(
-            identifiers={(DOMAIN, (entry.entry_id if entry is not None else bank_code or "hub"))},
+            identifiers={
+                (DOMAIN, (entry.entry_id if entry is not None else bank_code or "hub"))
+            },
             name=f"PSD2 Bank ({aspsp})",
             manufacturer="Enable Banking (PSD2)",
             model="Open Banking Gateway",
             configuration_url=website_url,
         )
-    bank_code = bank_code or str((entry.data if entry is not None else {}).get(CONF_BANK_CODE, "Unknown"))
+    bank_code = bank_code or str(
+        (entry.data if entry is not None else {}).get(CONF_BANK_CODE, "Unknown")
+    )
     login = str((entry.data if entry is not None else {}).get("login") or "").strip()
-    bank_name = (bank_name or str((entry.data if entry is not None else {}).get("bank_name") or "")).strip()
+    bank_name = (
+        bank_name
+        or str((entry.data if entry is not None else {}).get("bank_name") or "")
+    ).strip()
     if not bank_name and bank_code != "Unknown":
         for preset in FINTS_BANK_PRESETS:
             if preset.bank_code == bank_code:
@@ -178,7 +198,9 @@ def get_bank_device_info(entry: ConfigEntry | None = None, version: str = "", *,
         server=str((entry.data if entry is not None else {}).get("server") or ""),
     )
     return DeviceInfo(
-        identifiers={(DOMAIN, (entry.entry_id if entry is not None else bank_code or "hub"))},
+        identifiers={
+            (DOMAIN, (entry.entry_id if entry is not None else bank_code or "hub"))
+        },
         name=display_name,
         manufacturer=bank_name or "FinTS / HBCI",
         model="FinTS Banking Gateway",
@@ -233,13 +255,23 @@ def get_account_device_info(
     masked = mask_iban(iban)
     if via_device_id is not None:
         return ChildDeviceInfo(
-            identifiers={(DOMAIN, f"{(entry.entry_id if entry is not None else bank_code or "hub")}_{iban}")},
+            identifiers={
+                (
+                    DOMAIN,
+                    f"{(entry.entry_id if entry is not None else bank_code or 'hub')}_{iban}",
+                )
+            },
             name=f"Account {masked}",
             parent_device_id=via_device_id,
         )
     manufacturer = bic or f"BLZ {bank_code}" if bank_code else "FinTS Banking"
     return DeviceInfo(
-        identifiers={(DOMAIN, f"{(entry.entry_id if entry is not None else bank_code or "hub")}_{iban}")},
+        identifiers={
+            (
+                DOMAIN,
+                f"{(entry.entry_id if entry is not None else bank_code or 'hub')}_{iban}",
+            )
+        },
         name=f"Account {masked}",
         manufacturer=manufacturer,
         model="Bank Account",

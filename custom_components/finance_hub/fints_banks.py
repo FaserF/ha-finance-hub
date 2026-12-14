@@ -28,27 +28,47 @@ def extract_blz_from_iban(raw: str) -> str | None:
     return None
 
 
-def get_bank_login_hint(bank_code: str = "", bank_name: str = "", server: str = "") -> str:
+def get_bank_login_hint(
+    bank_code: str = "", bank_name: str = "", server: str = ""
+) -> str:
     """Return a concise, beginner-friendly login hint for common German banks."""
     code = str(bank_code or "").strip()
     hay = f"{bank_name} {server}".lower()
     if code == "50010517" or "ing-diba" in hay or "ing." in hay:
         return "ING: Enter your 10-digit Zugangsnummer (account number without leading zeros) and your 5-digit PIN."
     if code == "12030000" or "dkb" in hay:
-        return "DKB: Enter your DKB Anmeldename (login name) and online banking password."
+        return (
+            "DKB: Enter your DKB Anmeldename (login name) and online banking password."
+        )
     if "sparkasse" in hay or "s-fints-pt" in hay or code == "50050201":
         return "Sparkasse: Enter your Anmeldename or Legitimations-ID (16 digits) and your online banking PIN."
-    if "atruvia" in hay or any(k in hay for k in ("volksbank", "raiffeisen", "vr-", "gls", "psd", "triodos", "meine bank")):
+    if "atruvia" in hay or any(
+        k in hay
+        for k in (
+            "volksbank",
+            "raiffeisen",
+            "vr-",
+            "gls",
+            "psd",
+            "triodos",
+            "meine bank",
+        )
+    ):
         return "Volksbank / Atruvia: Enter your VR-NetKey or Alias and your online banking PIN."
     if code in ("10070000", "10077777") or "deutsche-bank" in hay or "norisbank" in hay:
         return "Deutsche Bank / Norisbank: Use Filiale (3 digits) + Kontonummer (7 digits) + Unterkonto (2 digits) as login."
     if code == "10040000" or "commerzbank" in hay:
         return "Commerzbank: Enter your Teilnehmernummer / Benutzername and your online banking PIN."
     if code == "10010010" or "postbank" in hay:
-        return "Postbank: Enter your Postbank ID (not your account number) and password."
+        return (
+            "Postbank: Enter your Postbank ID (not your account number) and password."
+        )
     if code == "76030080" or "consorsbank" in hay:
-        return "Consorsbank: Enter your 9-digit Kontonummer and your online banking PIN."
+        return (
+            "Consorsbank: Enter your 9-digit Kontonummer and your online banking PIN."
+        )
     return "Use your online banking Login / Username / Legitimations-ID / VR-NetKey (usually NOT your IBAN)."
+
 
 _LOGGER = logging.getLogger(__name__)
 

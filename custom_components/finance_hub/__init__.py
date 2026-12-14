@@ -100,9 +100,7 @@ async def async_ensure_marketplace_repo(
             else list(getattr(repos, "list_all", []) or [])
         )
         for repo_obj in repo_iter:
-            full_name = (
-                getattr(getattr(repo_obj, "data", None), "full_name", "") or ""
-            )
+            full_name = getattr(getattr(repo_obj, "data", None), "full_name", "") or ""
             if full_name.lower() == repo_full_name.lower():
                 registered = True
                 break
@@ -121,6 +119,7 @@ async def async_ensure_marketplace_repo(
                     err,
                 )
     return registered
+
 
 PLATFORMS: list[Platform] = [
     Platform.SENSOR,
@@ -243,8 +242,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     elif ctype == CONNECTION_TYPE_TR_NATIVE:
         tr_coord = TradeRepublicNativeCoordinator(hass, entry)
         await tr_coord.async_load_cache()
-        tr_session = str(entry.data.get(CONF_TR_SESSION_TOKEN) or entry.data.get("session_token") or "")
-        tr_refresh = str(entry.data.get(CONF_TR_REFRESH_TOKEN) or entry.data.get("refresh_token") or "")
+        tr_session = str(
+            entry.data.get(CONF_TR_SESSION_TOKEN)
+            or entry.data.get("session_token")
+            or ""
+        )
+        tr_refresh = str(
+            entry.data.get(CONF_TR_REFRESH_TOKEN)
+            or entry.data.get("refresh_token")
+            or ""
+        )
         keeper = None
         if tr_session or tr_refresh:
             keeper = TradeRepublicWSKeeper(

@@ -171,9 +171,7 @@ class FinTSConfigFlow(
         all_opts = [
             *popular_opts,
             *remaining_opts,
-            SelectOptionDict(
-                value="psd2_other", label=psd2_map["psd2_other"].label
-            ),
+            SelectOptionDict(value="psd2_other", label=psd2_map["psd2_other"].label),
             SelectOptionDict(value="manual", label=bank_map["manual"].label),
         ]
 
@@ -182,13 +180,24 @@ class FinTSConfigFlow(
             if key == "__back__":
                 return await self.async_step_user(None)
             q_low = key.lower()
-            if key == "native_trading212" or q_low in ("trading 212", "trading212", "t212"):
+            if key == "native_trading212" or q_low in (
+                "trading 212",
+                "trading212",
+                "t212",
+            ):
                 return await self.async_step_trading212()
             if key == "native_alpaca" or q_low in ("alpaca", "alpaca markets"):
                 return await self.async_step_alpaca()
-            if key == "native_finanzfluss" or q_low in ("finanzfluss", "finanzfluss copilot"):
+            if key == "native_finanzfluss" or q_low in (
+                "finanzfluss",
+                "finanzfluss copilot",
+            ):
                 return await self.async_step_finanzfluss()
-            if key == "psd2_traderepublic" or q_low in ("trade republic", "traderepublic", "tr"):
+            if key == "psd2_traderepublic" or q_low in (
+                "trade republic",
+                "traderepublic",
+                "tr",
+            ):
                 self._eb_preset_bank = "Trade Republic"
                 self._eb_preset_country = "DE"
                 return await self.async_step_tr_hint()
@@ -458,9 +467,7 @@ class FinTSConfigFlow(
             )
             return self.async_abort(reason="missing_parameters")
         if not self._is_valid_https_url(server):
-            _LOGGER.error(
-                "Cannot import FinTS from YAML: server URL must use https://"
-            )
+            _LOGGER.error("Cannot import FinTS from YAML: server URL must use https://")
             return self.async_abort(reason="invalid_server_url")
 
         unique_id = f"{bank_code}_{login}"

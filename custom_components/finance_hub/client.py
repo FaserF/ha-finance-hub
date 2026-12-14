@@ -491,9 +491,7 @@ class FinTSClient:
                 break
 
         if target_account is None:
-            raise HomeAssistantError(
-                f"Account matching {mask_iban(iban)} not found."
-            )
+            raise HomeAssistantError(f"Account matching {mask_iban(iban)} not found.")
 
         raw_txs = client.get_transactions(
             target_account,

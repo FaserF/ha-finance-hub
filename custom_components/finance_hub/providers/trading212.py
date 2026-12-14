@@ -112,9 +112,7 @@ class Trading212Client:
                 "Trading 212 order cancellation on live accounts requires confirm_live=true."
             )
 
-    async def cancel_order(
-        self, order_id: str, *, confirm_live: bool = False
-    ) -> None:
+    async def cancel_order(self, order_id: str, *, confirm_live: bool = False) -> None:
         self._guard_demo_or_confirmed(confirm_live)
         await self._request("DELETE", f"/api/v0/equity/orders/{order_id}")
 
