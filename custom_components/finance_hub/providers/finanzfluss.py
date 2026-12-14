@@ -103,7 +103,9 @@ class FinanzflussClient:
     async def fetch_all(self, ff_tok: str, wapi_tok: str) -> dict[str, Any]:
         acc_raw = await self._get("/v4/accounts", ff_tok, wapi_tok)
         inv_raw = await self._get("/v3/investments/breakdown", ff_tok, wapi_tok)
-        cf_raw = await self._get("/v1/cashFlowAnalytics/summary", ff_tok, wapi_tok)
+        cf_raw = await self._get(
+            "/v1/cashFlowAnalytics/summary?granularity=month", ff_tok, wapi_tok
+        )
         ex_raw = await self._get("/v3/exemptionOrders", ff_tok, wapi_tok)
 
         raw_accounts = (
@@ -115,7 +117,7 @@ class FinanzflussClient:
         cash_total = 0.0
         depot_total = 0.0
         for item in raw_accounts:
-            if not isinstance(item, dict):
+            if not isinstance(item, dict) or item.get("isHidden"):
                 continue
             bal = float(
                 item.get("balance")
@@ -125,7 +127,12 @@ class FinanzflussClient:
             atype = str(
                 item.get("type") or item.get("accountType") or "checking"
             ).lower()
-            is_depot = atype in ("depot", "securities", "investment", "brokerage")
+            type_from_bank = str(item.get("typeFromBank") or "").lower()
+            is_depot = (
+                "depot" in atype
+                or type_from_bank == "depot"
+                or atype in ("securities", "investment", "brokerage")
+            )
             if is_depot:
                 depot_total += bal
             else:
@@ -151,29 +158,58 @@ class FinanzflussClient:
 
         positions: list[dict[str, Any]] = []
         if isinstance(inv_raw, dict):
-            for pos in inv_raw.get("positions") or inv_raw.get("assets") or []:
-                if isinstance(pos, dict):
-                    positions.append(pos)
+            if inv_raw.get("totalMarketValue") is not None:
+                depot_total = float(inv_raw.get("totalMarketValue") or 0.0)
+            raw_pos = (
+                inv_raw.get("breakdown")
+                or inv_raw.get("positions")
+                or inv_raw.get("assets")
+                or []
+            )
+            for pos in raw_pos:
+                if not isinstance(pos, dict):
+                    continue
+                val = float(pos.get("amount") or pos.get("marketValue") or pos.get("value") or 0.0)
+                positions.append(
+                    {
+                        **pos,
+                        "market_value": round(val, 2),
+                        "ticker": pos.get("tickerSymbol") or pos.get("ticker") or "",
+                    }
+                )
 
         ex_list = (
             ex_raw.get("exemptionOrders", [])
             if isinstance(ex_raw, dict)
             else (ex_raw if isinstance(ex_raw, list) else [])
         )
-        ex_total = sum(
-            float(x.get("amount") or 0.0) for x in ex_list if isinstance(x, dict)
-        )
-        ex_used = sum(
-            float(x.get("usedAmount") or 0.0) for x in ex_list if isinstance(x, dict)
-        )
+        ex_total = 0.0
+        ex_used = 0.0
+        for x in ex_list:
+            if not isinstance(x, dict):
+                continue
+            ta = x.get("taxAllowance") if isinstance(x.get("taxAllowance"), dict) else {}
+            amt = float(x.get("amount") or ta.get("taxAllowanceTotal") or 0.0)
+            used = float(
+                x.get("used")
+                if x.get("used") is not None
+                else (x.get("usedAmount") or ta.get("taxAllowanceUsed") or 0.0)
+            )
+            ex_total += amt
+            ex_used += used
+
         cf = cf_raw if isinstance(cf_raw, dict) else {}
+        periods = cf.get("periods") if isinstance(cf.get("periods"), list) else []
+        latest_cf = periods[-1] if periods and isinstance(periods[-1], dict) else cf
+        monthly_income = float(latest_cf.get("income") or 0.0)
+        monthly_expenses = abs(float(latest_cf.get("expenses") or 0.0))
 
         return {
             "net_worth": round(cash_total + depot_total, 2),
             "cash_total": round(cash_total, 2),
             "depot_total": round(depot_total, 2),
-            "monthly_income": round(float(cf.get("income") or 0.0), 2),
-            "monthly_expenses": round(float(cf.get("expenses") or 0.0), 2),
+            "monthly_income": round(monthly_income, 2),
+            "monthly_expenses": round(monthly_expenses, 2),
             "exemption_total": round(ex_total, 2),
             "exemption_used": round(ex_used, 2),
             "accounts": accounts,
