@@ -190,20 +190,28 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                                 data["last_success"] = self._last_success.isoformat()
                                 await self.store.async_save(data)
                                 return data
-                _LOGGER.error(
+                _LOGGER.warning(
                     "Trade Republic authentication failed (%s). Re-authentication required.",
                     err,
                 )
                 self.config_entry.async_start_reauth(self.hass)
+                if self.config_entry.options.get("keep_cached_on_unavailable", True) and self.data:
+                    cached = dict(self.data)
+                    cached["stale"] = True
+                    return cached
                 raise ConfigEntryAuthFailed(
                     "Trade Republic authentication failed. Please re-authenticate."
                 ) from err
             except OTPRequiredError as err:
-                _LOGGER.error(
+                _LOGGER.warning(
                     "Trade Republic authentication failed (%s). Re-authentication required.",
                     err,
                 )
                 self.config_entry.async_start_reauth(self.hass)
+                if self.config_entry.options.get("keep_cached_on_unavailable", True) and self.data:
+                    cached = dict(self.data)
+                    cached["stale"] = True
+                    return cached
                 raise ConfigEntryAuthFailed(
                     "Trade Republic authentication failed. Please re-authenticate."
                 ) from err

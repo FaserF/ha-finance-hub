@@ -227,6 +227,9 @@ class FinanzflussCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._token_store: storage.Store[dict[str, str]] = storage.Store(
             hass, 1, f"{DOMAIN}_ff_tokens_{entry.entry_id}"
         )
+        self._data_store: storage.Store[dict[str, Any]] = storage.Store(
+            hass, 1, f"{DOMAIN}_ff_cache_{entry.entry_id}"
+        )
         interval = max(
             600,
             int(
@@ -242,6 +245,12 @@ class FinanzflussCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             name=f"Finanzfluss ({entry.data.get('email', 'Account')})",
             update_interval=timedelta(seconds=interval),
         )
+
+    async def async_load_cache(self) -> None:
+        """Load cached Finanzfluss snapshot from HA storage."""
+        cached = await self._data_store.async_load()
+        if isinstance(cached, dict) and cached:
+            self.data = cached
 
     async def _async_update_data(self) -> dict[str, Any]:
         saved = await self._token_store.async_load()
@@ -261,7 +270,10 @@ class FinanzflussCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             or ""
         )
         try:
-            return await self.client.fetch_all(ff_tok, wapi_tok)
+            data = await self.client.fetch_all(ff_tok, wapi_tok)
+            data["stale"] = False
+            await self._data_store.async_save(data)
+            return data
         except FinanzflussAuthError as err:
             if ref_tok:
                 try:
@@ -290,11 +302,24 @@ class FinanzflussCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                             "refresh_token": new_ref,
                         },
                     )
-                    return await self.client.fetch_all(new_ff, new_wapi)
+                    data = await self.client.fetch_all(new_ff, new_wapi)
+                    data["stale"] = False
+                    await self._data_store.async_save(data)
+                    return data
                 except FinanzflussAuthError:
                     pass
             self.config_entry.async_start_reauth(self.hass)
+            if self.config_entry.options.get("keep_cached_on_unavailable", True) and self.data:
+                cached = dict(self.data)
+                cached["stale"] = True
+                return cached
             raise ConfigEntryAuthFailed(str(err)) from err
+        except UpdateFailed:
+            if self.config_entry.options.get("keep_cached_on_unavailable", True) and self.data:
+                cached = dict(self.data)
+                cached["stale"] = True
+                return cached
+            raise
 
 
 FF_SENSOR_SPECS: tuple[

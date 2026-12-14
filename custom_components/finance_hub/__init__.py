@@ -277,11 +277,25 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     ctype = entry.data.get(CONF_CONNECTION_TYPE)
     if ctype == CONNECTION_TYPE_TRADING212:
         t212_coord = Trading212Coordinator(hass, entry)
-        await t212_coord.async_config_entry_first_refresh()
+        await t212_coord.async_load_cache()
+        try:
+            await t212_coord.async_config_entry_first_refresh()
+        except (ConfigEntryAuthFailed, UpdateFailed):
+            if entry.options.get("keep_cached_on_unavailable", True) and t212_coord.data:
+                t212_coord.data["stale"] = True
+            else:
+                raise
         domain_data[entry.entry_id] = t212_coord
     elif ctype == CONNECTION_TYPE_ALPACA:
         alp_coord = AlpacaCoordinator(hass, entry)
-        await alp_coord.async_config_entry_first_refresh()
+        await alp_coord.async_load_cache()
+        try:
+            await alp_coord.async_config_entry_first_refresh()
+        except (ConfigEntryAuthFailed, UpdateFailed):
+            if entry.options.get("keep_cached_on_unavailable", True) and alp_coord.data:
+                alp_coord.data["stale"] = True
+            else:
+                raise
         domain_data[entry.entry_id] = alp_coord
     elif ctype == CONNECTION_TYPE_FINANZFLUSS:
         if "finanzfluss" not in (entry.title or "").lower():
@@ -291,7 +305,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     entry, title=f"Finanzfluss ({email})"
                 )
         ff_coord = FinanzflussCoordinator(hass, entry)
-        await ff_coord.async_config_entry_first_refresh()
+        await ff_coord.async_load_cache()
+        try:
+            await ff_coord.async_config_entry_first_refresh()
+        except (ConfigEntryAuthFailed, UpdateFailed):
+            if entry.options.get("keep_cached_on_unavailable", True) and ff_coord.data:
+                ff_coord.data["stale"] = True
+            else:
+                raise
         domain_data[entry.entry_id] = ff_coord
     elif ctype == CONNECTION_TYPE_MONEYMANAGER:
         mm_coord = MoneyManagerCoordinator(hass, entry)
@@ -446,6 +467,9 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         f"{DOMAIN}_tr_tokens_{entry.entry_id}",
         f"{DOMAIN}.psd2_cache.{entry.entry_id}",
         f"{DOMAIN}_ff_tokens_{entry.entry_id}",
+        f"{DOMAIN}_ff_cache_{entry.entry_id}",
+        f"{DOMAIN}_t212_cache_{entry.entry_id}",
+        f"{DOMAIN}_alpaca_cache_{entry.entry_id}",
         f"finance_hub_mm_{entry.entry_id}",
     ]
     if phone:
