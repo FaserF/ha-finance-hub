@@ -1,57 +1,39 @@
-name: Bug Report
-description: Report a bug with the FinTS Banking Home Assistant integration
-title: '[Bug]: '
-labels: ['bug', 'triage']
-assignees:
-  - FaserF
+name: 🐛 Bug Report
+description: Report a bug or connection issue in Finance & Banking Hub.
+title: "[Bug]: "
+labels: ["bug", "triage"]
 body:
   - type: markdown
     attributes:
       value: |
-        ## Before submitting
-        - 🔍 Search [existing issues](https://github.com/FaserF/ha-fints/issues) to avoid duplicates
-        - 🔗 View the integration: [![Open your Home Assistant instance and show the fints integration.](https://my.home-assistant.io/badges/integration.svg)](https://my.home-assistant.io/redirect/integration/?domain=fints)
-        - ⚠️ **SECURITY REMINDER**: Never post your banking PIN, login credentials, or full unmasked IBANs!
-
-  - type: input
-    id: integration_version
-    attributes:
-      label: Integration Version
-      description: Which version of ha-fints are you running?
-      placeholder: e.g. v1.0.0
-    validations:
-      required: true
-
-  - type: input
-    id: ha_version
-    attributes:
-      label: Home Assistant Version
-      description: |
-        [![Open your Home Assistant instance and show your Home Assistant version information.](https://my.home-assistant.io/badges/info.svg)](https://my.home-assistant.io/redirect/info/)
-      placeholder: e.g. 2026.10.1
-    validations:
-      required: true
+        Thanks for opening an issue! Automated triage and diagnostics are provided by [faserf-hermes-agent[bot]](https://github.com/apps/faserf-hermes-agent).
+        **Please make sure to redact/mask any personal IBANs, PINs, tokens, or phone numbers before submitting!**
 
   - type: dropdown
-    id: ha_install_type
+    id: connection_type
     attributes:
-      label: Home Assistant Installation Type
-      description: |
-        Can be found in: [![Open your Home Assistant instance and show your Home Assistant version information.](https://my.home-assistant.io/badges/info.svg)](https://my.home-assistant.io/redirect/info/)
+      label: Connection Type / Provider
+      description: Which provider or connection method is affected?
       options:
-        - Home Assistant OS
-        - Home Assistant Container
-        - Home Assistant Supervised
-        - Home Assistant Core
+        - "FinTS 3.0 / HBCI"
+        - "PSD2 / Open Banking (Enable Banking)"
+        - "Trade Republic (Native v2)"
+        - "Trading 212"
+        - "Alpaca Markets (Paper / Live)"
+        - "Finanzfluss Copilot"
+        - "Wealth & Portfolio Hub / Deduplication"
+        - "Manual / CSV Import"
+        - "Legacy Migration"
+        - "Other"
     validations:
       required: true
 
   - type: input
-    id: bank_name_blz
+    id: bank_name
     attributes:
-      label: Bank Name / BLZ
-      description: What bank institution are you connecting to? (e.g. Sparkasse KölnBonn, DKB, ING, Volksbank)
-      placeholder: e.g. DKB (BLZ 12030000)
+      label: Bank / Broker Name & BLZ
+      description: Name of the bank/broker and 8-digit BLZ (if FinTS), e.g. ING-DiBa (50010517), DKB (12030000), Sparkasse, Trade Republic.
+      placeholder: "e.g. ING-DiBa (50010517) / Trade Republic"
     validations:
       required: true
 
@@ -59,52 +41,89 @@ body:
     id: tan_method
     attributes:
       label: TAN / 2FA Method
-      description: Which TAN or second-factor method does your bank account use?
+      description: Which authentication or TAN method does your bank/broker use?
       options:
-        - PushTAN / Banking App
-        - photoTAN
-        - ChipTAN / Sm@rt-TAN
-        - BestSign
-        - None / Decoupled
-        - Other / Unknown
+        - "App Push / PhotoTAN / BestSign"
+        - "chipTAN / QR"
+        - "SMS TAN"
+        - "OAuth2 / PSD2 Consent"
+        - "API Key / Secret"
+        - "None"
+        - "Other / Unknown"
     validations:
       required: false
+
+  - type: input
+    id: version
+    attributes:
+      label: Integration Version
+      description: Which version of Finance & Banking Hub are you using?
+      placeholder: "e.g. 2.0.0"
+    validations:
+      required: true
+
+  - type: input
+    id: ha_version
+    attributes:
+      label: Home Assistant Version
+      description: Which Home Assistant Core version are you running?
+      placeholder: "e.g. 2026.12.2"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: ha_install_type
+    attributes:
+      label: Home Assistant Installation Type
+      options:
+        - "Home Assistant OS"
+        - "Home Assistant Container (Docker)"
+        - "Home Assistant Supervised"
+        - "Home Assistant Core"
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: pre_release
+    attributes:
+      label: Release Channel
+      options:
+        - label: I am using a Beta or Pre-release version
+          required: false
 
   - type: textarea
     id: description
     attributes:
       label: Describe the Bug
-      description: A clear and concise description of what the bug is.
+      description: A clear and concise description of what went wrong.
     validations:
       required: true
 
   - type: textarea
-    id: steps
+    id: reproduction
     attributes:
       label: Steps to Reproduce
-      description: Step-by-step instructions to reproduce the behavior.
+      description: Steps to reproduce the behavior.
       placeholder: |
-        1. Add integration with '...'
-        2. Wait for poll interval / click sync button
-        3. See error in logs / sensors unavailable
+        1. Add/configure provider '...'
+        2. Confirm 2FA / TAN
+        3. See error in logs or UI
     validations:
-      required: false
+      required: true
 
   - type: textarea
     id: expected
     attributes:
       label: Expected Behavior
-      description: What did you expect to happen?
+      description: What did you expect to happen instead?
     validations:
-      required: false
+      required: true
 
   - type: textarea
     id: diagnostics
     attributes:
       label: Diagnostics (Masked)
-      description: |
-        Download diagnostics from the integration page and paste here (sensitive credentials are automatically redacted):
-        [![Open your Home Assistant instance and show the fints integration.](https://my.home-assistant.io/badges/integration.svg)](https://my.home-assistant.io/redirect/integration/?domain=fints)
+      description: Paste relevant masked diagnostics JSON (ensure no secrets/IBANs remain).
       render: json
     validations:
       required: false
@@ -113,15 +132,17 @@ body:
     id: logs
     attributes:
       label: Relevant Log Output
-      description: |
-        Enable debug logging and paste relevant log lines here.
-        Add to `configuration.yaml`:
-        ```yaml
-        logger:
-          default: warning
-          logs:
-            custom_components.fints: debug
-        ```
+      description: Enable debug logging for `custom_components.finance_hub` and paste relevant logs or tracebacks here.
       render: shell
     validations:
-      required: true
+      required: false
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Checklist
+      options:
+        - label: I have checked existing issues and documentation for duplicates.
+          required: true
+        - label: I have removed/masked all personal credentials, PINs, tokens, and full IBANs.
+          required: true

@@ -27,7 +27,6 @@ from .const import (
     DEFAULT_TR_SCAN_INTERVAL,
     DOMAIN,
 )
-from .helpers import mask_phone
 
 _LOGGER = logging.getLogger(__name__)
 _MIGRATED_KEY = "_tr_entries_migrated"
@@ -75,9 +74,8 @@ async def async_migrate_legacy_traderepublic(hass: HomeAssistant) -> int:
             continue
         if phone in existing_phones or has_tr_psd2:
             _LOGGER.info(
-                "Skipping duplicate traderepublic entry %s (%s): already configured in finance_hub/fints; disabling old entry",
+                "Skipping duplicate traderepublic entry %s: already configured in finance_hub/fints; disabling old entry",
                 tr_entry.entry_id,
-                mask_phone(phone),
             )
             await hass.config_entries.async_set_disabled_by(
                 tr_entry.entry_id, ConfigEntryDisabler.USER
@@ -154,9 +152,8 @@ async def async_migrate_legacy_traderepublic(hass: HomeAssistant) -> int:
         existing_phones.add(phone)
         migrated += 1
         _LOGGER.info(
-            "Migrated legacy traderepublic entry %s (%s) into finance_hub and disabled old entry",
+            "Migrated legacy traderepublic entry %s into finance_hub and disabled old entry",
             tr_entry.entry_id,
-            mask_phone(phone),
         )
 
     return migrated

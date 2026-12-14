@@ -173,7 +173,11 @@ class TradeRepublicAPIClient:
         return False
 
     async def fetch_portfolio_data(
-        self, interest_rate: float | None = None
+        self,
+        interest_rate: float | None = None,
+        *,
+        include_positions: bool = True,
+        include_timeline: bool = True,
     ) -> dict[str, Any]:
         """Fetch read-only portfolio metrics, cash balance, and savings plans."""
         import time

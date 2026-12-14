@@ -86,8 +86,7 @@ def main() -> None:
         accounts = client.get_sepa_accounts()
         print(f"Successfully connected! Found {len(accounts)} SEPA account(s):")
         for idx, acc in enumerate(accounts, 1):
-            acc_type = str(getattr(acc, "type", "") or "SEPA")
-            print(f"  [{idx}] Account ({acc_type})")
+            print(f"  [{idx}] SEPA account detected")
 
             try:
                 bal = client.get_balance(acc)

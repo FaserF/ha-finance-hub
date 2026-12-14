@@ -1,22 +1,60 @@
-name: Feature Request
-description: Suggest an idea or enhancement for the FinTS Banking Home Assistant integration
-title: '[Feature]: '
-labels: ['enhancement', 'triage']
-assignees:
-  - FaserF
+name: 🚀 Feature Request
+description: Suggest a new bank/broker provider, entity, or enhancement for Finance & Banking Hub.
+title: "[Feature]: "
+labels: ["enhancement", "triage"]
 body:
   - type: markdown
     attributes:
       value: |
-        ## Before submitting
-        - 🔍 Search [existing feature requests](https://github.com/FaserF/ha-fints/issues?q=label%3Aenhancement) to avoid duplicates
-        - 🔗 View the integration: [![Open your Home Assistant instance and show the fints integration.](https://my.home-assistant.io/badges/integration.svg)](https://my.home-assistant.io/redirect/integration/?domain=fints)
+        Feature proposals help shape future releases. Automated triage is managed by [faserf-hermes-agent[bot]](https://github.com/apps/faserf-hermes-agent).
+
+  - type: dropdown
+    id: feature_category
+    attributes:
+      label: Feature Category
+      options:
+        - "New Bank / Broker Provider"
+        - "FinTS / PSD2 Compatibility"
+        - "Portfolio / Wealth Hub Analytics"
+        - "Finance Copilot PLUS Embedded UI"
+        - "Deduplication / Multi-Account"
+        - "Automations / Services"
+        - "Other"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: connection_type
+    attributes:
+      label: Affected Connection Type / Provider
+      options:
+        - "FinTS 3.0 / HBCI"
+        - "PSD2 / Open Banking (Enable Banking)"
+        - "Trade Republic (Native v2)"
+        - "Trading 212"
+        - "Alpaca Markets"
+        - "Finanzfluss Copilot"
+        - "Wealth & Portfolio Hub"
+        - "Manual / CSV Import"
+        - "New Provider"
+        - "General / UI"
+    validations:
+      required: true
+
+  - type: input
+    id: bank_name
+    attributes:
+      label: Bank / Broker Name & Country (if applicable)
+      description: Which bank, broker, or institution should be supported or improved?
+      placeholder: "e.g. Scalable Capital (DE), Comdirect (DE), N26"
+    validations:
+      required: false
 
   - type: textarea
     id: problem
     attributes:
-      label: Problem Description
-      description: Is your feature request related to a problem? Describe it clearly.
+      label: Problem Statement
+      description: Is your feature request related to a specific problem or missing capability?
       placeholder: "I'm always frustrated when..."
     validations:
       required: true
@@ -25,23 +63,7 @@ body:
     id: solution
     attributes:
       label: Proposed Solution
-      description: A clear and concise description of what you want to happen.
-    validations:
-      required: true
-
-  - type: dropdown
-    id: feature_area
-    attributes:
-      label: Feature Area
-      description: Which area of the integration does this feature relate to?
-      options:
-        - Account balance tracking
-        - Transaction parsing & booking history
-        - Multi-account management
-        - Banking services & action calls
-        - TAN & two-factor authentication
-        - Polling interval & rate limiting
-        - Other
+      description: Describe the solution, sensors, or UI behavior you'd like to see implemented.
     validations:
       required: true
 
@@ -49,14 +71,14 @@ body:
     id: alternatives
     attributes:
       label: Alternatives Considered
-      description: Describe any alternative solutions or features you've considered.
+      description: Any alternative solutions or workarounds you've considered.
     validations:
       required: false
 
   - type: textarea
-    id: context
+    id: additional_context
     attributes:
       label: Additional Context
-      description: Add any other context, screenshots, or examples about the feature request here.
+      description: Add any API docs, screenshots, or mockups about the feature request here.
     validations:
       required: false
