@@ -209,6 +209,15 @@ export interface CopilotSnapshot {
       progress_pct: number;
       remaining: number;
     }>;
+    breakdown?: Array<{
+      name: string;
+      direct_value: number;
+      indirect_value: number;
+      total_value: number;
+      weight_pct: number;
+      sources: Array<{ via: string; kind: string; value: number; weight_pct: number }>;
+    }>;
+    position_tags?: Record<string, string>;
   };
   inflation_source?: string;
   snapshots: SnapshotPoint[];

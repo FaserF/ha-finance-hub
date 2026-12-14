@@ -271,6 +271,33 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
 
     @websocket_api.websocket_command(
         {
+            "type": "finance_hub/set_position_tag",
+            vol.Required("identifier"): str,
+            vol.Required("tag"): str,
+        }
+    )
+    @websocket_api.async_response
+    async def ws_set_position_tag(
+        hass: HomeAssistant,
+        connection: websocket_api.ActiveConnection,
+        msg: dict[str, Any],
+    ) -> None:
+        hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
+        if hub is None:
+            connection.send_error(msg["id"], "not_ready", "Finance Hub is not loaded")
+            return
+        tags = dict(hub.history_store.data.get("position_tags") or {})
+        clean_tag = str(msg["tag"]).strip()
+        if clean_tag:
+            tags[str(msg["identifier"])] = clean_tag
+        else:
+            tags.pop(str(msg["identifier"]), None)
+        hub.history_store.data["position_tags"] = tags
+        await hub.async_recompute()
+        connection.send_result(msg["id"], {"ok": True})
+
+    @websocket_api.websocket_command(
+        {
             "type": "finance_hub/set_goal",
             vol.Required("id"): str,
             vol.Required("name"): str,
@@ -666,4 +693,5 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_mark_tx_reviewed)
     websocket_api.async_register_command(hass, ws_informer_lookup)
     websocket_api.async_register_command(hass, ws_set_goal)
+    websocket_api.async_register_command(hass, ws_set_position_tag)
     hass.data[DATA_WS_REGISTERED] = True

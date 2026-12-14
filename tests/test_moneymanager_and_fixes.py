@@ -254,4 +254,30 @@ def test_plus_features_benchmark_goals_calendar_and_real_estate() -> None:
     assert res["goals"][0]["progress_pct"] == 90.0
 
 
+def test_portfolio_breakdown_cumulates_direct_and_etf_holdings() -> None:
+    """compute_portfolio_breakdown cumulates direct stock with ETF constituent weight."""
+    from custom_components.finance_hub.plus_features import compute_portfolio_breakdown
+
+    positions = [
+        {"isin": "US0378331005", "name": "Apple Inc.", "asset_class": "stock", "market_value": 1000.0, "broker": "ING"},
+        {"isin": "IE00B4L5Y983", "name": "iShares Core MSCI World", "asset_class": "etf", "market_value": 10000.0, "broker": "ING"},
+    ]
+    xray_cache = {
+        "IE00B4L5Y983": {
+            "data": {
+                "top_holdings": [
+                    {"name": "Apple", "weight_pct": 5.0},
+                    {"name": "Microsoft", "weight_pct": 4.0},
+                ]
+            }
+        }
+    }
+    rows = compute_portfolio_breakdown(positions, xray_cache)
+    apple = next(r for r in rows if "apple" in r["name"].lower())
+    assert apple["direct_value"] == 1000.0
+    assert apple["indirect_value"] == 500.0
+    assert apple["total_value"] == 1500.0
+
+
+
 

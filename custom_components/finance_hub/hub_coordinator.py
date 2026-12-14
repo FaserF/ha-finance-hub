@@ -35,7 +35,7 @@ from .dedup import deduplicate_transactions
 from .discovery import discover_external_brokers
 from .history_store import FinTSHistoryStore
 from .mariadb_sync import async_sync_mariadb
-from .plus_features import compute_plus_analytics
+from .plus_features import compute_plus_analytics, compute_portfolio_breakdown
 from .portfolio import compute_portfolio_analytics
 from .providers import CONNECTION_TYPE_MONEYMANAGER
 from .providers.moneymanager import (
@@ -376,6 +376,14 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             manual_accounts=self.history_store.data.get("manual_accounts", {}),
             goals=list(self.history_store.data.get("financial_goals") or []),
             snapshots=snapshots_365d,
+        )
+        await self.xray_engine._ensure_loaded()
+        plus_payload["breakdown"] = compute_portfolio_breakdown(
+            portfolio.get("all_positions", []),
+            self.xray_engine._cache,
+        )
+        plus_payload["position_tags"] = dict(
+            self.history_store.data.get("position_tags") or {}
         )
 
         payload = {

@@ -68,6 +68,9 @@ export class FinTSCopilotPanel extends LitElement {
   @state() private _simMonthly = "1500";
   @state() private _simReturn = "7";
   @state() private _simYears = "15";
+  @state() private _breakdownEnabled = false;
+  @state() private _tagId = "";
+  @state() private _tagVal = "";
 
   // Manual account & CSV import
   @state() private _maId = "";
@@ -756,7 +759,83 @@ export class FinTSCopilotPanel extends LitElement {
       </div>
 
       ${this._renderBookingsCard()}
+      ${this._renderBreakdownCard()}
       ${this._renderInformerCard()}
+    `;
+  }
+
+  private _exportBreakdownCsv(rows: NonNullable<NonNullable<CopilotSnapshot["plus"]>["breakdown"]>) {
+    const header = "Position,Direct EUR,Indirect EUR,Total EUR,Weight %,Sources";
+    const lines = rows.map((r) =>
+      [
+        `"${r.name.replace(/"/g, '""')}"`,
+        r.direct_value.toFixed(2),
+        r.indirect_value.toFixed(2),
+        r.total_value.toFixed(2),
+        r.weight_pct.toFixed(2),
+        `"${r.sources.map((s) => `${s.via}: ${s.value.toFixed(2)}`).join("; ").replace(/"/g, '""')}"`,
+      ].join(","),
+    );
+    const blob = new Blob([[header, ...lines].join("\n")], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "portfolio-breakdown.csv";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  private _renderBreakdownCard() {
+    const plus = this._snap?.plus;
+    const rows = plus?.breakdown ?? [];
+    const tags = plus?.position_tags ?? {};
+    const tagGroups: Record<string, number> = {};
+    for (const pos of this._snap?.portfolio?.all_positions ?? []) {
+      const id = pos.isin || pos.id || pos.name || "";
+      const tag = tags[id];
+      if (tag) tagGroups[tag] = (tagGroups[tag] || 0) + Number(pos.market_value ?? pos.value ?? 0);
+    }
+    return html`
+      <div class="card">
+        <div class="card-head">
+          <h3 class="card-title">Portfolio Breakdown &amp; Gruppierungen ${infoTip("Decomposes ETFs into underlying constituent stocks, cumulates direct + indirect exposure, and supports CSV export & custom tags.")}</h3>
+          <div class="filters">
+            <label style="font-size:0.82rem;display:flex;align-items:center;gap:6px;">
+              <input type="checkbox" .checked=${this._breakdownEnabled} @change=${(e: Event) => (this._breakdownEnabled = (e.target as HTMLInputElement).checked)} />
+              Breakdown aktivieren
+            </label>
+            ${rows.length ? html`<button class="sm" @click=${() => this._exportBreakdownCsv(rows)}>CSV Export (${rows.length})</button>` : ""}
+          </div>
+        </div>
+        ${this._breakdownEnabled
+          ? (rows.length
+              ? rows.slice(0, 100).map((r) => html`
+                  <div class="row-item">
+                    <span>
+                      <strong>${r.name}</strong>
+                      <div class="sub">
+                        Direct: ${fmtEur(r.direct_value, 2)} · ETF: ${fmtEur(r.indirect_value, 2)}
+                        ${r.sources.length ? ` · via ${r.sources.slice(0, 3).map((s) => `${s.via} (${fmtEur(s.value)})`).join(", ")}` : ""}
+                      </div>
+                    </span>
+                    <div class="num"><strong>${fmtEur(r.total_value, 2)}</strong><div class="sub">${r.weight_pct.toFixed(2)}%</div></div>
+                  </div>
+                `)
+              : html`<div class="empty">Enable X-Ray or resolve ETFs to populate constituent holdings.</div>`)
+          : html`<div class="empty">Toggle "Breakdown aktivieren" to inspect cumulative direct + ETF look-through exposure (Top 100 + CSV Export).</div>`}
+        <hr style="border:none;border-top:1px solid var(--border);margin:12px 0;" />
+        <div class="k" style="margin-bottom:6px;">Eigene Gruppierungen (Tags)</div>
+        ${Object.entries(tagGroups).map(([t, val]) => html`<div class="row-item"><span><span class="pill accent">${t}</span></span><strong>${fmtEur(val, 2)}</strong></div>`)}
+        <div class="form-grid">
+          <input placeholder="ISIN / Position ID" .value=${this._tagId} @input=${(e: Event) => (this._tagId = (e.target as HTMLInputElement).value)} />
+          <input placeholder="Tag (z.B. Rente, Core, Zocken)" .value=${this._tagVal} @input=${(e: Event) => (this._tagVal = (e.target as HTMLInputElement).value)} />
+          <button ?disabled=${this._busy || !this._tagId}
+            @click=${async () => {
+              if (await this._callAction({ type: "finance_hub/set_position_tag", identifier: this._tagId, tag: this._tagVal }, "Tag gespeichert.")) {
+                this._tagId = ""; this._tagVal = "";
+              }
+            }}>Tag setzen</button>
+        </div>
+      </div>
     `;
   }
 
