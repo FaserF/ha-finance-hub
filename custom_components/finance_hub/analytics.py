@@ -505,6 +505,31 @@ def compute_cashflow_analytics(
     subscriptions = detect_subscriptions(transactions, own_ibans)
     subs_monthly_cost = sum(s["monthly_cost"] for s in subscriptions)
 
+    monthly_buckets: dict[str, dict[str, float]] = defaultdict(
+        lambda: {"income": 0.0, "expenses": 0.0}
+    )
+    for tx in transactions:
+        ym = str(tx.get("date") or "")[:7]
+        if len(ym) != 7:
+            continue
+        if str(tx.get("id") or "") in matched_ids or is_internal_transfer(
+            tx, own_ibans, own_names
+        ):
+            continue
+        amt = float(tx.get("amount") or 0.0)
+        if amt >= 0:
+            monthly_buckets[ym]["income"] += amt
+        else:
+            monthly_buckets[ym]["expenses"] += abs(amt)
+    monthly_series = [
+        {
+            "month": ym,
+            "income": round(vals["income"], 2),
+            "expenses": round(vals["expenses"], 2),
+        }
+        for ym, vals in sorted(monthly_buckets.items())[-6:]
+    ]
+
     return {
         "window": target_month if reference_month else "rolling_30d",
         "month": target_month,
@@ -514,6 +539,8 @@ def compute_cashflow_analytics(
         "monthly_savings_rate": round(savings_rate_30d, 1),
         "current_month_income": round(month_income, 2),
         "current_month_expenses": round(month_expenses, 2),
+        "monthly_series": monthly_series,
+        "bookings": extract_security_bookings(transactions),
         "month_transaction_count": tx_count_30d,
         "total_transaction_count": len(transactions),
         "excluded_internal_transfers": excluded_30d,
@@ -590,4 +617,44 @@ def compute_yield_and_tax_summary(
         "interest_eur": round(interest, 2),
         "realized_gains_eur": round(realized, 2),
         "taxes_fees_eur": round(taxes_fees, 2),
+    }
+
+
+def extract_security_bookings(transactions: list[dict[str, Any]]) -> dict[str, Any]:
+    """Extract securities buy/sell/dividend bookings from transactions."""
+    buys = 0
+    sells = 0
+    dividends = 0
+    items: list[dict[str, Any]] = []
+    for tx in transactions:
+        purpose = str(tx.get("purpose") or "")
+        low = f"{tx.get('applicant_name', '')} {purpose}".lower()
+        amt = float(tx.get("amount") or 0.0)
+        kind = ""
+        if any(kw in low for kw in ("zins/dividende", "dividende", "ausschüttung")):
+            kind = "Dividende"
+            dividends += 1
+        elif "wp.abrechnung" in low or "wertpapierabrechnung" in low or "sparplan" in low:
+            if amt > 0 or "verkauf" in low:
+                kind = "Verkauf"
+                sells += 1
+            else:
+                kind = "Kauf"
+                buys += 1
+        if kind:
+            items.append(
+                {
+                    "id": str(tx.get("id") or ""),
+                    "date": str(tx.get("date") or "")[:10],
+                    "name": extract_counterparty_fallback(tx) or purpose[:40],
+                    "purpose": purpose[:100],
+                    "kind": kind,
+                    "amount": round(amt, 2),
+                }
+            )
+    return {
+        "buys_count": buys,
+        "sells_count": sells,
+        "dividends_count": dividends,
+        "items": items[:100],
     }

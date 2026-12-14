@@ -210,3 +210,58 @@ export function renderHorizontalBars(
     )}
   `;
 }
+
+export function renderIncomeExpenseBars(
+  series: Array<{ month: string; income: number; expenses: number }>,
+): TemplateResult {
+  if (!series.length) return html`<div class="empty">No monthly cashflow history yet.</div>`;
+  const maxVal = Math.max(...series.flatMap((s) => [s.income, s.expenses]), 1);
+  return html`
+    <div style="display:grid;grid-template-columns:repeat(${series.length},minmax(0,1fr));gap:10px;align-items:end;height:140px;padding-top:12px;">
+      ${series.map((s) => {
+        const incH = Math.max(4, Math.round((s.income / maxVal) * 100));
+        const expH = Math.max(4, Math.round((s.expenses / maxVal) * 100));
+        return html`
+          <div style="display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;justify-content:flex-end;">
+            <div style="display:flex;gap:4px;align-items:flex-end;height:105px;width:100%;justify-content:center;">
+              <div title="Einnahmen: ${fmtEur(s.income, 2)}" style="width:14px;height:${incH}%;background:var(--pos);border-radius:4px 4px 0 0;"></div>
+              <div title="Ausgaben: ${fmtEur(s.expenses, 2)}" style="width:14px;height:${expH}%;background:var(--neg);border-radius:4px 4px 0 0;"></div>
+            </div>
+            <span class="sub" style="font-size:0.72rem;">${s.month.slice(5)}/${s.month.slice(2, 4)}</span>
+          </div>
+        `;
+      })}
+    </div>
+  `;
+}
+
+export function renderTwrorChart(snapshots: SnapshotPoint[]): TemplateResult {
+  const pts = snapshots.filter((s) => Number(s.total_depot || 0) > 0);
+  if (pts.length < 2) {
+    return html`<div class="empty">At least 2 days of depot snapshots needed for TWROR chart.</div>`;
+  }
+  const base = Number(pts[0].total_depot || 1);
+  const vals = pts.map((p) => ((Number(p.total_depot || 0) - base) / base) * 100);
+  const min = Math.min(...vals, 0);
+  const max = Math.max(...vals, 0.1);
+  const span = max - min || 1;
+  const w = 600;
+  const h = 110;
+  const line = `M ${vals
+    .map((v, i) => `${((i / (vals.length - 1)) * w).toFixed(1)},${(h - ((v - min) / span) * (h - 16) - 8).toFixed(1)}`)
+    .join(" L ")}`;
+  return html`
+    <div class="chart-wrap">
+      ${svg`
+        <svg class="chart" style="height:120px" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+          <path d=${line} fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linejoin="round" />
+        </svg>
+      `}
+      <div style="display:flex;justify-content:space-between;font-size:0.74rem;color:var(--muted);">
+        <span>${fmtDate(pts[0].date)}</span>
+        <span>Min: ${fmtPct(min)} · Max: ${fmtPct(max)}</span>
+        <span>${fmtDate(pts[pts.length - 1].date)}</span>
+      </div>
+    </div>
+  `;
+}

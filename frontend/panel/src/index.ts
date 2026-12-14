@@ -1,7 +1,7 @@
 import { LitElement, html, nothing, svg } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import type { CopilotSnapshot, HassLike, PositionItem, XRayDimensionItem } from "../../shared/types";
-import { fmtDate, fmtEur, fmtPct, infoTip, renderDonutChart, renderHorizontalBars, renderNetWorthChart, sliceSnapshots } from "./charts";
+import { fmtDate, fmtEur, fmtPct, infoTip, renderDonutChart, renderHorizontalBars, renderIncomeExpenseBars, renderNetWorthChart, renderTwrorChart, sliceSnapshots } from "./charts";
 import { type HaNavItem, renderHaNav, renderHaTopBar } from "./ha-panel-shell";
 import { panelStyles } from "./styles";
 
@@ -56,6 +56,8 @@ export class FinTSCopilotPanel extends LitElement {
   @state() private _ruleCat = "";
   @state() private _kpiRange: "1D" | "7D" | "30D" | "90D" | "YTD" | "1Y" | "MAX" = "1Y";
   @state() private _moversRange: "1D" | "MAX" = "MAX";
+  @state() private _bookingSearch = "";
+  @state() private _onlyUnreviewed = false;
 
   // Manual account & CSV import
   @state() private _maId = "";
@@ -526,6 +528,16 @@ export class FinTSCopilotPanel extends LitElement {
 
       <div class="card">
         <div class="card-head">
+          <div>
+            <h3 class="card-title">Positionen &amp; TWROR ${infoTip("Total depot value and Time-Weighted Rate of Return (TWROR) over stored depot snapshots.")}</h3>
+            <span class="sub">Total: <strong>${fmtEur(totalDepot, 2)}</strong></span>
+          </div>
+        </div>
+        ${renderTwrorChart(this._snap?.snapshots ?? [])}
+      </div>
+
+      <div class="card">
+        <div class="card-head">
           <h3 class="card-title">Top &amp; Flop Holdings ${infoTip("Top and flop performers across your filtered positions.")}</h3>
           <div class="pills">
             <button class="sm ${this._moversRange === "1D" ? "active" : ""}" @click=${() => (this._moversRange = "1D")}>1 Tag</button>
@@ -601,6 +613,40 @@ export class FinTSCopilotPanel extends LitElement {
             `;
           })}
         </div>
+      </div>
+
+      ${this._renderBookingsCard()}
+    `;
+  }
+
+  private _renderBookingsCard() {
+    const b = this._snap?.analytics?.bookings;
+    const q = this._bookingSearch.toLowerCase();
+    const items = (b?.items ?? []).filter(
+      (x) => !q || `${x.name} ${x.purpose} ${x.kind}`.toLowerCase().includes(q),
+    );
+    return html`
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title">Buchungen ${infoTip("Securities buys, sells, and dividend payouts extracted from transaction history.")}</h3>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+              <span class="pill">${b?.buys_count ?? 0} Käufe</span>
+              <span class="pill">${b?.sells_count ?? 0} Verkäufe</span>
+              <span class="pill pos">${b?.dividends_count ?? 0} Dividenden</span>
+            </div>
+          </div>
+          <input type="search" placeholder="Suchen..." .value=${this._bookingSearch}
+            @input=${(e: Event) => (this._bookingSearch = (e.target as HTMLInputElement).value)} />
+        </div>
+        ${items.length
+          ? items.slice(0, 40).map((item) => html`
+              <div class="row-item">
+                <span><strong>${item.name}</strong> <span class="pill">${item.kind}</span><div class="sub">${fmtDate(item.date, this.hass?.locale?.language || "de-DE")} · ${item.purpose}</div></span>
+                <strong class="${item.amount >= 0 ? "pos" : "neg"}">${fmtEur(item.amount, 2)}</strong>
+              </div>
+            `)
+          : html`<div class="empty">No securities bookings found yet.</div>`}
       </div>
     `;
   }
@@ -729,29 +775,52 @@ export class FinTSCopilotPanel extends LitElement {
 
       <div class="card">
         <div class="card-head">
-          <h3 class="card-title">Transaction Ledger (${txs.length}) ${infoTip("Combined FinTS & supplemental MoneyManager transactions. Internal transfers & securities settlements (e.g. WP.ABRECHNUNG) are hidden by default.")}</h3>
+          <h3 class="card-title">Einnahmen &amp; Ausgaben ${infoTip("Monthly income vs expenses bar chart across available transaction history.")}</h3>
+          <span class="sub">Kontostand: <strong>${fmtEur(this._snap?.portfolio?.total_cash, 2)}</strong></span>
+        </div>
+        ${renderIncomeExpenseBars(a?.monthly_series ?? [])}
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title">Transaction Ledger (${txs.length}) ${infoTip("Combined FinTS & supplemental MoneyManager transactions. Internal transfers & securities settlements (e.g. WP.ABRECHNUNG) are hidden by default.")}</h3>
+            <span class="sub">${txs.filter((t) => t.id && !(this._snap?.reviewed_tx_ids ?? []).includes(t.id)).length} ungeprüfte Transaktionen</span>
+          </div>
           <div class="filters">
             <input type="search" placeholder="Search counterparty, purpose..." .value=${this._txSearch}
               @input=${(e: Event) => (this._txSearch = (e.target as HTMLInputElement).value)} />
             <label style="font-size:0.82rem;display:flex;align-items:center;gap:6px;">
               <input type="checkbox" .checked=${this._showInternal} @change=${(e: Event) => (this._showInternal = (e.target as HTMLInputElement).checked)} />
-              Show internal transfers
+              Show internal
             </label>
+            <label style="font-size:0.82rem;display:flex;align-items:center;gap:6px;">
+              <input type="checkbox" .checked=${this._onlyUnreviewed} @change=${(e: Event) => (this._onlyUnreviewed = (e.target as HTMLInputElement).checked)} />
+              Nur ungeprüfte
+            </label>
+            <button class="sm" ?disabled=${this._busy}
+              @click=${() => this._callAction({ type: "finance_hub/mark_tx_reviewed", mark_all: true }, "Alle als geprüft markiert.")}>
+              ✔ Alle als geprüft markieren
+            </button>
           </div>
         </div>
         <div class="table-wrap ha-desktop-only">
           <table>
-            <thead><tr><th>Date</th><th>Counterparty</th><th>Purpose</th><th>Category</th><th class="num">Amount</th></tr></thead>
+            <thead><tr><th>Date</th><th>Counterparty</th><th>Purpose</th><th>Category</th><th class="num">Amount</th><th></th></tr></thead>
             <tbody>
-              ${txs.slice(0, 100).map((t) => html`
+              ${txs.filter((t) => !this._onlyUnreviewed || !t.id || !(this._snap?.reviewed_tx_ids ?? []).includes(t.id)).slice(0, 100).map((t) => {
+                const isRev = Boolean(t.id && (this._snap?.reviewed_tx_ids ?? []).includes(t.id));
+                return html`
                 <tr>
                   <td>${fmtDate(t.date, this.hass?.locale?.language || "de-DE")}</td>
                   <td>${t.applicant_name || t.applicant || "—"}</td>
                   <td class="sub">${String(t.purpose || "").slice(0, 80)}</td>
                   <td><span class="pill">${t.category || "Other"}</span></td>
                   <td class="num ${Number(t.amount || 0) >= 0 ? "pos" : "neg"}"><strong>${fmtEur(t.amount, 2)}</strong></td>
+                  <td>${t.id && !isRev ? html`<button class="sm" title="Als geprüft markieren" @click=${() => this._callAction({ type: "finance_hub/mark_tx_reviewed", tx_ids: [t.id] }, "Geprüft.")}>✓</button>` : html`<span class="pill pos">✓</span>`}</td>
                 </tr>
-              `)}
+              `;
+              })}
             </tbody>
           </table>
         </div>

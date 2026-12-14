@@ -153,6 +153,13 @@ export interface CopilotSnapshot {
     by_category?: Record<string, number>;
     categories?: Record<string, number>;
     excluded_internal_transfers?: number;
+    monthly_series?: Array<{ month: string; income: number; expenses: number }>;
+    bookings?: {
+      buys_count: number;
+      sells_count: number;
+      dividends_count: number;
+      items: Array<{ id: string; date: string; name: string; purpose: string; kind: string; amount: number }>;
+    };
     budget_buckets?: Record<string, BudgetBucket>;
     budgets?: Record<string, BudgetBucket>;
     subscriptions?: Array<{
@@ -173,6 +180,7 @@ export interface CopilotSnapshot {
   budgets?: Record<string, number>;
   connections?: Array<{ entry_id: string; title: string; type: string; online: boolean }>;
   traderepublic?: TRStatus | null;
+  reviewed_tx_ids?: string[];
   transactions: Array<{
     id?: string;
     date?: string;

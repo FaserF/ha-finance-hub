@@ -261,8 +261,39 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
                 "connections": connections,
                 "traderepublic": tr_status,
                 "transactions": txs,
+                "reviewed_tx_ids": list(
+                    hub.history_store.data.get("reviewed_tx_ids") or []
+                ),
             },
         )
+
+    @websocket_api.websocket_command(
+        {
+            "type": "finance_hub/mark_tx_reviewed",
+            vol.Optional("tx_ids"): [str],
+            vol.Optional("mark_all", default=False): bool,
+        }
+    )
+    @websocket_api.async_response
+    async def ws_mark_tx_reviewed(
+        hass: HomeAssistant,
+        connection: websocket_api.ActiveConnection,
+        msg: dict[str, Any],
+    ) -> None:
+        hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
+        if hub is None:
+            connection.send_error(msg["id"], "not_ready", "Finance Hub is not loaded")
+            return
+        reviewed = set(hub.history_store.data.get("reviewed_tx_ids") or [])
+        if msg.get("mark_all"):
+            for tx in (hub.data or {}).get("transactions") or hub.history_store.get_all_transactions():
+                if tx.get("id"):
+                    reviewed.add(str(tx["id"]))
+        for tid in msg.get("tx_ids") or []:
+            reviewed.add(str(tid))
+        hub.history_store.data["reviewed_tx_ids"] = sorted(reviewed)
+        await hub.history_store.async_save()
+        connection.send_result(msg["id"], {"ok": True, "count": len(reviewed)})
 
     @websocket_api.websocket_command({"type": "finance_hub/sync_now"})
     @websocket_api.async_response
@@ -577,4 +608,5 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_set_category_rule)
     websocket_api.async_register_command(hass, ws_set_asset_override)
     websocket_api.async_register_command(hass, ws_import_transactions)
+    websocket_api.async_register_command(hass, ws_mark_tx_reviewed)
     hass.data[DATA_WS_REGISTERED] = True
