@@ -48,27 +48,71 @@ _LOGGER = logging.getLogger(__name__)
 _MARKETPLACE_CHECKED_KEY = "_marketplace_checked"
 
 
+_LEGACY_MARKETPLACE_REPOS = (
+    "faserf/ha-traderepublic",
+    "faserf/ha-trading212",
+    "faserf/ha-alpaca-markets",
+    "faserf/ha-finanzfluss",
+    "faserf/ha-fints",
+)
+
+
+async def _async_remove_legacy_marketplace_repos(manager: object) -> None:
+    """Uninstall and remove migrated legacy repositories from HA Marketplace."""
+    repos = getattr(manager, "repositories", None)
+    repo_iter = (
+        list(repos.values())
+        if isinstance(repos, dict)
+        else list(getattr(repos, "list_all", []) or [])
+    )
+    for repo_obj in repo_iter:
+        full_name = (
+            getattr(getattr(repo_obj, "data", None), "full_name", "") or ""
+        ).lower()
+        if full_name not in _LEGACY_MARKETPLACE_REPOS:
+            continue
+        try:
+            if getattr(getattr(repo_obj, "data", None), "installed", False):
+                uninstall_fn = getattr(repo_obj, "uninstall", None)
+                if callable(uninstall_fn):
+                    await uninstall_fn()
+            remove_fn = getattr(repo_obj, "remove", None)
+            if callable(remove_fn):
+                remove_fn()
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("Could not remove legacy repo %s: %s", full_name, err)
+
+
 async def async_ensure_marketplace_repo(
     hass: HomeAssistant, repo_full_name: str = "FaserF/ha-finance-hub"
 ) -> bool:
-    """Ensure the repository is registered in Home Assistant Marketplace (fka HACS)."""
+    """Ensure the repository is registered and legacy repos removed in HA Marketplace."""
+    registered = False
     for domain in ("marketplace", "hacs"):
         manager = hass.data.get(domain)
         if manager is None:
             continue
+        await _async_remove_legacy_marketplace_repos(manager)
         repos = getattr(manager, "repositories", None)
-        if isinstance(repos, dict):
-            for repo_obj in repos.values():
-                full_name = (
-                    getattr(getattr(repo_obj, "data", None), "full_name", "") or ""
-                )
-                if full_name.lower() == repo_full_name.lower():
-                    return True
+        repo_iter = (
+            list(repos.values())
+            if isinstance(repos, dict)
+            else list(getattr(repos, "list_all", []) or [])
+        )
+        for repo_obj in repo_iter:
+            full_name = (
+                getattr(getattr(repo_obj, "data", None), "full_name", "") or ""
+            )
+            if full_name.lower() == repo_full_name.lower():
+                registered = True
+                break
+        if registered:
+            continue
         register_fn = getattr(manager, "async_register_repository", None)
         if callable(register_fn):
             try:
                 await register_fn(repo_full_name, "integration")
-                return True
+                registered = True
             except Exception as err:  # noqa: BLE001
                 _LOGGER.debug(
                     "Could not register %s in %s: %s",
@@ -76,7 +120,7 @@ async def async_ensure_marketplace_repo(
                     domain,
                     err,
                 )
-    return False
+    return registered
 
 PLATFORMS: list[Platform] = [
     Platform.SENSOR,
