@@ -1,4 +1,4 @@
-import { LitElement, html } from "lit";
+import { LitElement, html, svg } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import type { CopilotSnapshot, HassLike, PositionItem, XRayDimensionItem } from "../../shared/types";
 import { fmtEur, fmtPct, renderDonutChart, renderHorizontalBars, renderNetWorthChart, sliceSnapshots } from "./charts";
@@ -660,10 +660,22 @@ export class FinTSCopilotPanel extends LitElement {
       <div class="wrap">
         <header>
           <div class="brand">
-            <div class="brand-mark">◈</div>
+            <div class="brand-mark" aria-hidden="true">
+              ${svg`<svg width="24" height="24" viewBox="0 0 32 32" fill="none">
+                <defs>
+                  <linearGradient id="fhPrism" x1="4" y1="4" x2="28" y2="28" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#818cf8"/>
+                    <stop offset="50%" stop-color="#22d3ee"/>
+                    <stop offset="100%" stop-color="#34d399"/>
+                  </linearGradient>
+                </defs>
+                <polygon points="16,2 29,16 16,30 3,16" fill="url(#fhPrism)" fill-opacity="0.22" stroke="url(#fhPrism)" stroke-width="2"/>
+                <polyline points="10,20 14,15 17,18 22,11" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>`}
+            </div>
             <div>
-              <h1>Finance Copilot</h1>
-              <div class="sub">Unified Multi-Bank & Portfolio Intelligence</div>
+              <h1>Finance &amp; Banking Hub</h1>
+              <div class="sub">Unified Multi-Bank &amp; Portfolio Copilot</div>
             </div>
           </div>
           <nav class="nav">

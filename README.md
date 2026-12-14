@@ -1,5 +1,5 @@
 ﻿<p align="center">
-  <img src="https://raw.githubusercontent.com/FaserF/ha-finance-hub/main/custom_components/finance_hub/brand/logo.png" alt="FinTS Banking Logo" width="360">
+  <img src="https://raw.githubusercontent.com/FaserF/ha-fints/main/brand/banner.png" alt="Finance & Banking Hub Banner" width="840">
 </p>
 
 # Finance & Banking Hub for Home Assistant
