@@ -101,7 +101,7 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         fetch_lock: asyncio.Lock = domain_data.setdefault(
             "tr_fetch_lock", asyncio.Lock()
         )
-        session_token = self.config_entry.data.get(CONF_TR_SESSION_TOKEN)
+        session_token = self.config_entry.data.get(CONF_TR_SESSION_TOKEN) or self.config_entry.data.get("session_token")
 
         async with fetch_lock:
             is_first = self._last_success is None
@@ -148,7 +148,45 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 data["last_success"] = self._last_success.isoformat()
                 await self.store.async_save(data)
                 return data
-            except (InvalidAuthError, OTPRequiredError) as err:
+            except InvalidAuthError as err:
+                if keeper is not None:
+                    with contextlib.suppress(Exception):
+                        if await keeper.async_rotate_now():
+                            await client.close()
+                            client = TradeRepublicAPIClient(
+                                self.phone_number, pin, session_token=keeper._token
+                            )
+                            await client.connect()
+                            if await client.verify_session():
+                                interest = float(
+                                    self.config_entry.options.get(
+                                        CONF_TR_INTEREST_RATE,
+                                        self.config_entry.data.get(
+                                            CONF_TR_INTEREST_RATE, DEFAULT_TR_INTEREST_RATE
+                                        ),
+                                    )
+                                )
+                                data = await client.fetch_portfolio_data(
+                                    interest_rate=interest,
+                                    include_positions=True,
+                                    include_timeline=True,
+                                )
+                                self._consecutive_failures = 0
+                                self._backoff_until = None
+                                self._last_success = datetime.now(UTC)
+                                self._has_fetched_live = True
+                                data["last_success"] = self._last_success.isoformat()
+                                await self.store.async_save(data)
+                                return data
+                _LOGGER.error(
+                    "Trade Republic authentication failed (%s). Re-authentication required.",
+                    err,
+                )
+                self.config_entry.async_start_reauth(self.hass)
+                raise ConfigEntryAuthFailed(
+                    "Trade Republic authentication failed. Please re-authenticate."
+                ) from err
+            except OTPRequiredError as err:
                 _LOGGER.error(
                     "Trade Republic authentication failed (%s). Re-authentication required.",
                     err,

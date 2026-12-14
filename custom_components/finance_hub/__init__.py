@@ -160,20 +160,25 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     elif ctype == CONNECTION_TYPE_TR_NATIVE:
         tr_coord = TradeRepublicNativeCoordinator(hass, entry)
         await tr_coord.async_load_cache()
-        await tr_coord.async_config_entry_first_refresh()
-        domain_data[entry.entry_id] = tr_coord
-        if entry.data.get(CONF_TR_SESSION_TOKEN):
+        tr_session = str(entry.data.get(CONF_TR_SESSION_TOKEN) or entry.data.get("session_token") or "")
+        tr_refresh = str(entry.data.get(CONF_TR_REFRESH_TOKEN) or entry.data.get("refresh_token") or "")
+        keeper = None
+        if tr_session or tr_refresh:
             keeper = TradeRepublicWSKeeper(
                 hass,
                 str(entry.data.get(CONF_TR_PHONE_NUMBER, "")),
                 str(entry.data.get("pin", "")),
-                str(entry.data.get(CONF_TR_SESSION_TOKEN, "")),
+                tr_session,
                 entry=entry,
-                refresh_token=str(entry.data.get(CONF_TR_REFRESH_TOKEN, "")),
+                refresh_token=tr_refresh,
             )
+            await keeper.async_load_tokens()
             domain_data[f"{entry.entry_id}_tr_keeper"] = keeper
-            keeper.start()
             entry.async_on_unload(keeper.async_stop)
+        await tr_coord.async_config_entry_first_refresh()
+        domain_data[entry.entry_id] = tr_coord
+        if keeper is not None:
+            keeper.start()
     else:
         coordinator = FinTSDataUpdateCoordinator(hass, entry)
         if not await coordinator.async_try_load_psd2_cache():
