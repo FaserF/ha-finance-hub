@@ -13,7 +13,7 @@ from homeassistant.helpers import storage
 
 from .const import CONF_TR_REFRESH_TOKEN, CONF_TR_SESSION_TOKEN, DOMAIN
 from .traderepublic_api import InvalidAuthError, TradeRepublicAPIClient
-from .traderepublic_auth import async_refresh_session, is_jwt_expired
+from .traderepublic_auth import async_refresh_session, is_jwt_expired, jwt_issued_at
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -48,6 +48,16 @@ class TradeRepublicWSKeeper:
             else None
         )
 
+    @property
+    def session_token(self) -> str:
+        """Return the current in-memory session token."""
+        return self._token
+
+    @property
+    def refresh_token(self) -> str:
+        """Return the current in-memory refresh token."""
+        return self._refresh_token
+
     def update_tokens(
         self, session_token: str, refresh_token: str | None = None
     ) -> None:
@@ -77,10 +87,16 @@ class TradeRepublicWSKeeper:
         saved = await self._token_store.async_load()
         if not isinstance(saved, dict):
             return
-        if saved.get(CONF_TR_REFRESH_TOKEN):
-            self._refresh_token = saved[CONF_TR_REFRESH_TOKEN]
-        if saved.get(CONF_TR_SESSION_TOKEN):
-            self._token = saved[CONF_TR_SESSION_TOKEN]
+        saved_sess = str(saved.get(CONF_TR_SESSION_TOKEN) or "")
+        saved_ref = str(saved.get(CONF_TR_REFRESH_TOKEN) or "")
+        if saved_sess and (
+            not self._token or jwt_issued_at(saved_sess) >= jwt_issued_at(self._token)
+        ):
+            self._token = saved_sess
+            if saved_ref:
+                self._refresh_token = saved_ref
+        elif saved_ref and not self._refresh_token:
+            self._refresh_token = saved_ref
 
     def start(self) -> None:
         """Start background keep-alive loop if not already running."""
@@ -98,26 +114,18 @@ class TradeRepublicWSKeeper:
                 await self._task
         self._task = None
 
-    async def async_rotate_now(self) -> bool:
-        """Rotate tr_session via tr_refresh and persist into Store & ConfigEntry."""
+    async def async_rotate_now(self, *, force: bool = False) -> bool:
+        """Rotate tr_session via tr_refresh and persist into Store."""
         if not self._refresh_token:
             return False
         async with self._rotate_lock:
+            if not force and not is_jwt_expired(self._token, leeway_seconds=60):
+                return True
             tokens = await async_refresh_session(None, self._token, self._refresh_token)
             self._token = tokens["session_token"]
             if tokens.get("refresh_token"):
                 self._refresh_token = tokens["refresh_token"]
             await self.async_save_tokens()
-            if self._entry is not None:
-                self._hass.data.setdefault(DOMAIN, {}).setdefault(
-                    "_ignore_next_reload", set()
-                ).add(self._entry.entry_id)
-                new_data = {
-                    **self._entry.data,
-                    CONF_TR_SESSION_TOKEN: self._token,
-                    CONF_TR_REFRESH_TOKEN: self._refresh_token,
-                }
-                self._hass.config_entries.async_update_entry(self._entry, data=new_data)
             return True
 
     async def _run(self) -> None:

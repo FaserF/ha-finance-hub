@@ -145,6 +145,27 @@ async def async_web_login_init(
 TR_AUTH_SESSION_URL = "https://api.traderepublic.com/api/v1/auth/web/session"
 
 
+def jwt_issued_at(token: str | None) -> int:
+    """Return JWT 'iat' (or 'exp' - 300) timestamp, or 0 if unavailable."""
+    if not token:
+        return 0
+    parts = token.strip().split(".")
+    if len(parts) < 2:
+        return 0
+    try:
+        import base64
+
+        padded = parts[1] + "=" * (-len(parts[1]) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(padded))
+        if payload.get("iat") is not None:
+            return int(payload["iat"])
+        if payload.get("exp") is not None:
+            return int(payload["exp"])
+    except Exception:  # noqa: BLE001
+        return 0
+    return 0
+
+
 def is_jwt_expired(token: str | None, leeway_seconds: int = 60) -> bool:
     """Return True if JWT is missing, malformed, or within leeway of exp."""
     if not token:
@@ -276,7 +297,10 @@ async def async_refresh_session(
         raise InvalidAuthError("No refresh token available")
     if refresh_token == "demo_refresh_xyz":
         return {"session_token": "demo_token_xyz", "refresh_token": "demo_refresh_xyz"}
-    headers = {**_build_tr_web_headers(), "Cookie": f"tr_refresh={refresh_token}"}
+    cookie_parts = [f"tr_refresh={refresh_token}"]
+    if session_token:
+        cookie_parts.append(f"tr_session={session_token}")
+    headers = {**_build_tr_web_headers(), "Cookie": "; ".join(cookie_parts)}
     own_session = None
     if session is None:
         import aiohttp

@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
 from homeassistant import config_entries
+from homeassistant.helpers import storage
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
     SelectOptionDict,
@@ -133,6 +134,17 @@ class TradeRepublicFlowMixin:
             )
             if keeper is not None:
                 keeper.update_tokens(session_token, refresh_token or None)
+                await keeper.async_save_tokens()
+            else:
+                tok_store: storage.Store[dict[str, str]] = storage.Store(
+                    self.hass, 1, f"{DOMAIN}_tr_tokens_{self._reauth_entry.entry_id}"
+                )
+                await tok_store.async_save(
+                    {
+                        CONF_TR_SESSION_TOKEN: session_token,
+                        CONF_TR_REFRESH_TOKEN: refresh_token,
+                    }
+                )
             await self.hass.config_entries.async_reload(self._reauth_entry.entry_id)
             return self.async_abort(reason="reauth_successful")
 

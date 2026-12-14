@@ -101,9 +101,15 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         fetch_lock: asyncio.Lock = domain_data.setdefault(
             "tr_fetch_lock", asyncio.Lock()
         )
-        session_token = self.config_entry.data.get(
-            CONF_TR_SESSION_TOKEN
-        ) or self.config_entry.data.get("session_token")
+        keeper = domain_data.get(f"{self.config_entry.entry_id}_tr_keeper")
+        session_token = (
+            keeper.session_token
+            if keeper is not None and keeper.session_token
+            else (
+                self.config_entry.data.get(CONF_TR_SESSION_TOKEN)
+                or self.config_entry.data.get("session_token")
+            )
+        )
 
         async with fetch_lock:
             is_first = self._last_success is None
@@ -112,13 +118,10 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             else:
                 self._force_update = False
 
-            keeper = domain_data.get(f"{self.config_entry.entry_id}_tr_keeper")
             if keeper is not None and is_jwt_expired(session_token, leeway_seconds=60):
                 with contextlib.suppress(Exception):
                     if await keeper.async_rotate_now():
-                        session_token = self.config_entry.data.get(
-                            CONF_TR_SESSION_TOKEN
-                        )
+                        session_token = keeper.session_token
 
             pin = str(self.config_entry.data.get(CONF_PIN, ""))
             client = TradeRepublicAPIClient(
@@ -153,10 +156,12 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             except InvalidAuthError as err:
                 if keeper is not None:
                     with contextlib.suppress(Exception):
-                        if await keeper.async_rotate_now():
+                        if await keeper.async_rotate_now(force=True):
                             await client.close()
                             client = TradeRepublicAPIClient(
-                                self.phone_number, pin, session_token=keeper._token
+                                self.phone_number,
+                                pin,
+                                session_token=keeper.session_token,
                             )
                             await client.connect()
                             if await client.verify_session():
