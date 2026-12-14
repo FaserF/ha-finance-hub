@@ -281,6 +281,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await alp_coord.async_config_entry_first_refresh()
         domain_data[entry.entry_id] = alp_coord
     elif ctype == CONNECTION_TYPE_FINANZFLUSS:
+        if "finanzfluss" not in (entry.title or "").lower():
+            email = str(entry.data.get("email") or entry.title or "")
+            if email:
+                hass.config_entries.async_update_entry(
+                    entry, title=f"Finanzfluss ({email})"
+                )
         ff_coord = FinanzflussCoordinator(hass, entry)
         await ff_coord.async_config_entry_first_refresh()
         domain_data[entry.entry_id] = ff_coord

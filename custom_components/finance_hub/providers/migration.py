@@ -127,9 +127,10 @@ async def async_migrate_legacy_integrations(hass: HomeAssistant) -> int:
                 uid = f"alpaca_{old.unique_id or old.entry_id}"
             elif leg_domain == "finanzfluss":
                 new_data[CONF_CONNECTION_TYPE] = CONNECTION_TYPE_FINANZFLUSS
-                uid = (
-                    f"finanzfluss_{str(old.data.get('email') or old.entry_id).lower()}"
-                )
+                email = str(old.data.get("email") or old.entry_id).strip()
+                uid = f"finanzfluss_{email.lower()}"
+                if "finanzfluss" not in title.lower():
+                    title = f"Finanzfluss ({email})"
                 ff_store: storage.Store[dict[str, Any]] = storage.Store(
                     hass, 1, f"finanzfluss_tokens_{old.entry_id}"
                 )
