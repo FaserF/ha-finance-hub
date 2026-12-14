@@ -298,7 +298,7 @@ async def async_refresh_session(
     if refresh_token == "demo_refresh_xyz":
         return {"session_token": "demo_token_xyz", "refresh_token": "demo_refresh_xyz"}
     cookie_parts = [f"tr_refresh={refresh_token}"]
-    if session_token:
+    if session_token and not is_jwt_expired(session_token, leeway_seconds=0):
         cookie_parts.append(f"tr_session={session_token}")
     headers = {**_build_tr_web_headers(), "Cookie": "; ".join(cookie_parts)}
     own_session = None

@@ -30,7 +30,7 @@ class TradeRepublicWSKeeper:
         *,
         entry: ConfigEntry | None = None,
         refresh_token: str = "",
-        interval_seconds: int = 240,
+        interval_seconds: int = 180,
     ) -> None:
         self._hass = hass
         self._entry = entry
@@ -38,7 +38,7 @@ class TradeRepublicWSKeeper:
         self._pin = pin
         self._token = session_token
         self._refresh_token = refresh_token
-        self._interval = max(120, min(interval_seconds, 260))
+        self._interval = max(90, min(interval_seconds, 210))
         self._task: asyncio.Task[None] | None = None
         self._rotate_lock = asyncio.Lock()
         self.last_ok: bool = False
@@ -119,7 +119,7 @@ class TradeRepublicWSKeeper:
         if not self._refresh_token:
             return False
         async with self._rotate_lock:
-            if not force and not is_jwt_expired(self._token, leeway_seconds=60):
+            if not force and not is_jwt_expired(self._token, leeway_seconds=120):
                 return True
             tokens = await async_refresh_session(None, self._token, self._refresh_token)
             self._token = tokens["session_token"]
@@ -140,7 +140,7 @@ class TradeRepublicWSKeeper:
 
     async def _run(self) -> None:
         await self.async_load_tokens()
-        if self._refresh_token and is_jwt_expired(self._token, leeway_seconds=90):
+        if self._refresh_token and is_jwt_expired(self._token, leeway_seconds=180):
             with contextlib.suppress(Exception):
                 await self.async_rotate_now()
 
@@ -149,7 +149,7 @@ class TradeRepublicWSKeeper:
         while True:
             try:
                 if self._refresh_token and is_jwt_expired(
-                    self._token, leeway_seconds=60
+                    self._token, leeway_seconds=120
                 ):
                     await self.async_rotate_now()
                 if not self.last_ok or cycle % 2 == 0:

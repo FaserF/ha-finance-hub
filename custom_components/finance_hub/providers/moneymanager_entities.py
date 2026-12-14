@@ -17,7 +17,9 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import callback
 from homeassistant.helpers.entity import DeviceInfo
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from ..const import DOMAIN
@@ -367,6 +369,13 @@ class MoneyManagerUpdateButton(
 
     async def async_press(self) -> None:
         await self.coordinator.async_request_refresh()
+        if not self.coordinator.server_available and self.hass is not None:
+
+            @callback
+            def _schedule_retry(_now: Any) -> None:
+                self.hass.async_create_task(self.coordinator.async_request_refresh())
+
+            async_call_later(self.hass, 10, _schedule_retry)
 
 
 def build_moneymanager_sensors(

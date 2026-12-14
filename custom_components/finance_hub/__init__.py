@@ -313,6 +313,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 refresh_token=tr_refresh,
             )
             await keeper.async_load_tokens()
+            if keeper.refresh_token:
+                try:
+                    await keeper.async_rotate_now()
+                except Exception as err:  # noqa: BLE001
+                    _LOGGER.debug("TR startup token rotation skipped: %s", err)
             domain_data[f"{entry.entry_id}_tr_keeper"] = keeper
             entry.async_on_unload(keeper.async_stop)
         await tr_coord.async_config_entry_first_refresh()
