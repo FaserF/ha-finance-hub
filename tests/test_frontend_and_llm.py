@@ -38,9 +38,13 @@ async def test_panel_and_bundle_cache_keys(tmp_path: Path) -> None:
         assert panel._panel_cache_key() is None
         assert dashboard_bundle._bundle_url() is None
         (tmp_path / "panel").mkdir(parents=True)
-        (tmp_path / "panel" / panel.PANEL_ENTRY).write_text("console.log(1)", encoding="utf-8")
+        (tmp_path / "panel" / panel.PANEL_ENTRY).write_text(
+            "console.log(1)", encoding="utf-8"
+        )
         (tmp_path / "dashboard").mkdir(parents=True)
-        (tmp_path / "dashboard" / "fints.js").write_text("console.log(2)", encoding="utf-8")
+        (tmp_path / "dashboard" / "fints.js").write_text(
+            "console.log(2)", encoding="utf-8"
+        )
         assert panel._panel_cache_key() is not None
         assert dashboard_bundle._bundle_url() is not None
 
