@@ -299,7 +299,15 @@
     },
     "legacy_migrated": {
       "title": "Migrated into Finance & Banking Hub",
-      "description": "`{source}` was automatically migrated into **Finance & Banking Hub** and its legacy entry was disabled to avoid duplicate polling. You may now uninstall the legacy standalone integration."
+      "description": "`{source}` was automatically migrated into **Finance & Banking Hub** and its legacy entry was disabled to avoid duplicate polling. You may now uninstall the legacy standalone integration.",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Confirm migration cleanup",
+            "description": "`{source}` was automatically migrated into **Finance & Banking Hub**. Submit to dismiss this notice and remove the disabled legacy config entry."
+          }
+        }
+      }
     }
   },
   "services": {

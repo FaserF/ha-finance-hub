@@ -299,7 +299,15 @@
     },
     "legacy_migrated": {
       "title": "In Finance & Banking Hub migriert",
-      "description": "`{source}` wurde automatisch in **Finance & Banking Hub** migriert und der alte Eintrag deaktiviert, um doppelte Abfragen zu vermeiden. Die alte Einzel-Integration kann nun deinstalliert werden."
+      "description": "`{source}` wurde automatisch in **Finance & Banking Hub** migriert und der alte Eintrag deaktiviert, um doppelte Abfragen zu vermeiden. Die alte Einzel-Integration kann nun deinstalliert werden.",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Migrations-Hinweis abschließen",
+            "description": "`{source}` wurde automatisch in **Finance & Banking Hub** migriert. Bestätigen Sie zum Schließen dieses Hinweises und zum Entfernen des deaktivierten alten Konfigurationseintrags."
+          }
+        }
+      }
     }
   },
   "services": {

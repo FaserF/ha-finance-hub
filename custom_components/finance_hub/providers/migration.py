@@ -16,6 +16,7 @@ from ..const import (
     CONF_TR_PHONE_NUMBER,
     CONF_TR_REFRESH_TOKEN,
     CONF_TR_SESSION_TOKEN,
+    CONNECTION_TYPE_FINTS,
     CONNECTION_TYPE_TR_NATIVE,
     DOMAIN,
 )
@@ -60,7 +61,12 @@ async def async_migrate_legacy_integrations(hass: HomeAssistant) -> int:
             if old.disabled_by is not None or old.entry_id in existing_legacy_ids:
                 continue
 
-            new_data: dict[str, Any] = {**old.data, CONF_TR_MIGRATED_FROM: old.entry_id}
+            new_data: dict[str, Any] = {
+                k: v
+                for k, v in old.data.items()
+                if not str(k).startswith("REDACTED_SECRET_")
+            }
+            new_data[CONF_TR_MIGRATED_FROM] = old.entry_id
             uid = old.unique_id or f"{leg_domain}_{old.entry_id}"
             title = old.title or leg_domain
 
@@ -112,6 +118,8 @@ async def async_migrate_legacy_integrations(hass: HomeAssistant) -> int:
                         old.entry_id, ConfigEntryDisabler.USER
                     )
                     continue
+                if not new_data.get(CONF_CONNECTION_TYPE):
+                    new_data[CONF_CONNECTION_TYPE] = CONNECTION_TYPE_FINTS
                 uid = old.unique_id or f"fints_{old.entry_id}"
 
             if uid in existing_uids:
@@ -137,11 +145,16 @@ async def async_migrate_legacy_integrations(hass: HomeAssistant) -> int:
                 hass,
                 DOMAIN,
                 f"migrated_{leg_domain}_{old.entry_id}",
-                is_fixable=False,
-                is_persistent=True,
+                is_fixable=True,
+                is_persistent=False,
                 severity=ir.IssueSeverity.WARNING,
                 translation_key="legacy_migrated",
                 translation_placeholders={"source": title},
+                data={
+                    "entry_id": old.entry_id,
+                    "legacy_domain": leg_domain,
+                    "source": title,
+                },
             )
             existing_uids.add(uid)
             migrated += 1
@@ -153,4 +166,49 @@ async def async_migrate_legacy_integrations(hass: HomeAssistant) -> int:
                 DOMAIN,
             )
 
+    _cleanup_legacy_repairs(hass)
     return migrated
+
+
+def _cleanup_legacy_repairs(hass: HomeAssistant) -> None:
+    """Remove obsolete standalone migration repairs and upgrade unfixable notices."""
+    reg = ir.async_get(hass)
+    if reg is None:
+        return
+    for (issue_domain, issue_id), issue in list(reg.issues.items()):
+        if issue_domain == "fints" and issue_id.startswith("tr_migrated_to_fints_"):
+            ir.async_delete_issue(hass, issue_domain, issue_id)
+        elif issue_domain == "traderepublic" and issue_id.startswith(
+            "addon_migrated_to_native_"
+        ):
+            ir.async_delete_issue(hass, issue_domain, issue_id)
+        elif (
+            issue_domain == DOMAIN
+            and issue_id.startswith("migrated_")
+            and not issue.is_fixable
+        ):
+            legacy_entry_id = issue_id.split("_")[-1] if "_" in issue_id else ""
+            old_entry = (
+                hass.config_entries.async_get_entry(legacy_entry_id)
+                if legacy_entry_id
+                else None
+            )
+            if old_entry is None:
+                ir.async_delete_issue(hass, DOMAIN, issue_id)
+            else:
+                ir.async_create_issue(
+                    hass,
+                    DOMAIN,
+                    issue_id,
+                    is_fixable=True,
+                    is_persistent=False,
+                    severity=ir.IssueSeverity.WARNING,
+                    translation_key="legacy_migrated",
+                    translation_placeholders=issue.translation_placeholders
+                    or {"source": old_entry.title or old_entry.domain},
+                    data={
+                        "entry_id": old_entry.entry_id,
+                        "legacy_domain": old_entry.domain,
+                        "source": old_entry.title or old_entry.domain,
+                    },
+                )

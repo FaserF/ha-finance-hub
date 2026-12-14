@@ -233,12 +233,64 @@ class FinTSRepairFlow(RepairsFlow):
         )
 
 
+class LegacyMigratedRepairFlow(RepairsFlow):
+    """Repair flow to confirm legacy migration and clean up disabled legacy entry."""
+
+    def __init__(self, issue_id: str, legacy_entry_id: str, source: str) -> None:
+        """Initialize the legacy migration cleanup flow."""
+        super().__init__()
+        self._issue_id = issue_id
+        self._legacy_entry_id = legacy_entry_id
+        self._source = source
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> data_entry_flow.FlowResult:
+        """Forward to confirmation step."""
+        return await self.async_step_confirm(user_input)
+
+    async def async_step_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> data_entry_flow.FlowResult:
+        """Dismiss the migration notice and remove the disabled legacy config entry."""
+        if user_input is not None:
+            ir.async_delete_issue(self.hass, DOMAIN, self._issue_id)
+            if self._legacy_entry_id:
+                old_entry = self.hass.config_entries.async_get_entry(
+                    self._legacy_entry_id
+                )
+                if old_entry is not None and old_entry.disabled_by is not None:
+                    await self.hass.config_entries.async_remove(self._legacy_entry_id)
+            return self.async_create_entry(title="", data={})
+
+        return self.async_show_form(
+            step_id="confirm",
+            data_schema=vol.Schema({}),
+            description_placeholders={"source": self._source},
+        )
+
+
 async def async_create_fix_flow(
     hass: HomeAssistant,
     issue_id: str,
     data: dict[str, Any] | None,
 ) -> RepairsFlow:
-    """Create a repair fix flow for FinTS / Enable Banking issues."""
+    """Create a repair fix flow for FinTS / Enable Banking / migration issues."""
+    if issue_id.startswith("migrated_"):
+        legacy_entry_id = str((data or {}).get("entry_id") or "")
+        if not legacy_entry_id:
+            parts = issue_id.split("_")
+            if len(parts) >= 3:
+                legacy_entry_id = parts[-1]
+        source = str(
+            (data or {}).get("source") or legacy_entry_id or "Legacy integration"
+        )
+        return LegacyMigratedRepairFlow(
+            issue_id=issue_id,
+            legacy_entry_id=legacy_entry_id,
+            source=source,
+        )
+
     entry_id = str((data or {}).get("entry_id") or "")
     if not entry_id:
         for prefix in ("auth_renewal_required_", "psd2_consent_expiring_"):
