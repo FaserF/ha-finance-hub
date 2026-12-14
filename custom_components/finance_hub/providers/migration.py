@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import logging
+import os
 from typing import Any
 
-from homeassistant.config_entries import ConfigEntryDisabler
+import aiohttp
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers import storage
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from ..const import (
     CONF_CONNECTION_TYPE,
@@ -57,8 +59,33 @@ async def async_migrate_legacy_integrations(hass: HomeAssistant) -> int:
     for leg_domain in legacy_domains:
         if leg_domain == DOMAIN:
             continue
-        for old in hass.config_entries.async_entries(leg_domain):
-            if old.disabled_by is not None or old.entry_id in existing_legacy_ids:
+        for old in list(hass.config_entries.async_entries(leg_domain)):
+            if old.entry_id in existing_legacy_ids:
+                await hass.config_entries.async_remove(old.entry_id)
+                ir.async_delete_issue(
+                    hass, DOMAIN, f"migrated_{leg_domain}_{old.entry_id}"
+                )
+                continue
+            if old.disabled_by is not None:
+                # If already migrated by unique_id (e.g. tr_<phone>), remove stale disabled entry
+                phone = str(
+                    old.data.get(CONF_TR_PHONE_NUMBER)
+                    or old.data.get("phone_number")
+                    or ""
+                ).strip()
+                stale_uid = (
+                    f"tr_{phone}"
+                    if leg_domain == "traderepublic" and phone
+                    else (old.unique_id or f"{leg_domain}_{old.entry_id}")
+                )
+                if stale_uid in existing_uids or (
+                    leg_domain == "fints"
+                    and old.data.get(CONF_CONNECTION_TYPE) == "hub"
+                ):
+                    await hass.config_entries.async_remove(old.entry_id)
+                    ir.async_delete_issue(
+                        hass, DOMAIN, f"migrated_{leg_domain}_{old.entry_id}"
+                    )
                 continue
 
             new_data: dict[str, Any] = {
@@ -114,17 +141,16 @@ async def async_migrate_legacy_integrations(hass: HomeAssistant) -> int:
                     e.data.get(CONF_CONNECTION_TYPE) == "hub"
                     for e in hass.config_entries.async_entries(DOMAIN)
                 ):
-                    await hass.config_entries.async_set_disabled_by(
-                        old.entry_id, ConfigEntryDisabler.USER
-                    )
+                    await hass.config_entries.async_remove(old.entry_id)
                     continue
                 if not new_data.get(CONF_CONNECTION_TYPE):
                     new_data[CONF_CONNECTION_TYPE] = CONNECTION_TYPE_FINTS
                 uid = old.unique_id or f"fints_{old.entry_id}"
 
             if uid in existing_uids:
-                await hass.config_entries.async_set_disabled_by(
-                    old.entry_id, ConfigEntryDisabler.USER
+                await hass.config_entries.async_remove(old.entry_id)
+                ir.async_delete_issue(
+                    hass, DOMAIN, f"migrated_{leg_domain}_{old.entry_id}"
                 )
                 continue
 
@@ -138,32 +164,12 @@ async def async_migrate_legacy_integrations(hass: HomeAssistant) -> int:
                     **new_data,
                 },
             )
-            await hass.config_entries.async_set_disabled_by(
-                old.entry_id, ConfigEntryDisabler.USER
-            )
-            ir.async_create_issue(
-                hass,
-                DOMAIN,
-                f"migrated_{leg_domain}_{old.entry_id}",
-                is_fixable=True,
-                is_persistent=False,
-                severity=ir.IssueSeverity.WARNING,
-                translation_key="legacy_migrated",
-                translation_placeholders={
-                    "source": title,
-                    "legacy_domain": leg_domain,
-                    "entry_id": old.entry_id,
-                },
-                data={
-                    "entry_id": old.entry_id,
-                    "legacy_domain": leg_domain,
-                    "source": title,
-                },
-            )
+            await hass.config_entries.async_remove(old.entry_id)
+            ir.async_delete_issue(hass, DOMAIN, f"migrated_{leg_domain}_{old.entry_id}")
             existing_uids.add(uid)
             migrated += 1
             _LOGGER.info(
-                "Migrated %s entry %s (%s) into %s",
+                "Migrated and removed %s entry %s (%s) into %s",
                 leg_domain,
                 old.entry_id,
                 title,
@@ -171,7 +177,59 @@ async def async_migrate_legacy_integrations(hass: HomeAssistant) -> int:
             )
 
     _cleanup_legacy_repairs(hass)
+    await _async_uninstall_legacy_addons(hass)
     return migrated
+
+
+_LEGACY_TRADEREPUBLIC_ADDONS = (
+    "605cee21_traderepublic",
+    "edfe50eb_traderepublic",
+    "local_traderepublic",
+)
+
+
+async def _async_uninstall_legacy_addons(hass: HomeAssistant) -> None:
+    """Stop and uninstall deprecated traderepublic add-ons via Supervisor API."""
+    token = os.environ.get("SUPERVISOR_TOKEN") or os.environ.get("HASSIO_TOKEN") or ""
+    if not token:
+        return
+    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+    session = async_get_clientsession(hass)
+    for slug in _LEGACY_TRADEREPUBLIC_ADDONS:
+        try:
+            async with session.get(
+                f"http://supervisor/addons/{slug}/info",
+                headers=headers,
+                timeout=aiohttp.ClientTimeout(total=8),
+            ) as resp:
+                if resp.status != 200:
+                    continue
+                info = (await resp.json()).get("data") or {}
+                if not info.get("version"):
+                    continue
+                if info.get("state") == "started":
+                    await session.post(
+                        f"http://supervisor/addons/{slug}/stop",
+                        headers=headers,
+                        timeout=aiohttp.ClientTimeout(total=15),
+                    )
+                async with session.post(
+                    f"http://supervisor/addons/{slug}/uninstall",
+                    headers=headers,
+                    timeout=aiohttp.ClientTimeout(total=30),
+                ) as uninst_resp:
+                    if uninst_resp.status == 200:
+                        _LOGGER.info(
+                            "Uninstalled legacy add-on %s after migration", slug
+                        )
+                    else:
+                        _LOGGER.warning(
+                            "Supervisor failed to uninstall %s (HTTP %s)",
+                            slug,
+                            uninst_resp.status,
+                        )
+        except aiohttp.ClientError as err:
+            _LOGGER.debug("Supervisor uninstall check for %s failed: %s", slug, err)
 
 
 def _cleanup_legacy_repairs(hass: HomeAssistant) -> None:

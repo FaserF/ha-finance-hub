@@ -57,15 +57,22 @@ _LEGACY_MARKETPLACE_REPOS = (
 )
 
 
-async def _async_remove_legacy_marketplace_repos(manager: object) -> None:
+def _iter_marketplace_repos(repos: object) -> list[object]:
+    """Return repository objects from dict or MarketplaceRepositories manager."""
+    if isinstance(repos, dict):
+        return list(repos.values())
+    list_all = getattr(repos, "list_all", None)
+    if callable(list_all):
+        return list(list_all() or [])
+    if isinstance(list_all, (list, tuple, set)):
+        return list(list_all)
+    return []
+
+
+async def _async_remove_legacy_marketplace_repos(manager: object) -> bool:
     """Uninstall and remove migrated legacy repositories from HA Marketplace."""
-    repos = getattr(manager, "repositories", None)
-    repo_iter = (
-        list(repos.values())
-        if isinstance(repos, dict)
-        else list(getattr(repos, "list_all", []) or [])
-    )
-    for repo_obj in repo_iter:
+    changed = False
+    for repo_obj in _iter_marketplace_repos(getattr(manager, "repositories", None)):
         full_name = (
             getattr(getattr(repo_obj, "data", None), "full_name", "") or ""
         ).lower()
@@ -76,11 +83,15 @@ async def _async_remove_legacy_marketplace_repos(manager: object) -> None:
                 uninstall_fn = getattr(repo_obj, "uninstall", None)
                 if callable(uninstall_fn):
                     await uninstall_fn()
+                    changed = True
             remove_fn = getattr(repo_obj, "remove", None)
             if callable(remove_fn):
                 remove_fn()
+                changed = True
+            _LOGGER.info("Removed legacy repository %s from HA Marketplace", full_name)
         except Exception as err:  # noqa: BLE001
-            _LOGGER.debug("Could not remove legacy repo %s: %s", full_name, err)
+            _LOGGER.warning("Could not remove legacy repo %s: %s", full_name, err)
+    return changed
 
 
 async def async_ensure_marketplace_repo(
@@ -92,32 +103,35 @@ async def async_ensure_marketplace_repo(
         manager = hass.data.get(domain)
         if manager is None:
             continue
-        await _async_remove_legacy_marketplace_repos(manager)
-        repos = getattr(manager, "repositories", None)
-        repo_iter = (
-            list(repos.values())
-            if isinstance(repos, dict)
-            else list(getattr(repos, "list_all", []) or [])
-        )
-        for repo_obj in repo_iter:
+        changed = await _async_remove_legacy_marketplace_repos(manager)
+        domain_registered = False
+        for repo_obj in _iter_marketplace_repos(getattr(manager, "repositories", None)):
             full_name = getattr(getattr(repo_obj, "data", None), "full_name", "") or ""
             if full_name.lower() == repo_full_name.lower():
+                domain_registered = True
                 registered = True
                 break
-        if registered:
-            continue
-        register_fn = getattr(manager, "async_register_repository", None)
-        if callable(register_fn):
-            try:
-                await register_fn(repo_full_name, "integration")
-                registered = True
-            except Exception as err:  # noqa: BLE001
-                _LOGGER.debug(
-                    "Could not register %s in %s: %s",
-                    repo_full_name,
-                    domain,
-                    err,
-                )
+        if not domain_registered:
+            register_fn = getattr(manager, "async_register_repository", None)
+            if callable(register_fn):
+                try:
+                    await register_fn(repo_full_name, "integration")
+                    registered = True
+                    changed = True
+                except Exception as err:  # noqa: BLE001
+                    _LOGGER.debug(
+                        "Could not register %s in %s: %s",
+                        repo_full_name,
+                        domain,
+                        err,
+                    )
+        if changed:
+            write_fn = getattr(getattr(manager, "data", None), "async_write", None)
+            if callable(write_fn):
+                try:
+                    await write_fn()
+                except Exception as err:  # noqa: BLE001
+                    _LOGGER.debug("Could not persist %s storage: %s", domain, err)
     return registered
 
 
