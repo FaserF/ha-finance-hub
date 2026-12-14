@@ -194,9 +194,14 @@ def get_bank_device_id(
     dev_reg = dr.async_get(hass)
 
     def _di_val(attr: str, default: Any = None) -> Any:
-        if isinstance(bank_info, dict):
-            return bank_info.get(attr, default)
-        return getattr(bank_info, attr, default)
+        try:
+            val = getattr(bank_info, attr)
+        except AttributeError:
+            try:
+                val = dict.__getitem__(bank_info, attr)
+            except (KeyError, TypeError):
+                return default
+        return default if val is None else val
 
     config_url = _di_val("configuration_url")
     device = dev_reg.async_get_or_create(

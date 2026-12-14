@@ -90,6 +90,14 @@ async def async_migrate_legacy_integrations(hass: HomeAssistant) -> int:
                 uid = (
                     f"finanzfluss_{str(old.data.get('email') or old.entry_id).lower()}"
                 )
+                ff_store: storage.Store[dict[str, Any]] = storage.Store(
+                    hass, 1, f"finanzfluss_tokens_{old.entry_id}"
+                )
+                ff_saved = await ff_store.async_load()
+                if isinstance(ff_saved, dict):
+                    for k in ("ff_access_token", "wapi_access_token", "refresh_token"):
+                        if ff_saved.get(k):
+                            new_data[k] = ff_saved[k]
             elif leg_domain == "fints":
                 if old.data.get(CONF_CONNECTION_TYPE) == "hub" and any(
                     e.data.get(CONF_CONNECTION_TYPE) == "hub"

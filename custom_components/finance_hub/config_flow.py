@@ -60,12 +60,14 @@ from .providers import (
     CONNECTION_TYPE_FINANZFLUSS,
     CONNECTION_TYPE_TRADING212,
 )
+from .providers.flows import ProvidersFlowMixin
 from .traderepublic_flow import TradeRepublicFlowMixin
 
 _LOGGER = logging.getLogger(__name__)
 
 
 class FinTSConfigFlow(
+    ProvidersFlowMixin,
     TradeRepublicFlowMixin,
     EnableBankingFlowMixin,
     config_entries.ConfigFlow,

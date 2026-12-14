@@ -175,6 +175,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     kwargs["device_id"] = hub_device.id
                 ent_reg.async_update_entity(ent.entity_id, **kwargs)
         await hub_coord.async_recompute()
+        await async_setup_services(hass)
+        entry.async_on_unload(await async_setup_frontend(hass))
+        if (unload_llm := await async_setup_llm_api(hass)) is not None:
+            entry.async_on_unload(unload_llm)
         await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
         entry.async_on_unload(entry.add_update_listener(async_update_listener))
         return True

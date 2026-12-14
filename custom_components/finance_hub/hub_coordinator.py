@@ -187,7 +187,28 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     **(coord_entry.data.get("account_names") or {}),
                     **(coord_entry.options.get("account_names") or {}),
                 }
-            for acc_key, acc in coord.data.get("accounts", {}).items():
+            raw_accounts = coord.data.get("accounts")
+            if isinstance(raw_accounts, dict):
+                acc_items = list(raw_accounts.items())
+            elif isinstance(raw_accounts, list):
+                acc_items = [
+                    (
+                        str(
+                            a.get("iban")
+                            or a.get("id")
+                            or a.get("name")
+                            or f"acc_{idx}"
+                        ),
+                        a,
+                    )
+                    for idx, a in enumerate(raw_accounts)
+                    if isinstance(a, dict)
+                ]
+            else:
+                acc_items = []
+            for acc_key, acc in acc_items:
+                if not isinstance(acc, dict):
+                    continue
                 iban = str(acc.get("iban") or acc_key or "").replace(" ", "").upper()
                 if iban:
                     own_ibans.add(iban)
@@ -198,7 +219,7 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 display_name = account_names.get(acc_key) or account_names.get(iban)
                 merged_accounts[merged_key] = {
                     **acc,
-                    "bank_name": bank_name,
+                    "bank_name": str(acc.get("bank_name") or bank_name),
                     "connection_type": getattr(coord, "connection_type", "fints"),
                     **({"display_name": str(display_name)} if display_name else {}),
                 }
@@ -207,11 +228,14 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     self.history_store.upsert_transactions(
                         iban or acc_key, txs, source="fints"
                     )
-            for dep_key, dep in coord.data.get("holdings_accounts", {}).items():
-                merged_holdings[f"{entry_id}_{dep_key}"] = {
-                    **dep,
-                    "bank_name": bank_name,
-                }
+            raw_holdings = coord.data.get("holdings_accounts")
+            if isinstance(raw_holdings, dict):
+                for dep_key, dep in raw_holdings.items():
+                    if isinstance(dep, dict):
+                        merged_holdings[f"{entry_id}_{dep_key}"] = {
+                            **dep,
+                            "bank_name": bank_name,
+                        }
 
         for manual_acc in self.history_store.data.get("manual_accounts", {}).values():
             m_iban = str(manual_acc.get("iban") or "").replace(" ", "").upper()

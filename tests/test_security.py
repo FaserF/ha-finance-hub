@@ -197,3 +197,11 @@ async def test_import_transactions_blocks_disallowed_file_path(tmp_path: Path) -
     }
     with pytest.raises(HomeAssistantError, match="allowlist_external_dirs"):
         await handler(call)  # type: ignore[operator]
+
+
+def test_config_flow_exposes_all_provider_steps() -> None:
+    """FinTSConfigFlow must inherit ProvidersFlowMixin for Trading 212, Alpaca, and Finanzfluss."""
+    flow = FinTSConfigFlow()
+    assert hasattr(flow, "async_step_trading212")
+    assert hasattr(flow, "async_step_alpaca")
+    assert hasattr(flow, "async_step_finanzfluss")
