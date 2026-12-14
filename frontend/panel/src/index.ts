@@ -2,7 +2,7 @@ import { LitElement, html, nothing, svg } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import type { CopilotSnapshot, HassLike, PositionItem, XRayDimensionItem } from "../../shared/types";
 import { fmtEur, fmtPct, renderDonutChart, renderHorizontalBars, renderNetWorthChart, sliceSnapshots } from "./charts";
-import { renderHaTopBar } from "./ha-panel-shell";
+import { type HaNavItem, renderHaNav, renderHaTopBar } from "./ha-panel-shell";
 import { panelStyles } from "./styles";
 
 type TabId = "overview" | "portfolio" | "cash" | "cashflow" | "accounts";
@@ -34,6 +34,7 @@ export class FinTSCopilotPanel extends LitElement {
   @state() private _filterOpen = false;
   @state() private _error = "";
   @state() private _msg = "";
+  private _toastTimer?: number;
 
   // Global persistent filters (apply across all tabs)
   @state() private _globalBank = "";
@@ -162,6 +163,34 @@ export class FinTSCopilotPanel extends LitElement {
     if (changed.has("hass") && this.hass && !this._snap && !this._busy) void this._load();
   }
 
+  private _setToast(msg: string, isError = false): void {
+    if (this._toastTimer) window.clearTimeout(this._toastTimer);
+    if (isError) {
+      this._error = msg;
+      this._msg = "";
+    } else {
+      this._msg = msg;
+      this._error = "";
+    }
+    this._toastTimer = window.setTimeout(() => {
+      this._msg = "";
+      this._error = "";
+    }, 4500);
+  }
+
+  private _renderSkeleton() {
+    return html`
+      <div class="card">
+        <div class="ha-skeleton" style="width:120px;height:14px;margin-bottom:10px"></div>
+        <div class="ha-skeleton" style="width:220px;height:36px;margin-bottom:12px"></div>
+        <div class="ha-skeleton" style="width:100%;height:180px"></div>
+      </div>
+      <div class="grid">
+        ${[0, 1, 2, 3].map(() => html`<div class="kpi"><div class="ha-skeleton" style="width:60%;height:12px;margin-bottom:8px"></div><div class="ha-skeleton" style="width:80%;height:22px"></div></div>`)}
+      </div>
+    `;
+  }
+
   private async _load(): Promise<void> {
     if (!this.hass) return;
     this._busy = true;
@@ -169,7 +198,7 @@ export class FinTSCopilotPanel extends LitElement {
     try {
       this._snap = await this.hass.callWS<CopilotSnapshot>({ type: "finance_hub/copilot_snapshot" });
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._setToast(err instanceof Error ? err.message : String(err), true);
     } finally {
       this._busy = false;
     }
@@ -404,7 +433,7 @@ export class FinTSCopilotPanel extends LitElement {
               @input=${(e: Event) => (this._posSearch = (e.target as HTMLInputElement).value)} />
           </div>
         </div>
-        <div class="table-wrap">
+        <div class="table-wrap ha-desktop-only">
           <table>
             <thead>
               <tr>
@@ -439,6 +468,25 @@ export class FinTSCopilotPanel extends LitElement {
               })}
             </tbody>
           </table>
+        </div>
+        <div class="ha-mobile-only">
+          ${filtered.map((pos) => {
+            const val = Number(pos.market_value ?? pos.value ?? 0);
+            const pnl = Number(pos.profit_loss || 0);
+            const pnlPct = Number(pos.profit_loss_percent ?? pos.gain_pct ?? 0);
+            return html`
+              <div class="ha-mobile-row">
+                <div style="min-width:0">
+                  <div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${pos.name || pos.isin || "—"}</div>
+                  <div class="sub">${pos.broker || "—"} · ${String(pos.asset_class || "—").toUpperCase()}</div>
+                </div>
+                <div class="num">
+                  <strong>${fmtEur(val, 2)}</strong>
+                  <div class="${pnl >= 0 ? "pos" : "neg"}" style="font-size:0.76rem">${fmtEur(pnl, 2)} (${fmtPct(pnlPct)})</div>
+                </div>
+              </div>
+            `;
+          })}
         </div>
       </div>
     `;
@@ -578,7 +626,7 @@ export class FinTSCopilotPanel extends LitElement {
             </label>
           </div>
         </div>
-        <div class="table-wrap">
+        <div class="table-wrap ha-desktop-only">
           <table>
             <thead><tr><th>Date</th><th>Counterparty</th><th>Purpose</th><th>Category</th><th class="num">Amount</th></tr></thead>
             <tbody>
@@ -593,6 +641,17 @@ export class FinTSCopilotPanel extends LitElement {
               `)}
             </tbody>
           </table>
+        </div>
+        <div class="ha-mobile-only">
+          ${txs.slice(0, 50).map((t) => html`
+            <div class="ha-mobile-row">
+              <div style="min-width:0">
+                <div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${t.applicant_name || t.applicant || "—"}</div>
+                <div class="sub">${t.date || "—"} · ${t.category || "Other"}</div>
+              </div>
+              <div class="num ${Number(t.amount || 0) >= 0 ? "pos" : "neg"}"><strong>${fmtEur(t.amount, 2)}</strong></div>
+            </div>
+          `)}
         </div>
         <div class="form-grid" style="margin-top:14px;">
           <input placeholder="Rule keyword (e.g. rewe)" .value=${this._rulePat} @input=${(e: Event) => (this._rulePat = (e.target as HTMLInputElement).value)} />
@@ -840,12 +899,12 @@ export class FinTSCopilotPanel extends LitElement {
   }
 
   render() {
-    const tabs: Array<[TabId, string]> = [
-      ["overview", "Overview"],
-      ["portfolio", "Portfolio & X-Ray"],
-      ["cash", "Cash & Interest"],
-      ["cashflow", "Cashflow & Budgets"],
-      ["accounts", "Accounts & Import"],
+    const tabs: Array<HaNavItem<TabId>> = [
+      { id: "overview", label: "Overview", icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>` },
+      { id: "portfolio", label: "Portfolio & X-Ray", shortLabel: "Portfolio", icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M11 2v20c-5.07-.5-9-4.79-9-10s3.93-9.5 9-10zm2.03 0v8.99H22c-.47-4.74-4.24-8.52-8.97-8.99zm0 11.01V22c4.74-.47 8.5-4.25 8.97-8.99h-8.97z"/></svg>` },
+      { id: "cash", label: "Cash & Interest", shortLabel: "Cash", icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M21 18v1c0 1.1-.9 2-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14c1.1 0 2 .9 2 2v1h-9a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h9zm-9-2h10V8H12v8zm4-2.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/></svg>` },
+      { id: "cashflow", label: "Cashflow & Budgets", shortLabel: "Cashflow", icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M16 6l2.29 2.29-4.88 4.88-4-4L2 16.59 3.41 18l6-6 4 4 6.3-6.29L22 12V6z"/></svg>` },
+      { id: "accounts", label: "Accounts & Import", shortLabel: "Accounts", icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M4 10v7h3v-7H4zm6 0v7h3v-7h-3zM2 22h19v-3H2v3zm14-12v7h3v-7h-3zm-4.5-9L2 6v2h19V6l-9.5-5z"/></svg>` },
     ];
     const activeFilters = (this._globalBank ? 1 : 0) + (this._globalClass ? 1 : 0);
     const brandIcon = svg`<svg width="18" height="18" viewBox="0 0 32 32" fill="none">
@@ -875,7 +934,7 @@ export class FinTSCopilotPanel extends LitElement {
         aria-label="Refresh data"
         @click=${() => this._load()}
       >
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <svg class=${this._busy ? "ha-spin" : ""} width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
           <path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z" />
         </svg>
       </button>
@@ -887,16 +946,14 @@ export class FinTSCopilotPanel extends LitElement {
         icon: brandIcon,
         actions,
       })}
-      <nav class="ha-nav-strip" aria-label="Finance Copilot sections">
-        ${tabs.map(([id, label]) => html`<button class=${this._tab === id ? "active" : ""} @click=${() => (this._tab = id)}>${label}</button>`)}
-      </nav>
+      ${renderHaNav(tabs, this._tab, (id) => (this._tab = id), "Finance Copilot sections")}
       <div class="ha-content">
-        ${this._error ? html`<div class="banner err">${this._error}</div>` : ""}
-        ${this._msg ? html`<div class="banner ok">${this._msg}</div>` : ""}
         ${this._snap ? this._renderFilterBar() : ""}
 
         ${!this._snap
-          ? html`<div class="card"><div class="empty">${this._busy ? "Loading Finance Copilot..." : "Waiting for Home Assistant Finance Hub..."}</div></div>`
+          ? this._busy
+            ? this._renderSkeleton()
+            : html`<div class="card"><div class="empty">Waiting for Home Assistant Finance Hub...</div></div>`
           : this._tab === "overview"
             ? this._renderOverview()
             : this._tab === "portfolio"
@@ -907,6 +964,14 @@ export class FinTSCopilotPanel extends LitElement {
                   ? this._renderCashflow()
                   : this._renderAccounts()}
       </div>
+      ${this._error || this._msg
+        ? html`
+            <div class="ha-toast ${this._error ? "err" : "ok"}" role="status">
+              <span>${this._error || this._msg}</span>
+              <button class="sm" @click=${() => { this._error = ""; this._msg = ""; }}>✕</button>
+            </div>
+          `
+        : nothing}
     `;
   }
 }

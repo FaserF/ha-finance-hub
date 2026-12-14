@@ -105,9 +105,21 @@ async def _async_wait_for_marketplace(hass: HomeAssistant) -> None:
         except TimeoutError:
             return
     for _ in range(12):
-        if hass.data.get("marketplace") is not None or hass.data.get("hacs") is not None:
+        if _get_marketplace_managers(hass):
             return
         await asyncio.sleep(5)
+
+
+def _get_marketplace_managers(hass: HomeAssistant) -> list[tuple[str, object]]:
+    """Return active Marketplace/HACS manager objects from hass.data or runtime_data."""
+    managers: list[tuple[str, object]] = []
+    for domain in ("marketplace", "hacs"):
+        if (mgr := hass.data.get(domain)) is not None:
+            managers.append((domain, mgr))
+        for ce in hass.config_entries.async_entries(domain):
+            if (rd := getattr(ce, "runtime_data", None)) is not None:
+                managers.append((domain, rd))
+    return managers
 
 
 async def async_ensure_marketplace_repo(
@@ -116,10 +128,7 @@ async def async_ensure_marketplace_repo(
     """Ensure the repository is registered and legacy repos removed in HA Marketplace."""
     await _async_wait_for_marketplace(hass)
     registered = False
-    for domain in ("marketplace", "hacs"):
-        manager = hass.data.get(domain)
-        if manager is None:
-            continue
+    for domain, manager in _get_marketplace_managers(hass):
         changed = await _async_remove_legacy_marketplace_repos(manager)
         domain_registered = False
         for repo_obj in _iter_marketplace_repos(getattr(manager, "repositories", None)):
