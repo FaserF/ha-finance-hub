@@ -58,7 +58,6 @@ from .providers import (
 from .providers.flows import ProvidersFlowMixin
 from .traderepublic_flow import TradeRepublicFlowMixin
 
-_flow_section: Any
 try:
     from homeassistant.data_entry_flow import section as _flow_section
 except ImportError:  # pragma: no cover - older HA fallback
