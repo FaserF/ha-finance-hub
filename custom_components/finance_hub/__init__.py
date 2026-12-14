@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
+from typing import Any
 
 from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, Platform
@@ -94,10 +96,26 @@ async def _async_remove_legacy_marketplace_repos(manager: object) -> bool:
     return changed
 
 
+async def _async_wait_for_marketplace(hass: HomeAssistant) -> None:
+    """Wait for HA startup and Marketplace/HACS manager initialization."""
+    if not hass.is_running:
+        started = asyncio.Event()
+        hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, lambda _ev: started.set())
+        try:
+            await asyncio.wait_for(started.wait(), timeout=180)
+        except TimeoutError:
+            return
+    for _ in range(12):
+        if hass.data.get("marketplace") is not None or hass.data.get("hacs") is not None:
+            return
+        await asyncio.sleep(5)
+
+
 async def async_ensure_marketplace_repo(
     hass: HomeAssistant, repo_full_name: str = "FaserF/ha-finance-hub"
 ) -> bool:
     """Ensure the repository is registered and legacy repos removed in HA Marketplace."""
+    await _async_wait_for_marketplace(hass)
     registered = False
     for domain in ("marketplace", "hacs"):
         manager = hass.data.get(domain)
