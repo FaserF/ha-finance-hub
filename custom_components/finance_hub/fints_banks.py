@@ -9,6 +9,10 @@ import tarfile
 from dataclasses import dataclass
 from urllib.parse import unquote
 
+import aiohttp
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
 _DE_IBAN_RE = re.compile(r"^DE\d{2}(\d{8})\d{10}$")
 _BLZ_RE = re.compile(r"^\d{8}$")
 
@@ -45,10 +49,6 @@ def get_bank_login_hint(bank_code: str = "", bank_name: str = "", server: str = 
     if code == "76030080" or "consorsbank" in hay:
         return "Consorsbank: Enter your 9-digit Kontonummer and your online banking PIN."
     return "Use your online banking Login / Username / Legitimations-ID / VR-NetKey (usually NOT your IBAN)."
-
-import aiohttp
-from homeassistant.core import HomeAssistant
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 _LOGGER = logging.getLogger(__name__)
 
