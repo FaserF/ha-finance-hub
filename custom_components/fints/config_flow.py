@@ -45,10 +45,12 @@ from .const import (
     CONF_SCAN_INTERVAL,
     CONF_SERVER,
     CONF_TAN_MEDIUM,
+    CONF_TR_PHONE_NUMBER,
     CONF_TRANSACTION_DAYS,
     CONNECTION_TYPE_ENABLE_BANKING,
     CONNECTION_TYPE_FINTS,
     CONNECTION_TYPE_HUB,
+    CONNECTION_TYPE_TR_NATIVE,
     DEFAULT_FETCH_TRANSACTIONS,
     DEFAULT_INFLATION_MODE,
     DEFAULT_INFLATION_RATE,
@@ -59,10 +61,12 @@ from .const import (
     DEFAULT_PRODUCT_ID,
     DEFAULT_PSD2_SCAN_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
+    DEFAULT_TR_SCAN_INTERVAL,
     DEFAULT_TRANSACTION_DAYS,
     DOMAIN,
     MIN_PSD2_SCAN_INTERVAL,
     MIN_SCAN_INTERVAL,
+    MIN_TR_SCAN_INTERVAL,
 )
 from .enable_banking_flow import EnableBankingFlowMixin
 from .fints_banks import (
@@ -77,11 +81,17 @@ from .hub_coordinator import (
     HUB_COORDINATOR_KEY,
     async_fetch_ecb_rate,
 )
+from .traderepublic_flow import TradeRepublicFlowMixin
 
 _LOGGER = logging.getLogger(__name__)
 
 
-class FinTSConfigFlow(EnableBankingFlowMixin, config_entries.ConfigFlow, domain=DOMAIN):
+class FinTSConfigFlow(
+    TradeRepublicFlowMixin,
+    EnableBankingFlowMixin,
+    config_entries.ConfigFlow,
+    domain=DOMAIN,
+):
     """Handle a config flow for FinTS Banking & PSD2 Open Banking."""
 
     VERSION = 1
@@ -96,6 +106,10 @@ class FinTSConfigFlow(EnableBankingFlowMixin, config_entries.ConfigFlow, domain=
         self._eb_data: dict[str, Any] = {}
         self._eb_aspsps: list[dict[str, Any]] = []
         self._eb_auth_url: str = ""
+        self._tr_phone: str = ""
+        self._tr_pin: str = ""
+        self._tr_process_id: str | None = None
+        self._tr_required_action: str = "DEVICE_CONFIRMATION"
 
     async def async_step_hub(
         self, user_input: dict[str, Any] | None = None
@@ -212,21 +226,6 @@ class FinTSConfigFlow(EnableBankingFlowMixin, config_entries.ConfigFlow, domain=
             },
         )
 
-    async def async_step_tr_hint(
-        self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.ConfigFlowResult:
-        """Inform user about ha-traderepublic before continuing with PSD2 Cash-only."""
-        if user_input is not None:
-            return await self.async_step_eb_credentials()
-        return self.async_show_form(
-            step_id="tr_hint",
-            data_schema=vol.Schema({}),
-            description_placeholders={
-                "tr_repo_url": "https://github.com/FaserF/ha-traderepublic",
-                "compare_url": "https://github.com/FaserF/ha-fints#%EF%B8%8F-ha-fints-vs-ha-traderepublic",
-            },
-        )
-
     async def async_step_fints_setup(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.ConfigFlowResult:
@@ -308,7 +307,17 @@ class FinTSConfigFlow(EnableBankingFlowMixin, config_entries.ConfigFlow, domain=
     async def async_step_import(
         self, import_data: dict[str, Any]
     ) -> config_entries.ConfigFlowResult:
-        """Import legacy configuration from YAML (including official HA fints schema)."""
+        """Import legacy configuration from YAML or migrated traderepublic entries."""
+        if import_data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_TR_NATIVE:
+            phone = str(import_data.get(CONF_TR_PHONE_NUMBER) or "").strip()
+            if not phone:
+                return self.async_abort(reason="missing_parameters")
+            await self.async_set_unique_id(f"tr_{phone}")
+            self._abort_if_unique_id_configured()
+            return self.async_create_entry(
+                title=f"Trade Republic ({phone})",
+                data=dict(import_data),
+            )
         bank_code = str(
             import_data.get("bank_identification_number")
             or import_data.get(CONF_BANK_CODE)
@@ -401,6 +410,12 @@ class FinTSConfigFlow(EnableBankingFlowMixin, config_entries.ConfigFlow, domain=
         ):
             self._eb_data = dict(self._reauth_entry.data)
             return await self._async_prepare_eb_auth({})
+        if (
+            self._reauth_entry is not None
+            and self._reauth_entry.data.get(CONF_CONNECTION_TYPE)
+            == CONNECTION_TYPE_TR_NATIVE
+        ):
+            return await self.async_step_reauth_confirm_tr_native()
         return await self.async_step_reauth_confirm()
 
     async def async_step_reauth_confirm(
@@ -500,10 +515,20 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
             self._config_entry.data.get(CONF_CONNECTION_TYPE)
             == CONNECTION_TYPE_ENABLE_BANKING
         )
-        default_interval = (
-            DEFAULT_PSD2_SCAN_INTERVAL if is_psd2 else DEFAULT_SCAN_INTERVAL
+        is_tr_native = (
+            self._config_entry.data.get(CONF_CONNECTION_TYPE)
+            == CONNECTION_TYPE_TR_NATIVE
         )
-        min_interval = MIN_PSD2_SCAN_INTERVAL if is_psd2 else MIN_SCAN_INTERVAL
+        default_interval = (
+            DEFAULT_TR_SCAN_INTERVAL
+            if is_tr_native
+            else (DEFAULT_PSD2_SCAN_INTERVAL if is_psd2 else DEFAULT_SCAN_INTERVAL)
+        )
+        min_interval = (
+            MIN_TR_SCAN_INTERVAL
+            if is_tr_native
+            else (MIN_PSD2_SCAN_INTERVAL if is_psd2 else MIN_SCAN_INTERVAL)
+        )
         current_interval = self._config_entry.options.get(
             CONF_SCAN_INTERVAL,
             self._config_entry.data.get(CONF_SCAN_INTERVAL, default_interval),

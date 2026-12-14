@@ -63,7 +63,7 @@ PSD2_BANK_PRESETS: tuple[FinTSBankPreset, ...] = (
     ),
     FinTSBankPreset(
         "psd2_traderepublic",
-        "Trade Republic (PSD2 Cash-only — see ha-traderepublic)",
+        "Trade Republic (Native API Recommended / PSD2)",
         "",
         "",
         "enable_banking",

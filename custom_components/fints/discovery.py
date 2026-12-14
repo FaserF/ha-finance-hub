@@ -158,14 +158,25 @@ def _collect_traderepublic(hass: HomeAssistant) -> dict[str, Any]:
         "exemption_used": 0.0,
         "accounts": [],
     }
-    entries = hass.config_entries.async_entries("traderepublic")
-    if not entries:
+    from .const import CONF_CONNECTION_TYPE, CONNECTION_TYPE_TR_NATIVE, DOMAIN
+
+    native_entries = [
+        (DOMAIN, e)
+        for e in hass.config_entries.async_entries(DOMAIN)
+        if e.disabled_by is None
+        and e.data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_TR_NATIVE
+    ]
+    legacy_entries = [
+        ("traderepublic", e)
+        for e in hass.config_entries.async_entries("traderepublic")
+        if e.disabled_by is None
+    ]
+    all_tr = native_entries + legacy_entries
+    if not all_tr:
         return result
 
-    for entry in entries:
-        if entry.disabled_by is not None:
-            continue
-        coord = _extract_coordinator(hass, "traderepublic", entry)
+    for ent_domain, entry in all_tr:
+        coord = _extract_coordinator(hass, ent_domain, entry)
         data = getattr(coord, "data", None) if coord is not None else None
         if data is None:
             continue

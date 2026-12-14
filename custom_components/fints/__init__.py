@@ -14,8 +14,12 @@ from homeassistant.helpers.typing import ConfigType
 
 from .const import (
     CONF_CONNECTION_TYPE,
+    CONF_TR_PHONE_NUMBER,
+    CONF_TR_REFRESH_TOKEN,
+    CONF_TR_SESSION_TOKEN,
     CONNECTION_TYPE_ENABLE_BANKING,
     CONNECTION_TYPE_HUB,
+    CONNECTION_TYPE_TR_NATIVE,
     DOMAIN,
 )
 from .coordinator import FinTSDataUpdateCoordinator
@@ -27,6 +31,9 @@ from .hub_coordinator import (
 )
 from .llm_api import async_setup_llm_api
 from .services import async_setup_services, async_unload_services
+from .traderepublic_coordinator import TradeRepublicNativeCoordinator
+from .traderepublic_keeper import TradeRepublicWSKeeper
+from .traderepublic_migration import async_migrate_legacy_traderepublic
 from .ws_api import async_setup_ws_api
 
 _LOGGER = logging.getLogger(__name__)
@@ -127,10 +134,30 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         entry.async_on_unload(entry.add_update_listener(async_update_listener))
         return True
 
-    coordinator = FinTSDataUpdateCoordinator(hass, entry)
-    if not await coordinator.async_try_load_psd2_cache():
-        await coordinator.async_config_entry_first_refresh()
-    domain_data[entry.entry_id] = coordinator
+    await async_migrate_legacy_traderepublic(hass)
+
+    if entry.data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_TR_NATIVE:
+        tr_coord = TradeRepublicNativeCoordinator(hass, entry)
+        await tr_coord.async_load_cache()
+        await tr_coord.async_config_entry_first_refresh()
+        domain_data[entry.entry_id] = tr_coord
+        if entry.data.get(CONF_TR_SESSION_TOKEN):
+            keeper = TradeRepublicWSKeeper(
+                hass,
+                str(entry.data.get(CONF_TR_PHONE_NUMBER, "")),
+                str(entry.data.get("pin", "")),
+                str(entry.data.get(CONF_TR_SESSION_TOKEN, "")),
+                entry=entry,
+                refresh_token=str(entry.data.get(CONF_TR_REFRESH_TOKEN, "")),
+            )
+            domain_data[f"{entry.entry_id}_tr_keeper"] = keeper
+            keeper.start()
+            entry.async_on_unload(keeper.async_stop)
+    else:
+        coordinator = FinTSDataUpdateCoordinator(hass, entry)
+        if not await coordinator.async_try_load_psd2_cache():
+            await coordinator.async_config_entry_first_refresh()
+        domain_data[entry.entry_id] = coordinator
 
     await hub_coord.async_recompute()
 
@@ -190,6 +217,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if unload_ok:
         domain_data = hass.data.get(DOMAIN, {})
         domain_data.pop(entry.entry_id, None)
+        domain_data.pop(f"{entry.entry_id}_tr_keeper", None)
         remaining_banks = [k for k in domain_data if not k.startswith("_")]
         if not remaining_banks:
             domain_data.pop(HUB_COORDINATOR_KEY, None)
@@ -203,5 +231,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Handle options or config entry updates."""
+    """Handle options or config entry updates (skip background TR token rotations)."""
+    ignore_set = hass.data.get(DOMAIN, {}).get("_ignore_next_reload")
+    if isinstance(ignore_set, set) and entry.entry_id in ignore_set:
+        ignore_set.discard(entry.entry_id)
+        return
     await hass.config_entries.async_reload(entry.entry_id)

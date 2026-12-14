@@ -14,6 +14,14 @@ export class FinTSCopilotPanel extends LitElement {
   @state() private _search = "";
   @state() private _busy = false;
   @state() private _error = "";
+  @state() private _msg = "";
+  @state() private _trPhone = "";
+  @state() private _trPin = "";
+  @state() private _trCode = "";
+  @state() private _trProcessId = "";
+  @state() private _trAction = "DEVICE_CONFIRMATION";
+  @state() private _trCookie = "";
+  @state() private _trRefresh = "";
 
   static styles = css`
     :host { display: block; min-height: 100vh; background: var(--primary-background-color); color: var(--primary-text-color); font-family: var(--paper-font-body1_-_font-family, sans-serif); }
@@ -136,6 +144,20 @@ export class FinTSCopilotPanel extends LitElement {
         </div>
         <div class="k">ETFs ${Math.round((etfs / tot) * 100)}% · Stocks ${Math.round((stocks / tot) * 100)}% · Cash ${Math.round((cash / tot) * 100)}% · Crypto ${Math.round((crypto / tot) * 100)}%</div>
       </div>
+      ${this._snap?.traderepublic
+        ? html`
+            <div class="grid">
+              <div class="card">
+                <div class="k">Trade Republic Tax Exemption</div>
+                <div class="v">${eur(this._snap.traderepublic.exemption_used)} / ${eur(this._snap.traderepublic.exemption_total)}</div>
+              </div>
+              <div class="card">
+                <div class="k">Active Savings Plans</div>
+                <div class="v">${this._snap.traderepublic.savings_plans_count}</div>
+              </div>
+            </div>
+          `
+        : ""}
       <div class="card">
         <table>
           <thead><tr><th>Position</th><th>ISIN</th><th>Class</th><th>Value</th></tr></thead>
@@ -169,7 +191,61 @@ export class FinTSCopilotPanel extends LitElement {
     const txs = (this._snap?.transactions ?? []).filter(
       (t) => !q || (t.purpose || "").toLowerCase().includes(q) || (t.applicant || "").toLowerCase().includes(q) || (t.category || "").toLowerCase().includes(q)
     );
+    const tr = this._snap?.traderepublic;
+    const fmtTtl = (s?: number | null) => (s == null ? "—" : s <= 0 ? "Expired" : s >= 3600 ? `${(s / 3600).toFixed(1)}h` : `${Math.ceil(s / 60)}m`);
     return html`
+      ${this._msg ? html`<div class="delta" style="margin-bottom:10px;">${this._msg}</div>` : ""}
+      ${(this._snap?.connections?.length ?? 0) > 0
+        ? html`
+            <div class="card">
+              <strong>Connected Institutions</strong>
+              <div class="grid" style="margin-top:10px;margin-bottom:0;">
+                ${(this._snap?.connections ?? []).map(
+                  (c) => html`
+                    <div style="padding:10px;border:1px solid var(--divider-color);border-radius:10px;">
+                      <div class="k">${c.type.toUpperCase()}</div>
+                      <div style="font-weight:600;margin:2px 0;">${c.title}</div>
+                      <span class="delta ${c.online ? "" : "neg"}">${c.online ? "Online" : "Needs Attention"}</span>
+                    </div>
+                  `,
+                )}
+              </div>
+            </div>
+          `
+        : ""}
+      ${tr
+        ? html`
+            <div class="card">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+                <strong>Trade Republic Native Session (${tr.phone_number})</strong>
+                <div class="pills">
+                  <span class="delta ${tr.keep_alive_ok ? "" : "neg"}">${tr.keep_alive_ok ? "Keep-Alive OK" : tr.has_session ? "Session Loaded" : "Needs Sign-In"}</span>
+                  <span class="delta">Refresh ${fmtTtl(tr.refresh_ttl)}</span>
+                  <span class="delta">JWT ${fmtTtl(tr.session_ttl)}</span>
+                </div>
+              </div>
+              ${!this._trProcessId
+                ? html`
+                    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+                      <input placeholder="+49..." .value=${this._trPhone || tr.phone_number} @input=${(e: Event) => (this._trPhone = (e.target as HTMLInputElement).value)} />
+                      <input type="password" placeholder="PIN (4-6 digits)" .value=${this._trPin} @input=${(e: Event) => (this._trPin = (e.target as HTMLInputElement).value)} />
+                      <button class="active" @click=${this._trInit} ?disabled=${this._busy}>App Push / 2FA Sign In</button>
+                      <input type="password" placeholder="or tr_session cookie" .value=${this._trCookie} @input=${(e: Event) => (this._trCookie = (e.target as HTMLInputElement).value)} />
+                      <input type="password" placeholder="optional tr_refresh" .value=${this._trRefresh} @input=${(e: Event) => (this._trRefresh = (e.target as HTMLInputElement).value)} />
+                      <button @click=${this._trSaveCookie} ?disabled=${this._busy}>Save Cookie</button>
+                    </div>
+                  `
+                : html`
+                    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+                      <span class="k">${this._trAction === "AUTHENTICATOR_VERIFICATION" ? "Enter Authenticator code:" : "Approve push notification in Trade Republic app, then click I Approved:"}</span>
+                      <input placeholder=${this._trAction === "AUTHENTICATOR_VERIFICATION" ? "6-digit code" : "Optional code"} .value=${this._trCode} @input=${(e: Event) => (this._trCode = (e.target as HTMLInputElement).value)} />
+                      <button class="active" @click=${this._trVerify} ?disabled=${this._busy}>${this._trAction === "AUTHENTICATOR_VERIFICATION" ? "Verify Code" : "I Approved in App"}</button>
+                      <button @click=${() => { this._trProcessId = ""; this._trCode = ""; }} ?disabled=${this._busy}>Cancel</button>
+                    </div>
+                  `}
+            </div>
+          `
+        : ""}
       <div class="grid">
         ${(this._snap?.accounts ?? []).map((a) => html`
           <div class="card">
@@ -192,11 +268,79 @@ export class FinTSCopilotPanel extends LitElement {
     `;
   }
 
+
+  private async _trInit(): Promise<void> {
+    const phone = (this._trPhone || this._snap?.traderepublic?.phone_number || "").trim();
+    if (!this.hass || !phone || !this._trPin.trim()) return;
+    this._busy = true;
+    this._error = "";
+    this._msg = "";
+    try {
+      const res = await this.hass.callWS<{ process_id: string; required_action?: string }>({
+        type: "fints/tr_login_init",
+        phone_number: phone,
+        pin: this._trPin.trim(),
+      });
+      this._trProcessId = res.process_id;
+      this._trAction = res.required_action ?? "DEVICE_CONFIRMATION";
+      this._msg = this._trAction === "AUTHENTICATOR_VERIFICATION" ? "Enter Authenticator code." : "Push sent! Approve in Trade Republic app, then click I Approved.";
+    } catch (e) {
+      this._error = e instanceof Error ? e.message : String(e);
+    } finally {
+      this._busy = false;
+    }
+  }
+
+  private async _trVerify(): Promise<void> {
+    if (!this.hass || !this._trProcessId) return;
+    const phone = (this._trPhone || this._snap?.traderepublic?.phone_number || "").trim();
+    this._busy = true;
+    this._error = "";
+    try {
+      await this.hass.callWS({
+        type: "fints/tr_login_verify",
+        process_id: this._trProcessId,
+        code: this._trCode.trim(),
+        phone_number: phone,
+        pin: this._trPin.trim(),
+      });
+      this._trProcessId = "";
+      this._trCode = "";
+      this._msg = "Trade Republic session verified & saved.";
+      await this._load();
+    } catch (e) {
+      this._error = e instanceof Error ? e.message : String(e);
+    } finally {
+      this._busy = false;
+    }
+  }
+
+  private async _trSaveCookie(): Promise<void> {
+    if (!this.hass || !this._trCookie.trim()) return;
+    this._busy = true;
+    this._error = "";
+    try {
+      await this.hass.callWS({
+        type: "fints/tr_set_cookie",
+        session_token: this._trCookie.trim(),
+        refresh_token: this._trRefresh.trim(),
+      });
+      this._trCookie = "";
+      this._trRefresh = "";
+      this._msg = "Trade Republic cookie saved.";
+      await this._load();
+    } catch (e) {
+      this._error = e instanceof Error ? e.message : String(e);
+    } finally {
+      this._busy = false;
+    }
+  }
+
   protected render() {
     return html`
       <div class="wrap">
         <header>
-          <h1>FinTS Copilot</h1>
+          <h1>Finance & Banking Copilot</h1>
           <div class="nav">
             <button class=${this._tab === "overview" ? "active" : ""} @click=${() => (this._tab = "overview")}>Overview</button>
             <button class=${this._tab === "portfolio" ? "active" : ""} @click=${() => (this._tab = "portfolio")}>Portfolio & X-Ray</button>

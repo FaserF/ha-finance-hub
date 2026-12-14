@@ -10,6 +10,19 @@ export interface SnapshotPoint {
   total_depot?: number;
 }
 
+export interface TRStatus {
+  entry_id: string;
+  phone_number: string;
+  has_session: boolean;
+  has_refresh: boolean;
+  session_ttl: number | null;
+  refresh_ttl: number | null;
+  keep_alive_ok: boolean;
+  exemption_total: number;
+  exemption_used: number;
+  savings_plans_count: number;
+}
+
 export interface CopilotSnapshot {
   portfolio: {
     total_net_worth: number;
@@ -30,5 +43,7 @@ export interface CopilotSnapshot {
   xray: Record<string, unknown>;
   snapshots: SnapshotPoint[];
   accounts: Array<{ name: string; bank: string; type: string; balance: number; currency: string; online: boolean }>;
+  connections?: Array<{ entry_id: string; title: string; type: string; online: boolean }>;
+  traderepublic?: TRStatus | null;
   transactions: Array<{ date?: string; purpose?: string; applicant?: string; amount?: number; category?: string }>;
 }

@@ -1,27 +1,76 @@
-"""WebSocket API for the FinTS Copilot embedded panel."""
+"""WebSocket API for the Finance & Banking Copilot embedded panel."""
 
 from __future__ import annotations
 
+import base64
+import json
+import logging
+import time
 from typing import TYPE_CHECKING, Any
 
+import voluptuous as vol
 from homeassistant.core import callback
 
-from .const import DOMAIN
+from .const import (
+    CONF_CONNECTION_TYPE,
+    CONF_PIN,
+    CONF_TR_PHONE_NUMBER,
+    CONF_TR_REFRESH_TOKEN,
+    CONF_TR_SESSION_TOKEN,
+    CONNECTION_TYPE_HUB,
+    CONNECTION_TYPE_TR_NATIVE,
+    DOMAIN,
+)
 from .hub_coordinator import HUB_COORDINATOR_KEY
+from .traderepublic_api import CannotConnectError, InvalidAuthError, OTPRequiredError
+from .traderepublic_auth import async_web_login_init, async_web_login_verify
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
+_LOGGER = logging.getLogger(__name__)
 DATA_WS_REGISTERED = f"{DOMAIN}_ws_registered"
+
+
+def _jwt_ttl(tok: str | None) -> int | None:
+    if not tok or tok.count(".") < 2:
+        return None
+    try:
+        p = tok.split(".")[1]
+        p += "=" * (-len(p) % 4)
+        exp = json.loads(base64.urlsafe_b64decode(p)).get("exp")
+        return max(0, int(exp) - int(time.time())) if exp else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _get_tr_coord(hass: HomeAssistant, entry_id: str | None = None) -> Any | None:
+    domain_data = hass.data.get(DOMAIN, {})
+    for eid, coord in domain_data.items():
+        if (
+            eid == HUB_COORDINATOR_KEY
+            or str(eid).endswith("_tr_keeper")
+            or str(eid).startswith("_")
+        ):
+            continue
+        entry = getattr(coord, "config_entry", None)
+        if (
+            entry is not None
+            and entry.data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_TR_NATIVE
+        ):
+            if entry_id is None or entry.entry_id == entry_id:
+                return coord
+    return None
 
 
 @callback
 def async_setup_ws_api(hass: HomeAssistant) -> None:
-    """Register FinTS Copilot WebSocket commands once."""
+    """Register Finance & Banking Copilot WebSocket commands once."""
     if DATA_WS_REGISTERED in hass.data:
         return
     try:
         from homeassistant.components import websocket_api
+        from homeassistant.helpers.aiohttp_client import async_get_clientsession
     except ImportError:
         return
 
@@ -35,30 +84,73 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
         domain_data = hass.data.get(DOMAIN, {})
         hub = domain_data.get(HUB_COORDINATOR_KEY)
         if hub is None:
-            connection.send_error(msg["id"], "not_ready", "FinTS Hub is not loaded")
+            connection.send_error(msg["id"], "not_ready", "Finance Hub is not loaded")
             return
         data = hub.data or {}
         accounts: list[dict[str, Any]] = []
-        for entry_id, coord in domain_data.items():
-            if (
-                entry_id == HUB_COORDINATOR_KEY
-                or not hasattr(coord, "data")
-                or not coord.data
-            ):
+        connections: list[dict[str, Any]] = []
+        tr_status: dict[str, Any] | None = None
+
+        for entry in hass.config_entries.async_entries(DOMAIN):
+            if entry.disabled_by is not None:
                 continue
-            bank = str(coord.data.get("bank_name") or "FinTS")
-            conn_type = str(getattr(coord, "connection_type", "fints"))
+            ctype = str(entry.data.get(CONF_CONNECTION_TYPE) or "fints")
+            if ctype == CONNECTION_TYPE_HUB:
+                continue
+            coord = domain_data.get(entry.entry_id)
+            online = (
+                bool(getattr(coord, "last_update_success", False)) if coord else False
+            )
+            connections.append(
+                {
+                    "entry_id": entry.entry_id,
+                    "title": entry.title or ctype,
+                    "type": ctype,
+                    "online": online,
+                }
+            )
+            if ctype == CONNECTION_TYPE_TR_NATIVE:
+                cdata = (getattr(coord, "data", None) or {}) if coord else {}
+                keeper = domain_data.get(f"{entry.entry_id}_tr_keeper")
+                tr_status = {
+                    "entry_id": entry.entry_id,
+                    "phone_number": str(entry.data.get(CONF_TR_PHONE_NUMBER, "")),
+                    "has_session": bool(entry.data.get(CONF_TR_SESSION_TOKEN)),
+                    "has_refresh": bool(entry.data.get(CONF_TR_REFRESH_TOKEN)),
+                    "session_ttl": _jwt_ttl(entry.data.get(CONF_TR_SESSION_TOKEN)),
+                    "refresh_ttl": _jwt_ttl(entry.data.get(CONF_TR_REFRESH_TOKEN)),
+                    "keep_alive_ok": bool(getattr(keeper, "last_ok", False)),
+                    "exemption_total": float(cdata.get("exemption_total") or 0),
+                    "exemption_used": float(cdata.get("exemption_used") or 0),
+                    "savings_plans_count": int(cdata.get("savings_plans_count") or 0),
+                }
+                accounts.append(
+                    {
+                        "name": f"Trade Republic Cash ({entry.data.get(CONF_TR_PHONE_NUMBER, '')})",
+                        "bank": "Trade Republic",
+                        "type": ctype,
+                        "balance": float(cdata.get("available_cash") or 0),
+                        "currency": "EUR",
+                        "online": online,
+                    }
+                )
+                continue
+
+            if coord is None or not getattr(coord, "data", None):
+                continue
+            bank = str(coord.data.get("bank_name") or entry.title or "FinTS")
             for acc in (coord.data.get("accounts") or {}).values():
                 accounts.append(
                     {
                         "name": str(acc.get("name") or acc.get("iban") or "Account"),
                         "bank": bank,
-                        "type": conn_type,
+                        "type": ctype,
                         "balance": float(acc.get("balance") or 0),
                         "currency": str(acc.get("currency") or "EUR"),
-                        "online": bool(getattr(coord, "last_update_success", True)),
+                        "online": online,
                     }
                 )
+
         snapshots = hub.history_store.get_recent_snapshots(365)
         txs = hub.history_store.get_all_transactions()[:100]
         connection.send_result(
@@ -69,6 +161,8 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
                 "xray": data.get("xray", {}),
                 "snapshots": snapshots,
                 "accounts": accounts,
+                "connections": connections,
+                "traderepublic": tr_status,
                 "transactions": txs,
             },
         )
@@ -82,11 +176,147 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
     ) -> None:
         hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
         if hub is None:
-            connection.send_error(msg["id"], "not_ready", "FinTS Hub is not loaded")
+            connection.send_error(msg["id"], "not_ready", "Finance Hub is not loaded")
             return
         await hub.async_recompute()
         connection.send_result(msg["id"], {"ok": True})
 
+    login_init_schema: dict[Any, Any] = {
+        "type": "fints/tr_login_init",
+        vol.Required("phone_number"): str,
+        vol.Required("pin"): str,
+    }
+
+    @websocket_api.websocket_command(login_init_schema)
+    @websocket_api.require_admin
+    @websocket_api.async_response
+    async def ws_tr_login_init(
+        hass: HomeAssistant,
+        connection: websocket_api.ActiveConnection,
+        msg: dict[str, Any],
+    ) -> None:
+        session = async_get_clientsession(hass)
+        try:
+            res = await async_web_login_init(session, msg["phone_number"], msg["pin"])
+        except (InvalidAuthError, CannotConnectError) as err:
+            _LOGGER.warning("TR Copilot login_init failed: %s", err)
+            connection.send_error(msg["id"], "login_failed", str(err))
+            return
+        connection.send_result(
+            msg["id"],
+            {
+                "process_id": res["processId"],
+                "required_action": res.get("requiredAction", "DEVICE_CONFIRMATION"),
+            },
+        )
+
+    def _apply_tr_tokens(
+        hass: HomeAssistant,
+        coord: Any,
+        session_token: str,
+        refresh_token: str = "",
+        phone_number: str = "",
+        pin: str = "",
+    ) -> None:
+        entry = coord.config_entry
+        new_data = {
+            **entry.data,
+            CONF_CONNECTION_TYPE: CONNECTION_TYPE_TR_NATIVE,
+            CONF_TR_SESSION_TOKEN: session_token,
+        }
+        if refresh_token:
+            new_data[CONF_TR_REFRESH_TOKEN] = refresh_token
+        if phone_number:
+            new_data[CONF_TR_PHONE_NUMBER] = phone_number
+        if pin:
+            new_data[CONF_PIN] = pin
+        hass.data.setdefault(DOMAIN, {}).setdefault("_ignore_next_reload", set()).add(
+            entry.entry_id
+        )
+        hass.config_entries.async_update_entry(entry, data=new_data)
+        keeper = hass.data.get(DOMAIN, {}).get(f"{entry.entry_id}_tr_keeper")
+        if keeper is not None:
+            keeper.update_tokens(session_token, refresh_token or None)
+
+    login_verify_schema: dict[Any, Any] = {
+        "type": "fints/tr_login_verify",
+        vol.Required("process_id"): str,
+        vol.Optional("code", default=""): str,
+        vol.Optional("phone_number", default=""): str,
+        vol.Optional("pin", default=""): str,
+        vol.Optional("entry_id"): str,
+    }
+
+    @websocket_api.websocket_command(login_verify_schema)
+    @websocket_api.require_admin
+    @websocket_api.async_response
+    async def ws_tr_login_verify(
+        hass: HomeAssistant,
+        connection: websocket_api.ActiveConnection,
+        msg: dict[str, Any],
+    ) -> None:
+        coord = _get_tr_coord(hass, msg.get("entry_id"))
+        if coord is None:
+            connection.send_error(
+                msg["id"], "not_ready", "No Trade Republic native entry"
+            )
+            return
+        session = async_get_clientsession(hass)
+        try:
+            tokens = await async_web_login_verify(
+                session, msg["process_id"], msg.get("code", "")
+            )
+        except (OTPRequiredError, InvalidAuthError, CannotConnectError) as err:
+            _LOGGER.warning("TR Copilot login_verify failed: %s", err)
+            connection.send_error(msg["id"], "verify_failed", str(err))
+            return
+        _apply_tr_tokens(
+            hass,
+            coord,
+            tokens["session_token"],
+            tokens.get("refresh_token", ""),
+            msg.get("phone_number", ""),
+            msg.get("pin", ""),
+        )
+        await coord.async_request_refresh()
+        hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
+        if hub is not None:
+            await hub.async_recompute()
+        connection.send_result(msg["id"], {"ok": True})
+
+    set_cookie_schema: dict[Any, Any] = {
+        "type": "fints/tr_set_cookie",
+        vol.Required("session_token"): str,
+        vol.Optional("refresh_token", default=""): str,
+        vol.Optional("entry_id"): str,
+    }
+
+    @websocket_api.websocket_command(set_cookie_schema)
+    @websocket_api.require_admin
+    @websocket_api.async_response
+    async def ws_tr_set_cookie(
+        hass: HomeAssistant,
+        connection: websocket_api.ActiveConnection,
+        msg: dict[str, Any],
+    ) -> None:
+        coord = _get_tr_coord(hass, msg.get("entry_id"))
+        if coord is None:
+            connection.send_error(
+                msg["id"], "not_ready", "No Trade Republic native entry"
+            )
+            return
+        tok = msg["session_token"].strip().strip('"').strip("'")
+        rtok = str(msg.get("refresh_token") or "").strip().strip('"').strip("'")
+        _apply_tr_tokens(hass, coord, tok, rtok)
+        await coord.async_request_refresh()
+        hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
+        if hub is not None:
+            await hub.async_recompute()
+        connection.send_result(msg["id"], {"ok": True})
+
     websocket_api.async_register_command(hass, ws_copilot_snapshot)
     websocket_api.async_register_command(hass, ws_sync_now)
+    websocket_api.async_register_command(hass, ws_tr_login_init)
+    websocket_api.async_register_command(hass, ws_tr_login_verify)
+    websocket_api.async_register_command(hass, ws_tr_set_cookie)
     hass.data[DATA_WS_REGISTERED] = True

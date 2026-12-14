@@ -52,8 +52,10 @@ from .const import (
     CONF_PIN,
     CONF_PRODUCT_ID,
     CONF_SERVER,
+    CONF_TR_PHONE_NUMBER,
     CONNECTION_TYPE_ENABLE_BANKING,
     CONNECTION_TYPE_HUB,
+    CONNECTION_TYPE_TR_NATIVE,
     DEFAULT_PRODUCT_ID,
     DOMAIN,
 )
@@ -66,6 +68,7 @@ from .helpers import (
     get_integration_version,
     mask_iban,
 )
+from .traderepublic_coordinator import TradeRepublicNativeCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -115,6 +118,15 @@ async def async_setup_entry(
     conn_type = entry.data.get(CONF_CONNECTION_TYPE)
     if conn_type == CONNECTION_TYPE_HUB:
         async_add_entities(build_analytics_sensors(None, entry, version, hass=hass))
+        return
+    if conn_type == CONNECTION_TYPE_TR_NATIVE:
+        tr_coord: TradeRepublicNativeCoordinator = hass.data[DOMAIN][entry.entry_id]
+        async_add_entities(
+            [
+                TradeRepublicNativeSensor(tr_coord, entry, version, spec)
+                for spec in TR_SENSOR_SPECS
+            ]
+        )
         return
 
     coordinator: FinTSDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
@@ -642,3 +654,95 @@ class FinTSLastTransactionSensor(
             ATTR_PURPOSE: tx.get("purpose") or "None",
             ATTR_APPLICANT_NAME: tx.get("applicant_name") or "None",
         }
+
+
+TR_SENSOR_SPECS: tuple[
+    tuple[str, str, str, str | None, SensorDeviceClass | None], ...
+] = (
+    (
+        "net_value",
+        "Total Account Value",
+        "mdi:chart-line",
+        "EUR",
+        SensorDeviceClass.MONETARY,
+    ),
+    ("available_cash", "Cash Balance", "mdi:cash", "EUR", SensorDeviceClass.MONETARY),
+    (
+        "invested_capital",
+        "Invested Capital",
+        "mdi:piggy-bank",
+        "EUR",
+        SensorDeviceClass.MONETARY,
+    ),
+    (
+        "total_profit",
+        "Total Return",
+        "mdi:trending-up",
+        "EUR",
+        SensorDeviceClass.MONETARY,
+    ),
+    ("total_profit_percent", "Total Return %", "mdi:percent", "%", None),
+    (
+        "exemption_total",
+        "Exemption Limit",
+        "mdi:shield-check",
+        "EUR",
+        SensorDeviceClass.MONETARY,
+    ),
+    (
+        "exemption_used",
+        "Exemption Used",
+        "mdi:shield-half-full",
+        "EUR",
+        SensorDeviceClass.MONETARY,
+    ),
+    ("savings_plans_count", "Active Savings Plans", "mdi:calendar-sync", None, None),
+)
+
+
+class TradeRepublicNativeSensor(
+    CoordinatorEntity[TradeRepublicNativeCoordinator], SensorEntity
+):
+    """Unified sensor for native Trade Republic accounts inside ha-fints."""
+
+    _attr_has_entity_name = True
+
+    def __init__(
+        self,
+        coordinator: TradeRepublicNativeCoordinator,
+        entry: ConfigEntry,
+        version: str,
+        spec: tuple[str, str, str, str | None, SensorDeviceClass | None],
+    ) -> None:
+        super().__init__(coordinator)
+        self._key, name, icon, unit, dev_cls = spec
+        phone = str(entry.data.get(CONF_TR_PHONE_NUMBER, entry.entry_id))
+        self._attr_unique_id = f"{entry.entry_id}_tr_{self._key}"
+        self._attr_name = name
+        self._attr_icon = icon
+        self._attr_native_unit_of_measurement = unit
+        self._attr_device_class = dev_cls
+        if dev_cls == SensorDeviceClass.MONETARY:
+            self._attr_state_class = SensorStateClass.TOTAL
+        elif unit == "%" or unit is None:
+            self._attr_state_class = SensorStateClass.MEASUREMENT
+        self._attr_device_info = get_bank_device_info(
+            bank_code=f"tr_{phone.replace('+', '')}",
+            bank_name=f"Trade Republic ({phone})",
+            version=version,
+        )
+
+    @property
+    def native_value(self) -> Any:
+        if not self.coordinator.data:
+            return None
+        return self.coordinator.data.get(self._key)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        if self._key == "net_value" and self.coordinator.data:
+            return {
+                "positions": list(self.coordinator.data.get("positions") or [])[:30],
+                "last_success": self.coordinator.data.get("last_success"),
+            }
+        return None

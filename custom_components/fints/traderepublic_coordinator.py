@@ -1,0 +1,170 @@
+"""Data Update Coordinator for native Trade Republic accounts inside ha-fints."""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+import random
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers import storage
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+
+from .const import (
+    CONF_PIN,
+    CONF_SCAN_INTERVAL,
+    CONF_TR_INTEREST_RATE,
+    CONF_TR_PHONE_NUMBER,
+    CONF_TR_SESSION_TOKEN,
+    DEFAULT_TR_INTEREST_RATE,
+    DEFAULT_TR_SCAN_INTERVAL,
+    DOMAIN,
+    MIN_TR_SCAN_INTERVAL,
+)
+from .traderepublic_api import (
+    CannotConnectError,
+    InvalidAuthError,
+    OTPRequiredError,
+    TradeRepublicAPIClient,
+)
+from .traderepublic_auth import is_jwt_expired
+
+_LOGGER = logging.getLogger(__name__)
+
+
+class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
+    """Fetch Trade Republic portfolio, cash, exemption, savings plans & positions."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        self.phone_number: str = str(entry.data.get(CONF_TR_PHONE_NUMBER, ""))
+        self.config_entry = entry
+        self._backoff_until: datetime | None = None
+        self._consecutive_failures: int = 0
+        self._last_success: datetime | None = None
+        self._force_update: bool = False
+        self._has_fetched_live: bool = False
+        self.store: storage.Store[Any] = storage.Store(
+            hass, 1, f"{DOMAIN}_tr_{self.phone_number.replace('+', '')}"
+        )
+        configured = entry.options.get(
+            CONF_SCAN_INTERVAL,
+            entry.data.get(CONF_SCAN_INTERVAL, DEFAULT_TR_SCAN_INTERVAL),
+        )
+        interval_seconds = max(MIN_TR_SCAN_INTERVAL, int(configured))
+        super().__init__(
+            hass,
+            _LOGGER,
+            config_entry=entry,
+            name=f"Trade Republic {self.phone_number}",
+            update_interval=timedelta(seconds=interval_seconds),
+        )
+
+    async def async_load_cache(self) -> None:
+        """Load cached TR portfolio from HA storage for restart-resistance."""
+        cache = await self.store.async_load()
+        if isinstance(cache, dict):
+            self.data = cache
+            if "last_success" in cache:
+                try:
+                    self._last_success = datetime.fromisoformat(cache["last_success"])
+                except (ValueError, TypeError):
+                    self._last_success = None
+
+    async def _async_update_data(self) -> dict[str, Any]:
+        """Fetch updated Trade Republic portfolio data with anti-ban protection."""
+        if (
+            not self._force_update
+            and self._backoff_until
+            and datetime.now(UTC) < self._backoff_until
+        ):
+            return self.data or {}
+
+        if (
+            not self._force_update
+            and not self._has_fetched_live
+            and self._last_success is not None
+            and self.data
+            and (datetime.now(UTC) - self._last_success) < timedelta(minutes=2)
+            and (
+                self.data.get("net_value", 0.0) > 0.0
+                or self.data.get("available_cash", 0.0) > 0.0
+            )
+        ):
+            return self.data
+
+        domain_data = self.hass.data.setdefault(DOMAIN, {})
+        fetch_lock: asyncio.Lock = domain_data.setdefault(
+            "tr_fetch_lock", asyncio.Lock()
+        )
+        session_token = self.config_entry.data.get(CONF_TR_SESSION_TOKEN)
+
+        async with fetch_lock:
+            is_first = self._last_success is None
+            if not self._force_update and not is_first:
+                await asyncio.sleep(random.uniform(5.0, 20.0))
+            else:
+                self._force_update = False
+
+            keeper = domain_data.get(f"{self.config_entry.entry_id}_tr_keeper")
+            if keeper is not None and is_jwt_expired(session_token, leeway_seconds=60):
+                with contextlib.suppress(Exception):
+                    if await keeper.async_rotate_now():
+                        session_token = self.config_entry.data.get(
+                            CONF_TR_SESSION_TOKEN
+                        )
+
+            pin = str(self.config_entry.data.get(CONF_PIN, ""))
+            client = TradeRepublicAPIClient(
+                self.phone_number, pin, session_token=session_token
+            )
+            try:
+                await client.connect()
+                if not await client.verify_session():
+                    raise InvalidAuthError(
+                        "Trade Republic session could not be verified"
+                    )
+                interest = float(
+                    self.config_entry.options.get(
+                        CONF_TR_INTEREST_RATE,
+                        self.config_entry.data.get(
+                            CONF_TR_INTEREST_RATE, DEFAULT_TR_INTEREST_RATE
+                        ),
+                    )
+                )
+                data = await client.fetch_portfolio_data(
+                    interest_rate=interest,
+                    include_positions=True,
+                    include_timeline=True,
+                )
+                self._consecutive_failures = 0
+                self._backoff_until = None
+                self._last_success = datetime.now(UTC)
+                self._has_fetched_live = True
+                data["last_success"] = self._last_success.isoformat()
+                await self.store.async_save(data)
+                return data
+            except (InvalidAuthError, OTPRequiredError) as err:
+                _LOGGER.error(
+                    "Trade Republic authentication failed (%s). Re-authentication required.",
+                    err,
+                )
+                self.config_entry.async_start_reauth(self.hass)
+                raise ConfigEntryAuthFailed(
+                    "Trade Republic authentication failed. Please re-authenticate."
+                ) from err
+            except CannotConnectError as err:
+                self._consecutive_failures += 1
+                wait_min = min(60, 5 * (2 ** (self._consecutive_failures - 1)))
+                self._backoff_until = datetime.now(UTC) + timedelta(minutes=wait_min)
+                if self.data:
+                    return self.data
+                raise UpdateFailed(
+                    f"Error communicating with Trade Republic: {err}"
+                ) from err
+            finally:
+                await client.close()

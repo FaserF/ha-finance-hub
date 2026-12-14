@@ -23,6 +23,7 @@ CONF_CONNECTION_TYPE = "connection_type"
 CONNECTION_TYPE_FINTS = "fints"
 CONNECTION_TYPE_ENABLE_BANKING = "enable_banking"
 CONNECTION_TYPE_HUB = "hub"
+CONNECTION_TYPE_TR_NATIVE = "native_traderepublic"
 CONF_EB_APP_ID = "eb_app_id"
 CONF_EB_PRIVATE_KEY = "eb_private_key"
 CONF_EB_COUNTRY = "eb_country"
@@ -112,3 +113,13 @@ SERVICE_UPSERT_MANUAL_ACCOUNT = "upsert_manual_account"
 SERVICE_SET_CATEGORY_RULE = "set_category_rule"
 SERVICE_SET_BUDGET = "set_budget"
 SERVICE_SET_ASSET_OVERRIDE = "set_asset_override"
+
+# Trade Republic Native API keys & defaults
+CONF_TR_PHONE_NUMBER = "phone_number"
+CONF_TR_SESSION_TOKEN = "session_token"
+CONF_TR_REFRESH_TOKEN = "refresh_token"
+CONF_TR_INTEREST_RATE = "interest_rate"
+CONF_TR_MIGRATED_FROM = "migrated_from_traderepublic"
+DEFAULT_TR_SCAN_INTERVAL = 900
+MIN_TR_SCAN_INTERVAL = 600
+DEFAULT_TR_INTEREST_RATE = 2.25

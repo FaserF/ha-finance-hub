@@ -19,6 +19,7 @@ from .const import (
     ATTR_LAST_UPDATE,
     CONF_CONNECTION_TYPE,
     CONNECTION_TYPE_HUB,
+    CONNECTION_TYPE_TR_NATIVE,
     DOMAIN,
 )
 from .coordinator import FinTSDataUpdateCoordinator
@@ -31,7 +32,10 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up FinTS binary sensor entities."""
-    if entry.data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_HUB:
+    if entry.data.get(CONF_CONNECTION_TYPE) in (
+        CONNECTION_TYPE_HUB,
+        CONNECTION_TYPE_TR_NATIVE,
+    ):
         return
     coordinator: FinTSDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
     version = get_integration_version(hass)

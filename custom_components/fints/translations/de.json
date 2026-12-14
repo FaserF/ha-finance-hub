@@ -9,8 +9,11 @@
         }
       },
       "tr_hint": {
-        "title": "Trade Republic — Empfohlene Integration",
-        "description": "Für **Trade Republic** wird die dedizierte Integration **[FaserF/ha-traderepublic]({tr_repo_url})** empfohlen, da sie das **vollständige Depot (ETFs, Aktien, Krypto), unrealisierte Rendite, Sparpläne und den Freistellungsauftrag** liefert (was PSD2 nicht unterstützt) und automatisch im Wealth Hub zusammengeführt wird.\n\nDetails im [Vergleich]({compare_url}).\n\nKlicken Sie auf **Absenden**, um dennoch nur mit **PSD2 Cash** fortzufahren."
+        "title": "Trade Republic Verbindungsmethode",
+        "description": "Wähle, wie **Trade Republic** verbunden werden soll:\n\n- **Native API (Empfohlen):** Vollständiges Depot (ETFs, Aktien, Krypto), Positionen, Rendite, Sparpläne, Freistellungsauftrag & App-Push-2FA.\n- **PSD2 (Enable Banking):** Nur Verrechnungskonto & Umsätze.",
+        "data": {
+          "tr_method": "Verbindungsmethode"
+        }
       },
       "fints_setup": {
         "title": "FinTS 3.0 / HBCI Einrichtung",
@@ -69,6 +72,40 @@
           "customer_id": "Kundennummer (optional)",
           "product_id": "FinTS Produkt-ID (optional)"
         }
+      },
+      "tr_native": {
+        "title": "Trade Republic Native API",
+        "description": "Melde dich nativ mit Telefonnummer und PIN an (App-Push / 2FA) oder füge optional ein `tr_session`-Cookie ein.",
+        "data": {
+          "phone_number": "Telefonnummer (z. B. +491701234567)",
+          "pin": "PIN (4-6 Ziffern)",
+          "session_token": "Session Token (optionaler Fallback)",
+          "refresh_token": "Refresh Token (optionaler Fallback)"
+        }
+      },
+      "reauth_confirm_tr_native": {
+        "title": "Trade Republic neu authentifizieren",
+        "description": "Deine Trade Republic Sitzung ist abgelaufen. Bestätige eine neue **App-Push**-Anmeldung mit deiner PIN oder füge ein `tr_session`-Cookie ein.",
+        "data": {
+          "phone_number": "Telefonnummer",
+          "pin": "PIN (4-6 Ziffern)",
+          "session_token": "Session Token (optionaler Fallback)",
+          "refresh_token": "Refresh Token (optionaler Fallback)"
+        }
+      },
+      "tr_mfa_push": {
+        "title": "Anmeldung in der Trade Republic App bestätigen",
+        "description": "📱 **App-Freigabe angefordert!**\n\n1. Öffne die **Trade Republic App** auf deinem Smartphone.\n2. Tippe auf **Bestätigen / Freigeben**.\n3. Klicke unten auf **Absenden** (kein Code nötig).",
+        "data": {
+          "code": "Bestätigungscode (optional — bei App-Push leer lassen)"
+        }
+      },
+      "tr_mfa": {
+        "title": "Bestätigungscode eingeben",
+        "description": "Bitte gib den Bestätigungscode aus deiner Authenticator-App ein.",
+        "data": {
+          "code": "Bestätigungscode"
+        }
       }
     },
     "error": {
@@ -77,7 +114,10 @@
       "invalid_key": "Ungültiger RSA Private Key (.pem). Bitte eine gültige unverschlüsselte PEM-Datei von Enable Banking hochladen.",
       "missing_app_id": "Application ID erforderlich (Datei als UUID.pem belassen oder manuell eingeben).",
       "sandbox_no_bank": "Deine Enable-Banking-App befindet sich im Sandbox-Modus (es wurden nur Mock-ASPSP-/Testbanken geliefert). Stelle die App im Enable Banking Control Panel auf Production um und lade den Production-.pem-Key hoch.",
-      "unknown": "Unerwarteter Fehler aufgetreten. Bitte prüfen Sie die Systemprotokolle."
+      "unknown": "Unerwarteter Fehler aufgetreten. Bitte prüfen Sie die Systemprotokolle.",
+      "invalid_pin": "PIN muss 4-6 Ziffern lang sein.",
+      "invalid_code": "Ungültiger Bestätigungscode.",
+      "approval_pending": "Anmeldung noch nicht in der Trade Republic App bestätigt."
     },
     "abort": {
       "already_configured": "Dieses Bankkonto bzw. dieser Benutzer ist bereits eingerichtet.",
@@ -155,13 +195,60 @@
     }
   },
   "issues": {
-    "tan_required": {
-      "title": "TAN / 2FA-Freigabe für FinTS erforderlich ({bank_code})",
-      "description": "Die Bank {bank_code} (Login {login}) fordert eine starke Kundenauthentifizierung (SCA / TAN) an. Bestätigen Sie die Anfrage in Ihrer Banking-App und starten Sie anschließend eine FinTS-Synchronisierung."
+    "auth_renewal_required": {
+      "title": "Bank-Anmeldung muss erneuert werden ({bank})",
+      "fix_flow": {
+        "step": {
+          "renew_psd2": {
+            "title": "PSD2-Bankfreigabe erneuern ({bank})",
+            "description": "Öffne den folgenden Bank-Autorisierungslink, bestätige den Zugriff und füge anschließend die vollständige Weiterleitungs-URL oder den `code`-Parameter ein:\n\n[{bank} autorisieren]({auth_url})",
+            "data": {
+              "eb_code": "Weiterleitungs-URL oder Autorisierungscode"
+            }
+          },
+          "renew_fints": {
+            "title": "FinTS-Zugangsdaten erneuern ({bank})",
+            "description": "Aktualisiere deine FinTS-PIN oder dein TAN-Verfahren für {bank} und prüfe die Verbindung.",
+            "data": {
+              "pin": "PIN",
+              "tan_medium": "TAN-Medium (optional)"
+            }
+          }
+        },
+        "error": {
+          "cannot_connect": "Autorisierung mit Enable Banking fehlgeschlagen.",
+          "invalid_auth": "Ungültige FinTS-PIN oder Anmeldung abgelehnt.",
+          "missing_auth_code": "Bitte die Weiterleitungs-URL oder den Autorisierungscode einfügen."
+        },
+        "abort": {
+          "entry_not_found": "Der zugehörige Bank-Konfigurationseintrag existiert nicht mehr."
+        }
+      }
     },
-    "connection_failed": {
-      "title": "FinTS-Verbindung wiederholt fehlgeschlagen ({bank_code})",
-      "description": "Mehrere aufeinanderfolgende FinTS-Abrufe für Bank {bank_code} sind fehlgeschlagen: {error}. Prüfen Sie die Server-URL, eventuelle Bank-Wartungsarbeiten oder konfigurieren Sie die Integration neu."
+    "psd2_consent_expiring": {
+      "title": "PSD2-Bankfreigabe läuft bald ab ({bank} — noch {days} Tag(e))",
+      "fix_flow": {
+        "step": {
+          "renew_psd2": {
+            "title": "PSD2-Bankfreigabe verlängern ({bank})",
+            "description": "Öffne den folgenden Link, um die Open-Banking-Freigabe um weitere 180 Tage zu verlängern, und füge anschließend die Weiterleitungs-URL oder den `code`-Parameter ein:\n\n[{bank} autorisieren]({auth_url})",
+            "data": {
+              "eb_code": "Weiterleitungs-URL oder Autorisierungscode"
+            }
+          }
+        },
+        "error": {
+          "cannot_connect": "Autorisierung mit Enable Banking fehlgeschlagen.",
+          "missing_auth_code": "Bitte die Weiterleitungs-URL oder den Autorisierungscode einfügen."
+        },
+        "abort": {
+          "entry_not_found": "Der zugehörige Bank-Konfigurationseintrag existiert nicht mehr."
+        }
+      }
+    },
+    "tr_migrated_to_fints": {
+      "title": "Trade Republic in Finance & Banking Hub migriert",
+      "description": "Dein Trade Republic Konto ({phone}) wurde automatisch in **Finance & Banking Hub (`fints`)** migriert und der alte `traderepublic`-Eintrag deaktiviert, um doppelte Abfragen zu vermeiden. Du kannst die alte `ha-traderepublic`-Integration jetzt deinstallieren."
     }
   },
   "services": {
@@ -212,59 +299,6 @@
         "entry_id": {
           "name": "Eintrags-ID",
           "description": "Optionale Konfigurations-ID."
-        }
-      }
-    }
-  },
-  "issues": {
-    "auth_renewal_required": {
-      "title": "Bank-Anmeldung muss erneuert werden ({bank})",
-      "fix_flow": {
-        "step": {
-          "renew_psd2": {
-            "title": "PSD2-Bankfreigabe erneuern ({bank})",
-            "description": "Öffne den folgenden Bank-Autorisierungslink, bestätige den Zugriff und füge anschließend die vollständige Weiterleitungs-URL oder den `code`-Parameter ein:\n\n[{bank} autorisieren]({auth_url})",
-            "data": {
-              "eb_code": "Weiterleitungs-URL oder Autorisierungscode"
-            }
-          },
-          "renew_fints": {
-            "title": "FinTS-Zugangsdaten erneuern ({bank})",
-            "description": "Aktualisiere deine FinTS-PIN oder dein TAN-Verfahren für {bank} und prüfe die Verbindung.",
-            "data": {
-              "pin": "PIN",
-              "tan_medium": "TAN-Medium (optional)"
-            }
-          }
-        },
-        "error": {
-          "cannot_connect": "Autorisierung mit Enable Banking fehlgeschlagen.",
-          "invalid_auth": "Ungültige FinTS-PIN oder Anmeldung abgelehnt.",
-          "missing_auth_code": "Bitte die Weiterleitungs-URL oder den Autorisierungscode einfügen."
-        },
-        "abort": {
-          "entry_not_found": "Der zugehörige Bank-Konfigurationseintrag existiert nicht mehr."
-        }
-      }
-    },
-    "psd2_consent_expiring": {
-      "title": "PSD2-Bankfreigabe läuft bald ab ({bank} — noch {days} Tag(e))",
-      "fix_flow": {
-        "step": {
-          "renew_psd2": {
-            "title": "PSD2-Bankfreigabe verlängern ({bank})",
-            "description": "Öffne den folgenden Link, um die Open-Banking-Freigabe um weitere 180 Tage zu verlängern, und füge anschließend die Weiterleitungs-URL oder den `code`-Parameter ein:\n\n[{bank} autorisieren]({auth_url})",
-            "data": {
-              "eb_code": "Weiterleitungs-URL oder Autorisierungscode"
-            }
-          }
-        },
-        "error": {
-          "cannot_connect": "Autorisierung mit Enable Banking fehlgeschlagen.",
-          "missing_auth_code": "Bitte die Weiterleitungs-URL oder den Autorisierungscode einfügen."
-        },
-        "abort": {
-          "entry_not_found": "Der zugehörige Bank-Konfigurationseintrag existiert nicht mehr."
         }
       }
     }
