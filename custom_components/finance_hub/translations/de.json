@@ -195,7 +195,7 @@
           "mariadb_port": "MariaDB Port",
           "mariadb_database": "MariaDB Datenbank",
           "mariadb_user": "MariaDB Benutzername",
-          "REDACTED_SECRET_30768": "MariaDB Passwort (leer lassen um bestehendes zu behalten)"
+          "mariadb_password": "MariaDB Passwort (leer lassen um bestehendes zu behalten)"
         }
       }
     }
