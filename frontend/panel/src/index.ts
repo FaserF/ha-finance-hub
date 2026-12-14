@@ -1,7 +1,8 @@
-import { LitElement, html, svg } from "lit";
+import { LitElement, html, nothing, svg } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import type { CopilotSnapshot, HassLike, PositionItem, XRayDimensionItem } from "../../shared/types";
 import { fmtEur, fmtPct, renderDonutChart, renderHorizontalBars, renderNetWorthChart, sliceSnapshots } from "./charts";
+import { renderHaTopBar } from "./ha-panel-shell";
 import { panelStyles } from "./styles";
 
 type TabId = "overview" | "portfolio" | "cash" | "cashflow" | "accounts";
@@ -24,11 +25,13 @@ export class FinTSCopilotPanel extends LitElement {
   static styles = panelStyles;
 
   @property({ attribute: false }) public hass?: HassLike;
+  @property({ type: Boolean }) public narrow = false;
   @state() private _tab: TabId = "overview";
   @state() private _range: RangeId = "90D";
   @state() private _hoverIdx: number | null = null;
   @state() private _snap?: CopilotSnapshot;
   @state() private _busy = false;
+  @state() private _filterOpen = false;
   @state() private _error = "";
   @state() private _msg = "";
 
@@ -783,6 +786,21 @@ export class FinTSCopilotPanel extends LitElement {
   private _renderFilterBar() {
     const banks = this._allBanks();
     const activeCount = (this._globalBank ? 1 : 0) + (this._globalClass ? 1 : 0);
+    if (!this._filterOpen && activeCount === 0) return nothing;
+    if (!this._filterOpen && activeCount > 0) {
+      return html`
+        <div class="filter-bar" style="padding:7px 12px;margin-bottom:10px">
+          <div class="filter-group">
+            ${this._globalBank ? html`<span class="pill accent">Bank: ${this._globalBank}</span>` : nothing}
+            ${this._globalClass ? html`<span class="pill accent">Class: ${this._globalClass}</span>` : nothing}
+          </div>
+          <div class="filter-group">
+            <button class="sm" @click=${() => (this._filterOpen = true)}>Edit</button>
+            <button class="sm" @click=${() => this._resetFilters(false)}>Clear</button>
+          </div>
+        </div>
+      `;
+    }
     return html`
       <div class="filter-bar">
         <div class="filter-group">
@@ -815,6 +833,7 @@ export class FinTSCopilotPanel extends LitElement {
                 ${activeCount > 0 ? "Reset Filter" : "Clear Default"}
               </button>`
             : ""}
+          <button class="sm" @click=${() => (this._filterOpen = false)}>Done</button>
         </div>
       </div>
     `;
@@ -828,34 +847,50 @@ export class FinTSCopilotPanel extends LitElement {
       ["cashflow", "Cashflow & Budgets"],
       ["accounts", "Accounts & Import"],
     ];
+    const activeFilters = (this._globalBank ? 1 : 0) + (this._globalClass ? 1 : 0);
+    const brandIcon = svg`<svg width="18" height="18" viewBox="0 0 32 32" fill="none">
+      <polygon points="16,2 29,16 16,30 3,16" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="2.2"/>
+      <polyline points="10,20 14,15 17,18 22,11" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>`;
+    const actions = html`
+      ${this._snap
+        ? html`
+            <button
+              class=${this._filterOpen ? "ha-icon-btn active" : "ha-icon-btn"}
+              title="Filter banks & asset classes"
+              aria-label="Filter banks and asset classes"
+              @click=${() => (this._filterOpen = !this._filterOpen)}
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M10 18h4v-2h-4v2zM3 6v2h18V6H3zm3 7h12v-2H6v2z" />
+              </svg>
+              ${activeFilters > 0 ? html`<span class="ha-badge-dot"></span>` : nothing}
+            </button>
+          `
+        : nothing}
+      <button
+        class="ha-icon-btn"
+        ?disabled=${this._busy}
+        title="Refresh data"
+        aria-label="Refresh data"
+        @click=${() => this._load()}
+      >
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z" />
+        </svg>
+      </button>
+    `;
     return html`
-      <div class="wrap">
-        <header>
-          <div class="brand">
-            <div class="brand-mark" aria-hidden="true">
-              ${svg`<svg width="24" height="24" viewBox="0 0 32 32" fill="none">
-                <defs>
-                  <linearGradient id="fhPrism" x1="4" y1="4" x2="28" y2="28" gradientUnits="userSpaceOnUse">
-                    <stop offset="0%" stop-color="#818cf8"/>
-                    <stop offset="50%" stop-color="#22d3ee"/>
-                    <stop offset="100%" stop-color="#34d399"/>
-                  </linearGradient>
-                </defs>
-                <polygon points="16,2 29,16 16,30 3,16" fill="url(#fhPrism)" fill-opacity="0.22" stroke="url(#fhPrism)" stroke-width="2"/>
-                <polyline points="10,20 14,15 17,18 22,11" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>`}
-            </div>
-            <div>
-              <h1>Finance &amp; Banking Hub</h1>
-              <div class="sub">Unified Multi-Bank &amp; Portfolio Copilot</div>
-            </div>
-          </div>
-          <nav class="nav">
-            ${tabs.map(([id, label]) => html`<button class=${this._tab === id ? "active" : ""} @click=${() => (this._tab = id)}>${label}</button>`)}
-          </nav>
-          <button ?disabled=${this._busy} @click=${() => this._load()}>${this._busy ? "Syncing..." : "↻ Refresh"}</button>
-        </header>
-
+      ${renderHaTopBar({
+        host: this,
+        title: "Finance Copilot",
+        icon: brandIcon,
+        actions,
+      })}
+      <nav class="ha-nav-strip" aria-label="Finance Copilot sections">
+        ${tabs.map(([id, label]) => html`<button class=${this._tab === id ? "active" : ""} @click=${() => (this._tab = id)}>${label}</button>`)}
+      </nav>
+      <div class="ha-content">
         ${this._error ? html`<div class="banner err">${this._error}</div>` : ""}
         ${this._msg ? html`<div class="banner ok">${this._msg}</div>` : ""}
         ${this._snap ? this._renderFilterBar() : ""}
