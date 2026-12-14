@@ -126,6 +126,16 @@ class TradeRepublicWSKeeper:
             if tokens.get("refresh_token"):
                 self._refresh_token = tokens["refresh_token"]
             await self.async_save_tokens()
+            if self._entry is not None:
+                self._hass.data.setdefault(DOMAIN, {}).setdefault(
+                    "_ignore_next_reload", set()
+                ).add(self._entry.entry_id)
+                new_data = {
+                    **self._entry.data,
+                    CONF_TR_SESSION_TOKEN: self._token,
+                    CONF_TR_REFRESH_TOKEN: self._refresh_token,
+                }
+                self._hass.config_entries.async_update_entry(self._entry, data=new_data)
             return True
 
     async def _run(self) -> None:
