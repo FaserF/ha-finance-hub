@@ -125,12 +125,14 @@ export const panelStyles = [
   }
   .filter-bar select { padding: 5px 10px; font-size: 0.81rem; border-radius: 8px; }
   .info-btn {
-    display: inline-flex; align-items: center; justify-content: center;
-    width: 16px; height: 16px; min-width: 16px; padding: 0; margin-left: 5px;
+    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    width: 18px; height: 18px; min-width: 18px; min-height: 18px; max-height: 18px;
+    padding: 0; margin-left: 4px;
     border-radius: 50%; border: 1px solid var(--border);
     background: var(--surface-2); color: var(--muted);
-    font-size: 0.66rem; font-weight: 700; line-height: 1; text-transform: lowercase;
-    vertical-align: middle; cursor: help;
+    font-size: 0.68rem; font-weight: 700; line-height: 1; text-transform: lowercase;
+    vertical-align: middle; cursor: help; touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
   }
   .info-btn:hover { border-color: var(--accent); color: var(--primary-text-color); }
   .info-pop {
@@ -163,8 +165,8 @@ export const panelStyles = [
     .pwa-modal-backdrop { align-items: center; }
   }
   @media (pointer: coarse) {
-    button, select, input { min-height: 44px; }
-    button.sm { min-height: 38px; padding: 6px 12px; }
+    button:not(.info-btn):not(.sm), select, input { min-height: 44px; }
+    button.sm { min-height: 36px; padding: 6px 11px; }
   }
 `,
 ];

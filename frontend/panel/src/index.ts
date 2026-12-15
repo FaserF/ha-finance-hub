@@ -2,7 +2,7 @@ import { LitElement, html, nothing, svg } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import type { CopilotSnapshot, HassLike, PositionItem, XRayDimensionItem } from "../../shared/types";
 import { fmtDate, fmtEur, fmtPct, infoTip, renderDonutChart, renderHorizontalBars, renderIncomeExpenseBars, renderNetWorthChart, renderTwrorChart, sliceSnapshots } from "./charts";
-import { resolveLang, tr } from "./i18n";
+import { type Lang, resolveLang, tr } from "./i18n";
 import { type HaNavItem, renderHaNav, renderHaTopBar } from "./ha-panel-shell";
 import { panelStyles } from "./styles";
 
@@ -19,6 +19,7 @@ interface SavedDefaults {
   range?: RangeId;
   tab?: TabId;
   showInternal?: boolean;
+  lang?: "auto" | Lang;
 }
 
 @customElement("finance-hub-panel")
@@ -119,6 +120,7 @@ export class FinTSCopilotPanel extends LitElement {
   @state() private _twrorHoverIdx: number | null = null;
   @state() private _barMonthIdx: number | null = null;
   @state() private _pwaModalOpen = false;
+  @state() private _langOverride: "auto" | Lang = "auto";
   private _installPrompt: any = null;
   private _onBeforeInstall = (e: Event) => {
     e.preventDefault();
@@ -167,6 +169,7 @@ export class FinTSCopilotPanel extends LitElement {
         if (d.range) this._range = d.range;
         if (d.tab) this._tab = d.tab;
         if (typeof d.showInternal === "boolean") this._showInternal = d.showInternal;
+        if (d.lang === "auto" || d.lang === "de" || d.lang === "en") this._langOverride = d.lang;
         this._hasSavedDefaults = true;
       }
       const params = new URLSearchParams(window.location.search);
@@ -189,6 +192,7 @@ export class FinTSCopilotPanel extends LitElement {
         range: this._range,
         tab: this._tab,
         showInternal: this._showInternal,
+        lang: this._langOverride,
       };
       localStorage.setItem(STORAGE_DEFAULTS_KEY, JSON.stringify(payload));
       this._hasSavedDefaults = true;
@@ -329,6 +333,20 @@ export class FinTSCopilotPanel extends LitElement {
     }
   }
 
+  private _lang(): Lang {
+    return resolveLang(this.hass?.locale?.language, this._langOverride);
+  }
+
+  private _locale(): string {
+    return this._lang() === "de" ? "de-DE" : "en-US";
+  }
+
+  private _toggleLang(): void {
+    const next: Lang = this._lang() === "de" ? "en" : "de";
+    this._langOverride = next;
+    this._saveDefaults();
+  }
+
   private _renderOverview() {
     const p = this._snap?.portfolio;
     const isFiltered = Boolean(this._globalBank || this._globalClass);
@@ -388,9 +406,10 @@ export class FinTSCopilotPanel extends LitElement {
     const rangeInc = rangeTxs.filter((t) => Number(t.amount || 0) > 0).reduce((s, t) => s + Number(t.amount || 0), 0);
     const rangeExp = rangeTxs.filter((t) => Number(t.amount || 0) < 0).reduce((s, t) => s + Math.abs(Number(t.amount || 0)), 0);
     const rangeSavingsPct = rangeInc > 0 ? ((rangeInc - rangeExp) / rangeInc) * 100 : 0;
-    const locale = this.hass?.locale?.language || "de-DE";
+    const locale = this._locale();
+    const lang = this._lang();
     const rangeLabel = spanDays > 0 && rangeTargetDays[this._range] > spanDays
-      ? `${spanDays}D (seit ${fmtDate(slice[0].date, locale)})`
+      ? `${spanDays}D (${tr(lang, "since")} ${fmtDate(slice[0].date, locale)})`
       : this._range;
     const risk = this._snap?.xray?.performance ?? this._snap?.xray?.performance_risk;
     const byBroker = Object.entries(p?.by_broker || {})
@@ -406,7 +425,7 @@ export class FinTSCopilotPanel extends LitElement {
             <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
               <span class="pill ${delta < 0 ? "neg" : "pos"}">${delta >= 0 ? "+" : ""}${fmtEur(delta, 2)} (${fmtPct(deltaPct)}) · ${rangeLabel}</span>
               ${!isFiltered && p?.inflation_adjusted_net_worth
-                ? html`<span class="pill">Real (inflation-adj.): ${fmtEur(p.inflation_adjusted_net_worth)}</span>`
+                ? html`<span class="pill">${tr(lang, "real_adj")}: ${fmtEur(p.inflation_adjusted_net_worth)} ${infoTip(tr(lang, "real_adj_tip"))}</span>`
                 : ""}
             </div>
           </div>
@@ -424,10 +443,10 @@ export class FinTSCopilotPanel extends LitElement {
 
       <div class="grid">
         <div class="kpi">
-          <div class="k">${tr(resolveLang(this.hass?.locale?.language), "depot_value")} ${infoTip("Current market value of all deduplicated ETF, stock, and crypto positions across brokers.")}</div>
+          <div class="k">${tr(lang, "depot_value")} ${infoTip("Current market value of all deduplicated ETF, stock, and crypto positions across brokers.")}</div>
           <div class="v">${fmtEur(depotVal, 2)}</div>
           <div class="v-sub ${pnlVal < 0 ? "neg" : "pos"}">
-            PnL: ${fmtEur(pnlVal, 2)} (${fmtPct(pnlPctVal)})
+            PnL: ${fmtEur(pnlVal, 2)} (${fmtPct(pnlPctVal)}) ${infoTip(tr(lang, "pnl_tip"))}
           </div>
         </div>
         <div class="kpi">
@@ -1938,35 +1957,36 @@ export class FinTSCopilotPanel extends LitElement {
   private _renderSmartInsightsCard() {
     const si = (this._snap?.plus as any)?.smart_insights;
     if (!si) return nothing;
+    const lang = this._lang();
     const runwayCls = si.runway_status === "strong" ? "pos" : si.runway_status === "healthy" ? "accent" : "warn";
     return html`
       <div class="card">
         <div class="card-head">
-          <h3 class="card-title">Smart Financial Insights ${infoTip("Automated calculations: Emergency Fund Runway, Portfolio Concentration (HHI), 4% SWR & FIRE progress, MTD Spend Pace, and Exemption Order tax shield.")}</h3>
+          <h3 class="card-title">${tr(lang, "smart_insights")} ${infoTip("Automated calculations: Emergency Fund Runway, Portfolio Concentration (HHI), 4% SWR & FIRE progress, MTD Spend Pace, and Exemption Order tax shield.")}</h3>
         </div>
         <div class="grid">
           <div class="kpi">
-            <div class="k">Notgroschen-Reichweite</div>
+            <div class="k">${tr(lang, "runway_label")} ${infoTip(tr(lang, "runway_tip"))}</div>
             <div class="v">${Number(si.emergency_runway_months || 0).toFixed(1)} mo</div>
             <div class="v-sub"><span class="pill ${runwayCls}">${si.runway_status}</span>${si.runway_target_gap > 0 ? ` · 6m gap: ${fmtEur(si.runway_target_gap)}` : " · 6m+ covered"}</div>
           </div>
           <div class="kpi">
-            <div class="k">Diversifikation (HHI)</div>
+            <div class="k">${tr(lang, "hhi_label")} ${infoTip(tr(lang, "hhi_tip"))}</div>
             <div class="v">${Number(si.effective_holdings || 0).toFixed(1)} eff.</div>
             <div class="v-sub">Top-1: ${Number(si.top_1_pct || 0).toFixed(1)}% · Top-3: ${Number(si.top_3_pct || 0).toFixed(1)}%${si.concentration_warning ? " ⚠" : ""}</div>
           </div>
           <div class="kpi">
-            <div class="k">4%-Regel / FIRE</div>
+            <div class="k">${tr(lang, "fire_label")} ${infoTip(tr(lang, "fire_tip"))}</div>
             <div class="v">${fmtEur(si.swr_4pct_monthly, 0)}/mo</div>
             <div class="v-sub">FI: ${Number(si.fire_progress_pct || 0).toFixed(1)}%${si.years_to_fi != null ? ` · ~${si.years_to_fi} yrs` : ""}</div>
           </div>
           <div class="kpi">
-            <div class="k">Monats-Hochrechnung</div>
+            <div class="k">${tr(lang, "pace_label")} ${infoTip(tr(lang, "pace_tip"))}</div>
             <div class="v">${fmtEur(si.mtd_projected_expenses, 0)}</div>
             <div class="v-sub ${Number(si.spend_pace_delta_pct || 0) <= 0 ? "pos" : "neg"}">${fmtPct(si.spend_pace_delta_pct)} vs Ø</div>
           </div>
           <div class="kpi">
-            <div class="k">Freistellungsauftrag</div>
+            <div class="k">${tr(lang, "exemption_label")} ${infoTip(tr(lang, "exemption_tip"))}</div>
             <div class="v">${fmtEur(si.exemption_remaining, 0)} free</div>
             <div class="v-sub">Used: ${Number(si.exemption_utilization_pct || 0).toFixed(0)}% · Tax saved ~${fmtEur(si.estimated_tax_saved, 0)}</div>
           </div>
@@ -2023,7 +2043,7 @@ export class FinTSCopilotPanel extends LitElement {
   }
 
   render() {
-    const lang = resolveLang(this.hass?.locale?.language);
+    const lang = this._lang();
     const tabs: Array<HaNavItem<TabId>> = [
       { id: "overview", label: tr(lang, "tab_overview"), icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>` },
       { id: "portfolio", label: tr(lang, "tab_portfolio"), shortLabel: "Portfolio", icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M11 2v20c-5.07-.5-9-4.79-9-10s3.93-9.5 9-10zm2.03 0v8.99H22c-.47-4.74-4.24-8.52-8.97-8.99zm0 11.01V22c4.74-.47 8.5-4.25 8.97-8.99h-8.97z"/></svg>` },
@@ -2052,6 +2072,13 @@ export class FinTSCopilotPanel extends LitElement {
             </button>
           `
         : nothing}
+      <button
+        class="ha-icon-btn"
+        title=${tr(lang, "lang_auto_tip")}
+        aria-label=${tr(lang, "lang_auto_tip")}
+        style="font-size:0.75rem;font-weight:700;min-width:34px;"
+        @click=${() => this._toggleLang()}
+      >${lang.toUpperCase()}</button>
       <button
         class="ha-icon-btn"
         title="App / PWA Shortcut (/finance-hub)"
