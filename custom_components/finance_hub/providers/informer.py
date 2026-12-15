@@ -24,7 +24,9 @@ _TITLE_RE = re.compile(r"<title[^>]*>(.*?)</title>", re.DOTALL | re.IGNORECASE)
 INFORMER_BASE = "https://www.finanzfluss.de/informer"
 
 
-def _deref_nuxt(arr: list[Any], idx: Any, depth: int = 0, seen: set[int] | None = None) -> Any:
+def _deref_nuxt(
+    arr: list[Any], idx: Any, depth: int = 0, seen: set[int] | None = None
+) -> Any:
     """Dereference Nuxt 3 hydrated payload index graph safely."""
     if depth > 6 or not isinstance(idx, int) or idx < 0 or idx >= len(arr):
         return idx
@@ -35,7 +37,12 @@ def _deref_nuxt(arr: list[Any], idx: Any, depth: int = 0, seen: set[int] | None 
     seen = seen | {idx}
     val = arr[idx]
     if isinstance(val, list):
-        if len(val) >= 2 and val[0] in ("ShallowReactive", "Reactive", "Ref", "ShallowRef"):
+        if len(val) >= 2 and val[0] in (
+            "ShallowReactive",
+            "Reactive",
+            "Ref",
+            "ShallowRef",
+        ):
             return _deref_nuxt(arr, val[1], depth + 1, seen)
         return [_deref_nuxt(arr, x, depth + 1, seen) for x in val[:30]]
     if isinstance(val, dict):
@@ -83,7 +90,9 @@ def parse_informer_html(html: str, url: str) -> dict[str, Any] | None:
                 for item in arr:
                     if isinstance(item, dict):
                         for k, v in item.items():
-                            if k.startswith("hippoverse-top-10-holdings-") and isinstance(v, int):
+                            if k.startswith(
+                                "hippoverse-top-10-holdings-"
+                            ) and isinstance(v, int):
                                 resolved = _deref_nuxt(arr, v)
                                 if isinstance(resolved, list):
                                     for h in resolved[:10]:
@@ -92,7 +101,11 @@ def parse_informer_html(html: str, url: str) -> dict[str, Any] | None:
                                                 {
                                                     "name": str(h["name"]),
                                                     "weight_pct": round(
-                                                        float(h.get("weight") or h.get("share") or 0.0),
+                                                        float(
+                                                            h.get("weight")
+                                                            or h.get("share")
+                                                            or 0.0
+                                                        ),
                                                         2,
                                                     ),
                                                 }
@@ -102,11 +115,21 @@ def parse_informer_html(html: str, url: str) -> dict[str, Any] | None:
 
     ter_val = product.get("totalExpenseRatio")
     if ter_val is None:
-        ter_m = re.search(r"(?:TER|Gesamtkostenquote)[^0-9]{0,30}([0-9]+[.,][0-9]+)\s*%", html, re.I)
+        ter_m = re.search(
+            r"(?:TER|Gesamtkostenquote)[^0-9]{0,30}([0-9]+[.,][0-9]+)\s*%", html, re.I
+        )
         if ter_m:
             ter_val = float(ter_m.group(1).replace(",", "."))
 
-    asset_type = "etf" if "/etf/" in url.lower() else ("stock" if "/aktien/" in url.lower() else ("crypto" if "/krypto/" in url.lower() else "other"))
+    asset_type = (
+        "etf"
+        if "/etf/" in url.lower()
+        else (
+            "stock"
+            if "/aktien/" in url.lower()
+            else ("crypto" if "/krypto/" in url.lower() else "other")
+        )
+    )
     if not name and not product:
         return None
 
@@ -159,7 +182,9 @@ async def async_resolve_informer(
     for url in candidate_urls:
         try:
             async with session.get(
-                url, headers={"User-Agent": _USER_AGENT}, timeout=aiohttp.ClientTimeout(total=12)
+                url,
+                headers={"User-Agent": _USER_AGENT},
+                timeout=aiohttp.ClientTimeout(total=12),
             ) as resp:
                 if resp.status == 200:
                     html = await resp.text()

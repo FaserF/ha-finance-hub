@@ -308,7 +308,10 @@ class FinTSXRayEngine:
                 )
                 detail = inf.get("detail")
                 if isinstance(detail, dict):
-                    merged = {**(fetched or {}), **{k: v for k, v in detail.items() if v}}
+                    merged = {
+                        **(fetched or {}),
+                        **{k: v for k, v in detail.items() if v},
+                    }
                     fetched = merged
             except Exception as err:  # noqa: BLE001
                 _LOGGER.debug("Informer enrichment failed for %s: %s", isin, err)
@@ -474,7 +477,10 @@ class FinTSXRayEngine:
                 continue
             meta = await self._get_security_xray(pos)
             src = str(
-                pos.get("broker") or pos.get("source") or pos.get("bank_name") or "Depot"
+                pos.get("broker")
+                or pos.get("source")
+                or pos.get("bank_name")
+                or "Depot"
             )
             depots.add(src)
             enriched.append((pos, meta, val))

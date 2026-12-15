@@ -183,7 +183,9 @@ def _collect_traderepublic(hass: HomeAssistant) -> dict[str, Any]:
         if data is None:
             continue
         result["discovered"] = True
-        entry_stale = bool(data.get("stale", False)) if isinstance(data, dict) else False
+        entry_stale = (
+            bool(data.get("stale", False)) if isinstance(data, dict) else False
+        )
         stale_flags.append(entry_stale)
         cash = _to_float(_get_field(data, "available_cash", "cash", default=0.0))
         net_val = _to_float(_get_field(data, "net_value", "total_value", default=0.0))

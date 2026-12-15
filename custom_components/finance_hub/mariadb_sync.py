@@ -461,5 +461,7 @@ async def async_load_history_from_mariadb(
             )
         )
     except Exception as err:
-        _LOGGER.debug("MariaDB history load skipped (%s:%s/%s): %s", host, port, database, err)
+        _LOGGER.debug(
+            "MariaDB history load skipped (%s:%s/%s): %s", host, port, database, err
+        )
         return None

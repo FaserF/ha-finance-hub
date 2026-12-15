@@ -175,13 +175,19 @@ class Trading212Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             return data
         except Trading212AuthError as err:
             self.config_entry.async_start_reauth(self.hass)
-            if self.config_entry.options.get("keep_cached_on_unavailable", True) and self.data:
+            if (
+                self.config_entry.options.get("keep_cached_on_unavailable", True)
+                and self.data
+            ):
                 cached = dict(self.data)
                 cached["stale"] = True
                 return cached
             raise ConfigEntryAuthFailed(str(err)) from err
         except UpdateFailed:
-            if self.config_entry.options.get("keep_cached_on_unavailable", True) and self.data:
+            if (
+                self.config_entry.options.get("keep_cached_on_unavailable", True)
+                and self.data
+            ):
                 cached = dict(self.data)
                 cached["stale"] = True
                 return cached

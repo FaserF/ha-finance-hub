@@ -177,7 +177,9 @@ class MacroDataClient:
         fetched_raw = self._cache.get("fetched_at")
         if not force_refresh and isinstance(fetched_raw, str):
             try:
-                if now - datetime.fromisoformat(fetched_raw) < ttl and self._cache.get("values"):
+                if now - datetime.fromisoformat(fetched_raw) < ttl and self._cache.get(
+                    "values"
+                ):
                     return dict(self._cache)
             except ValueError:
                 pass
@@ -220,6 +222,7 @@ class MacroDataClient:
         ]
 
         if destatis_token.strip():
+
             async def _pull_destatis() -> None:
                 tok = destatis_token.strip()
                 hdrs = (
@@ -273,14 +276,28 @@ def build_macro_sensor_descriptions(desc_cls: type[Any]) -> tuple[Any, ...]:
             icon="mdi:bank",
             native_unit_of_measurement="%",
             entity_registry_enabled_default=True,
-            value_fn=lambda d: (d.get("macro") or {}).get("values", {}).get("ecb_deposit_rate"),
+            value_fn=lambda d: (
+                (d.get("macro") or {}).get("values", {}).get("ecb_deposit_rate")
+            ),
             attrs_fn=lambda d: {
-                "main_refinancing_rate": (d.get("macro") or {}).get("values", {}).get("ecb_main_refinancing_rate"),
-                "marginal_lending_rate": (d.get("macro") or {}).get("values", {}).get("ecb_marginal_lending_rate"),
-                "ester_rate": (d.get("macro") or {}).get("values", {}).get("ester_rate"),
-                "euribor_3m": (d.get("macro") or {}).get("values", {}).get("euribor_3m"),
-                "euribor_12m": (d.get("macro") or {}).get("values", {}).get("euribor_12m"),
-                "period": (d.get("macro") or {}).get("periods", {}).get("ecb_deposit_rate"),
+                "main_refinancing_rate": (d.get("macro") or {})
+                .get("values", {})
+                .get("ecb_main_refinancing_rate"),
+                "marginal_lending_rate": (d.get("macro") or {})
+                .get("values", {})
+                .get("ecb_marginal_lending_rate"),
+                "ester_rate": (d.get("macro") or {})
+                .get("values", {})
+                .get("ester_rate"),
+                "euribor_3m": (d.get("macro") or {})
+                .get("values", {})
+                .get("euribor_3m"),
+                "euribor_12m": (d.get("macro") or {})
+                .get("values", {})
+                .get("euribor_12m"),
+                "period": (d.get("macro") or {})
+                .get("periods", {})
+                .get("ecb_deposit_rate"),
                 "source": "ECB Data Portal (SDMX 2.1)",
             },
         ),
@@ -290,12 +307,24 @@ def build_macro_sensor_descriptions(desc_cls: type[Any]) -> tuple[Any, ...]:
             icon="mdi:piggy-bank-outline",
             native_unit_of_measurement="%",
             entity_registry_enabled_default=True,
-            value_fn=lambda d: (d.get("macro") or {}).get("values", {}).get("bundesbank_tagesgeld_rate"),
+            value_fn=lambda d: (
+                (d.get("macro") or {})
+                .get("values", {})
+                .get("bundesbank_tagesgeld_rate")
+            ),
             attrs_fn=lambda d: {
-                "festgeld_1y_avg": (d.get("macro") or {}).get("values", {}).get("bundesbank_festgeld_1y_rate"),
-                "user_weighted_cash_rate": (d.get("portfolio") or {}).get("weighted_cash_interest_rate"),
-                "spread_vs_market": (d.get("portfolio") or {}).get("tagesgeld_spread_vs_bundesbank"),
-                "period": (d.get("macro") or {}).get("periods", {}).get("bundesbank_tagesgeld_rate"),
+                "festgeld_1y_avg": (d.get("macro") or {})
+                .get("values", {})
+                .get("bundesbank_festgeld_1y_rate"),
+                "user_weighted_cash_rate": (d.get("portfolio") or {}).get(
+                    "weighted_cash_interest_rate"
+                ),
+                "spread_vs_market": (d.get("portfolio") or {}).get(
+                    "tagesgeld_spread_vs_bundesbank"
+                ),
+                "period": (d.get("macro") or {})
+                .get("periods", {})
+                .get("bundesbank_tagesgeld_rate"),
                 "source": "Deutsche Bundesbank SDMX",
             },
         ),
@@ -305,13 +334,25 @@ def build_macro_sensor_descriptions(desc_cls: type[Any]) -> tuple[Any, ...]:
             icon="mdi:trending-up",
             native_unit_of_measurement="%",
             entity_registry_enabled_default=True,
-            value_fn=lambda d: (d.get("macro") or {}).get("values", {}).get("de_inflation_rate"),
+            value_fn=lambda d: (
+                (d.get("macro") or {}).get("values", {}).get("de_inflation_rate")
+            ),
             attrs_fn=lambda d: {
-                "eurozone_hicp": (d.get("macro") or {}).get("values", {}).get("eurostat_hicp_ea"),
-                "eurozone_core_hicp": (d.get("macro") or {}).get("values", {}).get("eurostat_hicp_core_ea"),
-                "destatis_vpi_de": (d.get("macro") or {}).get("values", {}).get("destatis_vpi_de"),
-                "period": (d.get("macro") or {}).get("periods", {}).get("de_inflation_rate"),
-                "source": (d.get("macro") or {}).get("sources", {}).get("de_inflation_rate"),
+                "eurozone_hicp": (d.get("macro") or {})
+                .get("values", {})
+                .get("eurostat_hicp_ea"),
+                "eurozone_core_hicp": (d.get("macro") or {})
+                .get("values", {})
+                .get("eurostat_hicp_core_ea"),
+                "destatis_vpi_de": (d.get("macro") or {})
+                .get("values", {})
+                .get("destatis_vpi_de"),
+                "period": (d.get("macro") or {})
+                .get("periods", {})
+                .get("de_inflation_rate"),
+                "source": (d.get("macro") or {})
+                .get("sources", {})
+                .get("de_inflation_rate"),
             },
         ),
         desc_cls(
@@ -320,10 +361,16 @@ def build_macro_sensor_descriptions(desc_cls: type[Any]) -> tuple[Any, ...]:
             icon="mdi:finance",
             native_unit_of_measurement="%",
             entity_registry_enabled_default=True,
-            value_fn=lambda d: (d.get("macro") or {}).get("values", {}).get("euribor_3m"),
+            value_fn=lambda d: (
+                (d.get("macro") or {}).get("values", {}).get("euribor_3m")
+            ),
             attrs_fn=lambda d: {
-                "euribor_12m": (d.get("macro") or {}).get("values", {}).get("euribor_12m"),
-                "ea_10y_aaa_yield": (d.get("macro") or {}).get("values", {}).get("ea_10y_aaa_yield"),
+                "euribor_12m": (d.get("macro") or {})
+                .get("values", {})
+                .get("euribor_12m"),
+                "ea_10y_aaa_yield": (d.get("macro") or {})
+                .get("values", {})
+                .get("ea_10y_aaa_yield"),
                 "period": (d.get("macro") or {}).get("periods", {}).get("euribor_3m"),
                 "source": "ECB Data Portal (SDMX 2.1)",
             },
@@ -333,7 +380,9 @@ def build_macro_sensor_descriptions(desc_cls: type[Any]) -> tuple[Any, ...]:
             name="ECB EUR/USD Reference Rate",
             icon="mdi:currency-usd",
             entity_registry_enabled_default=True,
-            value_fn=lambda d: (d.get("macro") or {}).get("values", {}).get("ecb_eur_usd"),
+            value_fn=lambda d: (
+                (d.get("macro") or {}).get("values", {}).get("ecb_eur_usd")
+            ),
             attrs_fn=lambda d: {
                 "eur_chf": (d.get("macro") or {}).get("values", {}).get("ecb_eur_chf"),
                 "period": (d.get("macro") or {}).get("periods", {}).get("ecb_eur_usd"),

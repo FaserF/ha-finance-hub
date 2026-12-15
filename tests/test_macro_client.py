@@ -24,14 +24,18 @@ def test_parse_ecb_bundesbank_eurostat_destatis() -> None:
     """Verify SDMX-JSON, Eurostat JSON-stat, and Destatis GENESIS parsers."""
     ecb_payload = {
         "dataSets": [{"series": {"0:0": {"observations": {"0": [2.5, 0]}}}}],
-        "structure": {"dimensions": {"observation": [{"values": [{"id": "2026-09-16"}]}]}},
+        "structure": {
+            "dimensions": {"observation": [{"values": [{"id": "2026-09-16"}]}]}
+        },
     }
     assert parse_ecb_sdmx_value(ecb_payload) == (2.5, "2026-09-16")
 
     bbk_payload = {
         "data": {
             "dataSets": [{"series": {"0:0": {"observations": {"0": ["0.54", 1]}}}}],
-            "structure": {"dimensions": {"observation": [{"values": [{"id": "2026-10"}]}]}},
+            "structure": {
+                "dimensions": {"observation": [{"values": [{"id": "2026-10"}]}]}
+            },
         }
     }
     assert parse_bundesbank_sdmx_value(bbk_payload) == (0.54, "2026-10")
@@ -67,13 +71,23 @@ async def test_macro_client_cache_and_fallback() -> None:
             if "FM/B.U2.EUR.4F.KR.DFR.LEV" in url:
                 return {
                     "dataSets": [{"series": {"0:0": {"observations": {"0": [2.5]}}}}],
-                    "structure": {"dimensions": {"observation": [{"values": [{"id": "2026-09-16"}]}]}},
+                    "structure": {
+                        "dimensions": {
+                            "observation": [{"values": [{"id": "2026-09-16"}]}]
+                        }
+                    },
                 }
             if "BBIM1/M.DE.B.L21" in url:
                 return {
                     "data": {
-                        "dataSets": [{"series": {"0:0": {"observations": {"0": ["0.54"]}}}}],
-                        "structure": {"dimensions": {"observation": [{"values": [{"id": "2026-10"}]}]}},
+                        "dataSets": [
+                            {"series": {"0:0": {"observations": {"0": ["0.54"]}}}}
+                        ],
+                        "structure": {
+                            "dimensions": {
+                                "observation": [{"values": [{"id": "2026-10"}]}]
+                            }
+                        },
                     }
                 }
             if "geo=DE" in url:
@@ -100,7 +114,13 @@ async def test_macro_client_cache_and_fallback() -> None:
         descs = build_macro_sensor_descriptions(FinTSAnalyticsSensorDescription)
         assert len(descs) == 5
         d_map = {d.key: d for d in descs}
-        hub_data = {"macro": res, "portfolio": {"weighted_cash_interest_rate": 1.5, "tagesgeld_spread_vs_bundesbank": 0.96}}
+        hub_data = {
+            "macro": res,
+            "portfolio": {
+                "weighted_cash_interest_rate": 1.5,
+                "tagesgeld_spread_vs_bundesbank": 0.96,
+            },
+        }
         assert d_map["macro_ecb_deposit_rate"].value_fn(hub_data) == 2.5
         assert d_map["macro_bundesbank_tagesgeld_rate"].value_fn(hub_data) == 0.54
         assert d_map["macro_de_inflation_rate"].value_fn(hub_data) == 2.7

@@ -87,8 +87,14 @@ async def test_hub_store_uses_mariadb_kv_when_enabled() -> None:
 
     with (
         patch("custom_components.finance_hub.mariadb_kv.Store") as mock_store_cls,
-        patch("custom_components.finance_hub.mariadb_kv._kv_save_sync", side_effect=_fake_save),
-        patch("custom_components.finance_hub.mariadb_kv._kv_load_sync", side_effect=_fake_load),
+        patch(
+            "custom_components.finance_hub.mariadb_kv._kv_save_sync",
+            side_effect=_fake_save,
+        ),
+        patch(
+            "custom_components.finance_hub.mariadb_kv._kv_load_sync",
+            side_effect=_fake_load,
+        ),
     ):
         mock_store_cls.return_value.async_save = AsyncMock()
         mock_store_cls.return_value.async_load = AsyncMock(return_value=None)
@@ -142,6 +148,7 @@ async def test_ws_options_roundtrip_and_password_preservation() -> None:
             def _dec(fn):
                 commands[schema["type"]] = fn
                 return fn
+
             return _dec
 
         @staticmethod
@@ -168,7 +175,11 @@ async def test_ws_options_roundtrip_and_password_preservation() -> None:
     await commands["finance_hub/update_entry_options"](
         hass,
         conn,
-        {"id": 2, "entry_id": "hub_1", "options": {CONF_RETENTION_DAYS: 365, CONF_MARIADB_PASSWORD: ""}},
+        {
+            "id": 2,
+            "entry_id": "hub_1",
+            "options": {CONF_RETENTION_DAYS: 365, CONF_MARIADB_PASSWORD: ""},
+        },
     )
     assert hub_entry.options[CONF_MARIADB_PASSWORD] == "keep_me"
     assert hub_entry.options[CONF_RETENTION_DAYS] == 365

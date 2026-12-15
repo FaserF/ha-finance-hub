@@ -205,7 +205,9 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
                             "name": str(item["assetName"]),
                             "bank": "MoneyManager",
                             "type": ctype,
-                            "balance": float(str(item.get("assetMoney") or 0).replace(",", "") or 0),
+                            "balance": float(
+                                str(item.get("assetMoney") or 0).replace(",", "") or 0
+                            ),
                             "currency": "EUR",
                             "online": bool(getattr(coord, "server_available", False)),
                         }
@@ -231,7 +233,9 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
                 )
 
         snapshots = hub.history_store.get_recent_snapshots(365)
-        raw_txs = (data.get("transactions") or hub.history_store.get_all_transactions())[:200]
+        raw_txs = (
+            data.get("transactions") or hub.history_store.get_all_transactions()
+        )[:200]
         txs = enrich_transactions(
             raw_txs,
             own_ibans=set(data.get("own_ibans") or []),

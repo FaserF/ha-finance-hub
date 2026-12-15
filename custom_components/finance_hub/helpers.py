@@ -235,12 +235,9 @@ def get_bank_device_id(
         configuration_url=config_url,
     )
     target_name = _di_val("name")
-    if (
-        hasattr(dev_reg, "async_update_device")
-        and (
-            (config_url and getattr(device, "configuration_url", None) != config_url)
-            or (target_name and getattr(device, "name", None) != target_name)
-        )
+    if hasattr(dev_reg, "async_update_device") and (
+        (config_url and getattr(device, "configuration_url", None) != config_url)
+        or (target_name and getattr(device, "name", None) != target_name)
     ):
         dev_reg.async_update_device(
             device.id,

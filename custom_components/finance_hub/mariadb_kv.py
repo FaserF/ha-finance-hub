@@ -57,7 +57,9 @@ def get_hub_mariadb_config(hass: HomeAssistant) -> dict[str, Any] | None:
         if not opts.get(CONF_MARIADB_ENABLED, False):
             return None
         host = str(opts.get(CONF_MARIADB_HOST, DEFAULT_MARIADB_HOST)).strip()
-        database = str(opts.get(CONF_MARIADB_DATABASE, DEFAULT_MARIADB_DATABASE)).strip()
+        database = str(
+            opts.get(CONF_MARIADB_DATABASE, DEFAULT_MARIADB_DATABASE)
+        ).strip()
         user = str(opts.get(CONF_MARIADB_USER, DEFAULT_MARIADB_USER)).strip()
         if not host or not database or not user:
             return None
@@ -216,7 +218,9 @@ class HubStore:
                     if found:
                         return data
                 except Exception as err:  # noqa: BLE001
-                    _LOGGER.debug("Local SQLite KV load failed for %s: %s", self.key, err)
+                    _LOGGER.debug(
+                        "Local SQLite KV load failed for %s: %s", self.key, err
+                    )
 
         local_data = await self._local.async_load()
         if local_data is not None:
@@ -227,7 +231,9 @@ class HubStore:
                         lambda: _kv_save_sync(cfg, self.key, serialized)
                     )
                 except Exception as err:  # noqa: BLE001
-                    _LOGGER.debug("MariaDB KV backfill failed for %s: %s", self.key, err)
+                    _LOGGER.debug(
+                        "MariaDB KV backfill failed for %s: %s", self.key, err
+                    )
             else:
                 db_path = get_local_db_path(self.hass)
                 if db_path:
@@ -236,7 +242,9 @@ class HubStore:
                             lambda: local_kv_save_sync(db_path, self.key, serialized)
                         )
                     except Exception as err:  # noqa: BLE001
-                        _LOGGER.debug("Local SQLite KV backfill failed for %s: %s", self.key, err)
+                        _LOGGER.debug(
+                            "Local SQLite KV backfill failed for %s: %s", self.key, err
+                        )
         return local_data
 
     async def async_save(self, data: Any) -> None:
@@ -259,7 +267,9 @@ class HubStore:
                         lambda: local_kv_save_sync(db_path, self.key, serialized)
                     )
                 except Exception as err:  # noqa: BLE001
-                    _LOGGER.debug("Local SQLite KV save failed for %s: %s", self.key, err)
+                    _LOGGER.debug(
+                        "Local SQLite KV save failed for %s: %s", self.key, err
+                    )
 
     async def async_remove(self) -> None:
         """Remove persisted data from .storage, Local SQLite DB, and MariaDB."""

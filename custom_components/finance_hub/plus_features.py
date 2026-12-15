@@ -34,9 +34,13 @@ def _compute_smart_insights(
 
     runway_months = round(total_cash / monthly_exp, 1) if monthly_exp > 0 else 0.0
     runway_status = (
-        "strong" if runway_months >= 6.0 else ("healthy" if runway_months >= 3.0 else "critical")
+        "strong"
+        if runway_months >= 6.0
+        else ("healthy" if runway_months >= 3.0 else "critical")
     )
-    runway_gap = round(max(0.0, (6.0 * monthly_exp) - total_cash), 2) if monthly_exp > 0 else 0.0
+    runway_gap = (
+        round(max(0.0, (6.0 * monthly_exp) - total_cash), 2) if monthly_exp > 0 else 0.0
+    )
 
     # HHI & Top-1 / Top-3 concentration
     positions = [
@@ -60,7 +64,11 @@ def _compute_smart_insights(
     # 4% SWR & FIRE estimate (5% real return)
     swr_4pct_monthly = round((max(0.0, net_worth) * 0.04) / 12.0, 2)
     fire_target = round(monthly_exp * 12.0 * 25.0, 2) if monthly_exp > 0 else 0.0
-    fire_progress_pct = round(min(100.0, (net_worth / fire_target) * 100.0), 1) if fire_target > 0 else 0.0
+    fire_progress_pct = (
+        round(min(100.0, (net_worth / fire_target) * 100.0), 1)
+        if fire_target > 0
+        else 0.0
+    )
     years_to_fi: float | None = None
     if fire_target > 0:
         if net_worth >= fire_target:
@@ -87,7 +95,9 @@ def _compute_smart_insights(
     ex_limit = float(portfolio.get("exemption_order_limit") or 0.0)
     ex_used = float(portfolio.get("exemption_order_used") or 0.0)
     ex_rem = round(max(0.0, ex_limit - ex_used), 2)
-    ex_util_pct = round(min(100.0, (ex_used / ex_limit) * 100.0), 1) if ex_limit > 0 else 0.0
+    ex_util_pct = (
+        round(min(100.0, (ex_used / ex_limit) * 100.0), 1) if ex_limit > 0 else 0.0
+    )
     est_tax_saved = round(ex_used * 0.26375, 2)
 
     return {
@@ -169,14 +179,19 @@ def compute_plus_analytics(
         if any(k in txt for k in ("zins/dividende", "dividende", "ausschüttung")):
             div_by_month[ym] += amt
             received_divs += amt
-        elif any(k in txt for k in ("zinsgutschrift", "habenzinsen", "tagesgeldzins", "zinsen")):
+        elif any(
+            k in txt
+            for k in ("zinsgutschrift", "habenzinsen", "tagesgeldzins", "zinsen")
+        ):
             int_by_month[ym] += amt
             received_ints += amt
 
     total_depot = float(portfolio.get("total_depot") or 0.0)
     exp_annual_int = float(portfolio.get("expected_annual_interest") or 0.0)
     exp_monthly_int = round(exp_annual_int / 12.0, 2)
-    div_yield_pct = round((received_divs / total_depot * 100.0), 2) if total_depot > 0 else 0.0
+    div_yield_pct = (
+        round((received_divs / total_depot * 100.0), 2) if total_depot > 0 else 0.0
+    )
 
     # Real estate objects from manual_accounts
     real_estate: list[dict[str, Any]] = []
@@ -206,7 +221,11 @@ def compute_plus_analytics(
     enriched_goals: list[dict[str, Any]] = []
     for g in goals:
         target = float(g.get("target_amount") or 0.0)
-        current = float(g.get("current_amount") if g.get("current_amount") is not None else net_worth)
+        current = float(
+            g.get("current_amount")
+            if g.get("current_amount") is not None
+            else net_worth
+        )
         pct = round(min(100.0, (current / target * 100.0)), 1) if target > 0 else 0.0
         enriched_goals.append(
             {
@@ -233,8 +252,12 @@ def compute_plus_analytics(
             "dividend_yield_pct": div_yield_pct,
             "expected_annual_interest": round(exp_annual_int, 2),
             "expected_monthly_interest": exp_monthly_int,
-            "dividends_by_month": {k: round(v, 2) for k, v in sorted(div_by_month.items())[-12:]},
-            "interest_by_month": {k: round(v, 2) for k, v in sorted(int_by_month.items())[-12:]},
+            "dividends_by_month": {
+                k: round(v, 2) for k, v in sorted(div_by_month.items())[-12:]
+            },
+            "interest_by_month": {
+                k: round(v, 2) for k, v in sorted(int_by_month.items())[-12:]
+            },
         },
         "real_estate": real_estate,
         "goals": enriched_goals,
@@ -246,7 +269,21 @@ def compute_plus_analytics(
 
 def _norm_constituent(name: str) -> str:
     low = " ".join(name.lower().split())
-    for suffix in (" inc.", " inc", " corp.", " corp", " plc", " ltd.", " ltd", " se", " ag", " nv", " class a", " class b", " class c"):
+    for suffix in (
+        " inc.",
+        " inc",
+        " corp.",
+        " corp",
+        " plc",
+        " ltd.",
+        " ltd",
+        " se",
+        " ag",
+        " nv",
+        " class a",
+        " class b",
+        " class c",
+    ):
         if low.endswith(suffix):
             low = low[: -len(suffix)].strip()
     return low
@@ -298,20 +335,35 @@ def compute_portfolio_breakdown(
                 b = _bucket(h_name)
                 b["indirect_value"] += part
                 b["sources"].append(
-                    {"via": pos_name, "kind": "etf", "value": round(part, 2), "weight_pct": round(w, 2)}
+                    {
+                        "via": pos_name,
+                        "kind": "etf",
+                        "value": round(part, 2),
+                        "weight_pct": round(w, 2),
+                    }
                 )
             rem = val - allocated
             if rem > 1.0:
                 b = _bucket(f"{pos_name} (Rest)")
                 b["indirect_value"] += rem
                 b["sources"].append(
-                    {"via": pos_name, "kind": "etf_rest", "value": round(rem, 2), "weight_pct": round(rem / val * 100.0, 2)}
+                    {
+                        "via": pos_name,
+                        "kind": "etf_rest",
+                        "value": round(rem, 2),
+                        "weight_pct": round(rem / val * 100.0, 2),
+                    }
                 )
         else:
             b = _bucket(pos_name)
             b["direct_value"] += val
             b["sources"].append(
-                {"via": pos.get("broker") or "Direct", "kind": "direct", "value": round(val, 2), "weight_pct": 100.0}
+                {
+                    "via": pos.get("broker") or "Direct",
+                    "kind": "direct",
+                    "value": round(val, 2),
+                    "weight_pct": 100.0,
+                }
             )
 
     out: list[dict[str, Any]] = []
@@ -373,7 +425,8 @@ def compute_yield_and_tax_summary(
             if amt > 0:
                 interest += amt
         elif any(
-            kw in text for kw in ("wertpapierverkauf", "wp.abrechnung verkauf", "tilgung")
+            kw in text
+            for kw in ("wertpapierverkauf", "wp.abrechnung verkauf", "tilgung")
         ):
             realized += amt
 
@@ -399,7 +452,9 @@ def extract_security_bookings(transactions: list[dict[str, Any]]) -> dict[str, A
         if any(kw in low for kw in ("zins/dividende", "dividende", "ausschüttung")):
             kind = "Dividende"
             dividends += 1
-        elif "wp.abrechnung" in low or "wertpapierabrechnung" in low or "sparplan" in low:
+        elif (
+            "wp.abrechnung" in low or "wertpapierabrechnung" in low or "sparplan" in low
+        ):
             if amt > 0 or "verkauf" in low:
                 kind = "Verkauf"
                 sells += 1
@@ -423,5 +478,3 @@ def extract_security_bookings(transactions: list[dict[str, Any]]) -> dict[str, A
         "dividends_count": dividends,
         "items": items[:100],
     }
-
-

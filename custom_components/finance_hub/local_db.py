@@ -261,9 +261,13 @@ def _sync_local_history_sync(
             )
 
         if retention_days > 0:
-            cutoff = (datetime.now(UTC) - timedelta(days=int(retention_days))).strftime("%Y-%m-%d")
+            cutoff = (datetime.now(UTC) - timedelta(days=int(retention_days))).strftime(
+                "%Y-%m-%d"
+            )
             conn.execute("DELETE FROM fints_transactions WHERE tx_date < ?", (cutoff,))
-            conn.execute("DELETE FROM fints_snapshots WHERE snapshot_date < ?", (cutoff,))
+            conn.execute(
+                "DELETE FROM fints_snapshots WHERE snapshot_date < ?", (cutoff,)
+            )
 
         conn.execute("DELETE FROM fints_manual_accounts")
         if manual_accounts:
@@ -292,7 +296,10 @@ def _sync_local_history_sync(
             conn.executemany(
                 "INSERT INTO fints_category_rules (pattern, category) VALUES (?, ?)",
                 [
-                    (str(r.get("pattern") or "")[:128], str(r.get("category") or "")[:64])
+                    (
+                        str(r.get("pattern") or "")[:128],
+                        str(r.get("category") or "")[:64],
+                    )
                     for r in category_rules
                     if r.get("pattern") and r.get("category")
                 ],
@@ -306,7 +313,10 @@ def _sync_local_history_sync(
             )
 
         meta_payload = json.dumps(
-            {"asset_overrides": asset_overrides or {}, "inflation_cache": inflation_cache or {}},
+            {
+                "asset_overrides": asset_overrides or {},
+                "inflation_cache": inflation_cache or {},
+            },
             ensure_ascii=False,
         )
         conn.execute(
@@ -436,13 +446,17 @@ async def async_sync_local_db(
         return False
 
 
-async def async_load_history_from_local_db(hass: HomeAssistant) -> dict[str, Any] | None:
+async def async_load_history_from_local_db(
+    hass: HomeAssistant,
+) -> dict[str, Any] | None:
     """Hydrate history store from local SQLite DB."""
     db_path = get_local_db_path(hass)
     if not db_path or not os.path.exists(db_path):
         return None
     try:
-        return await hass.async_add_executor_job(lambda: _load_local_history_sync(db_path))
+        return await hass.async_add_executor_job(
+            lambda: _load_local_history_sync(db_path)
+        )
     except Exception as err:  # noqa: BLE001
         _LOGGER.debug("Local SQLite history load skipped: %s", err)
         return None

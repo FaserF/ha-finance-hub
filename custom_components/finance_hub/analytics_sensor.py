@@ -26,7 +26,8 @@ from .macro_client import build_macro_sensor_descriptions
 
 
 def get_portfolio_hub_device_info(
-    version: str = "", configuration_url: str | None = "/finance-hub"
+    version: str = "",
+    configuration_url: str | None = "homeassistant://navigate/finance-hub",
 ) -> DeviceInfo:
     """Return DeviceInfo for the central Finance & Banking Hub device."""
     return DeviceInfo(
@@ -34,7 +35,7 @@ def get_portfolio_hub_device_info(
         name="Finance & Banking Hub",
         manufacturer="FaserF",
         model="Finance & Banking Hub",
-        configuration_url=configuration_url or "/finance-hub",
+        configuration_url=configuration_url or "homeassistant://navigate/finance-hub",
     )
 
 

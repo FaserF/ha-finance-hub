@@ -129,7 +129,9 @@ def materialize_recurring_transactions(
     if not rules:
         return []
     ref_today = today or datetime.now(UTC).date()
-    existing_ids = {str(t.get("id") or "") for t in history_store.get_all_transactions()}
+    existing_ids = {
+        str(t.get("id") or "") for t in history_store.get_all_transactions()
+    }
     generated: list[dict[str, Any]] = []
 
     for rule in rules:
@@ -157,7 +159,9 @@ def materialize_recurring_transactions(
                     "date": cur.isoformat(),
                     "amount": round(amt, 2),
                     "applicant_name": str(rule.get("name") or "Recurring"),
-                    "purpose": str(rule.get("note") or rule.get("category") or "Recurring"),
+                    "purpose": str(
+                        rule.get("note") or rule.get("category") or "Recurring"
+                    ),
                     "account_id": str(rule.get("account") or "manual:cash"),
                     "source": "manual_recurring",
                     "mm_category": str(rule.get("category") or ""),
@@ -222,7 +226,16 @@ def export_moneymanager_tsv(transactions: list[dict[str, Any]]) -> str:
     buf = io.StringIO()
     writer = csv.writer(buf, delimiter="\t", lineterminator="\n")
     writer.writerow(
-        ["Date", "Account", "Category", "Subcategory", "Note", "EUR", "Income/Expense", "Description"]
+        [
+            "Date",
+            "Account",
+            "Category",
+            "Subcategory",
+            "Note",
+            "EUR",
+            "Income/Expense",
+            "Description",
+        ]
     )
     for tx in transactions:
         amt = float(tx.get("amount") or 0.0)

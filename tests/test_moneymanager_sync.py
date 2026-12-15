@@ -30,7 +30,11 @@ class _DummyHistoryStore:
         for t in txs:
             tid = str(t.get("id") or "")
             if tid and tid not in self.data["transactions"]:
-                self.data["transactions"][tid] = {**t, "source": source, "account_id": account_id}
+                self.data["transactions"][tid] = {
+                    **t,
+                    "source": source,
+                    "account_id": account_id,
+                }
                 added += 1
         return added
 
@@ -106,17 +110,38 @@ def test_recurring_materialization_dry_run_and_idempotency() -> None:
     assert len(real) == 3
     assert len(store.get_all_transactions()) == 3
     # Second run is idempotent
-    assert materialize_recurring_transactions(
-        store, today=date(2026, 12, 14), dry_run=False
-    ) == []
+    assert (
+        materialize_recurring_transactions(
+            store, today=date(2026, 12, 14), dry_run=False
+        )
+        == []
+    )
 
 
 def test_multi_year_summary_and_tsv_export() -> None:
     """compute_multi_year_summary aggregates years and export_moneymanager_tsv formats TSV."""
     txs = [
-        {"id": "1", "date": "2024-06-01", "amount": 3000.0, "applicant_name": "Salary", "purpose": "Lohn"},
-        {"id": "2", "date": "2024-06-02", "amount": -1000.0, "applicant_name": "Miete", "purpose": "Rent"},
-        {"id": "3", "date": "2025-01-05", "amount": -50.0, "applicant_name": "Rewe", "purpose": "Food"},
+        {
+            "id": "1",
+            "date": "2024-06-01",
+            "amount": 3000.0,
+            "applicant_name": "Salary",
+            "purpose": "Lohn",
+        },
+        {
+            "id": "2",
+            "date": "2024-06-02",
+            "amount": -1000.0,
+            "applicant_name": "Miete",
+            "purpose": "Rent",
+        },
+        {
+            "id": "3",
+            "date": "2025-01-05",
+            "amount": -50.0,
+            "applicant_name": "Rewe",
+            "purpose": "Food",
+        },
     ]
     years = compute_multi_year_summary(txs, own_ibans=set())
     assert [y["year"] for y in years] == ["2025", "2024"]

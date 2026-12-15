@@ -37,7 +37,9 @@ async def test_tr_coordinator_keeps_cached_crypto_on_auth_error() -> None:
     coord.store = MagicMock()
     coord.data = {
         "net_value": 10000.0,
-        "holdings": [{"name": "Bitcoin", "market_value": 6800.0, "instrument_type": "crypto"}],
+        "holdings": [
+            {"name": "Bitcoin", "market_value": 6800.0, "instrument_type": "crypto"}
+        ],
     }
 
     with patch(
@@ -79,7 +81,9 @@ async def test_async_remove_entry_cleans_caches_unless_configured_to_keep() -> N
         options={"keep_cache_on_remove": True},
     )
 
-    with patch("custom_components.finance_hub.mariadb_kv.Store", side_effect=_FakeStore):
+    with patch(
+        "custom_components.finance_hub.mariadb_kv.Store", side_effect=_FakeStore
+    ):
         await async_remove_entry(hass, entry_keep)  # type: ignore[arg-type]
         assert removed_keys == []
 

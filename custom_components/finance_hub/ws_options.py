@@ -70,13 +70,17 @@ def _serialize_hub_entry(hass: HomeAssistant, entry: Any) -> dict[str, Any]:
         {"entry_id": e.entry_id, "title": str(e.title or f"FinTS ({e.entry_id[:6]})")}
         for e in hass.config_entries.async_entries(DOMAIN)
         if e.disabled_by is None
-        and (e.data or {}).get(CONF_CONNECTION_TYPE) != CONNECTION_TYPE_HUB
+        and dict(e.data or {}).get(CONF_CONNECTION_TYPE) != CONNECTION_TYPE_HUB
     ]
     tr_entries = [
-        e for e in hass.config_entries.async_entries("traderepublic") if e.disabled_by is None
+        e
+        for e in hass.config_entries.async_entries("traderepublic")
+        if e.disabled_by is None
     ]
     t212_entries = [
-        e for e in hass.config_entries.async_entries("trading212") if e.disabled_by is None
+        e
+        for e in hass.config_entries.async_entries("trading212")
+        if e.disabled_by is None
     ]
     return {
         "entry_id": entry.entry_id,
@@ -88,12 +92,20 @@ def _serialize_hub_entry(hass: HomeAssistant, entry: Any) -> dict[str, Any]:
         "destatis_token_set": bool(opts.get(CONF_DESTATIS_API_TOKEN)),
         "options": {
             CONF_INCLUDED_FINTS_ENTRIES: list(
-                opts.get(CONF_INCLUDED_FINTS_ENTRIES, [f["entry_id"] for f in fints_entries])
+                opts.get(
+                    CONF_INCLUDED_FINTS_ENTRIES, [f["entry_id"] for f in fints_entries]
+                )
             ),
-            CONF_DISCOVER_TRADEREPUBLIC: bool(opts.get(CONF_DISCOVER_TRADEREPUBLIC, True)),
+            CONF_DISCOVER_TRADEREPUBLIC: bool(
+                opts.get(CONF_DISCOVER_TRADEREPUBLIC, True)
+            ),
             CONF_DISCOVER_TRADING212: bool(opts.get(CONF_DISCOVER_TRADING212, True)),
-            CONF_INFLATION_MODE: str(opts.get(CONF_INFLATION_MODE, DEFAULT_INFLATION_MODE)),
-            CONF_INFLATION_RATE: float(opts.get(CONF_INFLATION_RATE, DEFAULT_INFLATION_RATE)),
+            CONF_INFLATION_MODE: str(
+                opts.get(CONF_INFLATION_MODE, DEFAULT_INFLATION_MODE)
+            ),
+            CONF_INFLATION_RATE: float(
+                opts.get(CONF_INFLATION_RATE, DEFAULT_INFLATION_RATE)
+            ),
             CONF_ENABLE_GRANULAR_ENTITIES: bool(
                 opts.get(CONF_ENABLE_GRANULAR_ENTITIES, False)
             ),
@@ -104,9 +116,13 @@ def _serialize_hub_entry(hass: HomeAssistant, entry: Any) -> dict[str, Any]:
                 opts.get(CONF_MARIADB_DATABASE, DEFAULT_MARIADB_DATABASE)
             ),
             CONF_MARIADB_USER: str(opts.get(CONF_MARIADB_USER, DEFAULT_MARIADB_USER)),
-            CONF_RETENTION_DAYS: int(opts.get(CONF_RETENTION_DAYS, DEFAULT_RETENTION_DAYS) or 0),
+            CONF_RETENTION_DAYS: int(
+                opts.get(CONF_RETENTION_DAYS, DEFAULT_RETENTION_DAYS) or 0
+            ),
             CONF_MACRO_SCAN_INTERVAL_DAYS: int(
-                opts.get(CONF_MACRO_SCAN_INTERVAL_DAYS, DEFAULT_MACRO_SCAN_INTERVAL_DAYS)
+                opts.get(
+                    CONF_MACRO_SCAN_INTERVAL_DAYS, DEFAULT_MACRO_SCAN_INTERVAL_DAYS
+                )
                 or DEFAULT_MACRO_SCAN_INTERVAL_DAYS
             ),
         },
@@ -125,10 +141,21 @@ def _serialize_conn_entry(entry: Any) -> dict[str, Any]:
         "min_interval": min_int,
         "options": {
             CONF_SCAN_INTERVAL: max(
-                min_int, int(opts.get(CONF_SCAN_INTERVAL, data.get(CONF_SCAN_INTERVAL, default_int)))
+                min_int,
+                int(
+                    opts.get(
+                        CONF_SCAN_INTERVAL, data.get(CONF_SCAN_INTERVAL, default_int)
+                    )
+                ),
             ),
             CONF_TRANSACTION_DAYS: max(
-                1, int(opts.get(CONF_TRANSACTION_DAYS, data.get(CONF_TRANSACTION_DAYS, DEFAULT_TRANSACTION_DAYS)))
+                1,
+                int(
+                    opts.get(
+                        CONF_TRANSACTION_DAYS,
+                        data.get(CONF_TRANSACTION_DAYS, DEFAULT_TRANSACTION_DAYS),
+                    )
+                ),
             ),
             CONF_FETCH_TRANSACTIONS: bool(
                 opts.get(CONF_FETCH_TRANSACTIONS, DEFAULT_FETCH_TRANSACTIONS)
@@ -136,8 +163,12 @@ def _serialize_conn_entry(entry: Any) -> dict[str, Any]:
             CONF_PRODUCT_ID: str(
                 opts.get(CONF_PRODUCT_ID, data.get(CONF_PRODUCT_ID, DEFAULT_PRODUCT_ID))
             ),
-            CONF_TAN_MEDIUM: str(opts.get(CONF_TAN_MEDIUM, data.get(CONF_TAN_MEDIUM, ""))),
-            "keep_cached_on_unavailable": bool(opts.get("keep_cached_on_unavailable", True)),
+            CONF_TAN_MEDIUM: str(
+                opts.get(CONF_TAN_MEDIUM, data.get(CONF_TAN_MEDIUM, ""))
+            ),
+            "keep_cached_on_unavailable": bool(
+                opts.get("keep_cached_on_unavailable", True)
+            ),
             "keep_cache_on_remove": bool(opts.get("keep_cache_on_remove", False)),
         },
     }
@@ -158,7 +189,7 @@ def async_register_options_ws(hass: HomeAssistant, websocket_api: Any) -> None:
         for entry in hass.config_entries.async_entries(DOMAIN):
             if entry.disabled_by is not None:
                 continue
-            ctype = str((entry.data or {}).get(CONF_CONNECTION_TYPE) or "fints")
+            ctype = str(dict(entry.data or {}).get(CONF_CONNECTION_TYPE) or "fints")
             if ctype == CONNECTION_TYPE_HUB:
                 hub_payload = _serialize_hub_entry(hass, entry)
             else:
@@ -193,7 +224,7 @@ def async_register_options_ws(hass: HomeAssistant, websocket_api: Any) -> None:
             return
         updated = dict(entry.options or {})
         incoming = dict(msg["options"] or {})
-        conn_type = str((entry.data or {}).get(CONF_CONNECTION_TYPE) or "fints")
+        conn_type = str(dict(entry.data or {}).get(CONF_CONNECTION_TYPE) or "fints")
         _, min_int = _min_interval_for(conn_type)
 
         if not incoming.get(CONF_MARIADB_PASSWORD):
@@ -201,15 +232,25 @@ def async_register_options_ws(hass: HomeAssistant, websocket_api: Any) -> None:
         if not incoming.get(CONF_DESTATIS_API_TOKEN):
             incoming.pop(CONF_DESTATIS_API_TOKEN, None)
         if CONF_SCAN_INTERVAL in incoming:
-            incoming[CONF_SCAN_INTERVAL] = max(min_int, int(incoming[CONF_SCAN_INTERVAL]))
+            incoming[CONF_SCAN_INTERVAL] = max(
+                min_int, int(incoming[CONF_SCAN_INTERVAL])
+            )
         if CONF_TRANSACTION_DAYS in incoming:
-            incoming[CONF_TRANSACTION_DAYS] = max(1, min(365, int(incoming[CONF_TRANSACTION_DAYS])))
+            incoming[CONF_TRANSACTION_DAYS] = max(
+                1, min(365, int(incoming[CONF_TRANSACTION_DAYS]))
+            )
         if CONF_INFLATION_RATE in incoming:
-            incoming[CONF_INFLATION_RATE] = max(0.0, min(50.0, float(incoming[CONF_INFLATION_RATE])))
+            incoming[CONF_INFLATION_RATE] = max(
+                0.0, min(50.0, float(incoming[CONF_INFLATION_RATE]))
+            )
         if CONF_MARIADB_PORT in incoming:
-            incoming[CONF_MARIADB_PORT] = max(1, min(65535, int(incoming[CONF_MARIADB_PORT])))
+            incoming[CONF_MARIADB_PORT] = max(
+                1, min(65535, int(incoming[CONF_MARIADB_PORT]))
+            )
         if CONF_RETENTION_DAYS in incoming:
-            incoming[CONF_RETENTION_DAYS] = max(0, min(36500, int(incoming[CONF_RETENTION_DAYS])))
+            incoming[CONF_RETENTION_DAYS] = max(
+                0, min(36500, int(incoming[CONF_RETENTION_DAYS]))
+            )
         if CONF_MACRO_SCAN_INTERVAL_DAYS in incoming:
             incoming[CONF_MACRO_SCAN_INTERVAL_DAYS] = max(
                 1, min(30, int(incoming[CONF_MACRO_SCAN_INTERVAL_DAYS]))
@@ -222,7 +263,9 @@ def async_register_options_ws(hass: HomeAssistant, websocket_api: Any) -> None:
             for k, v in updated.items()
             if k not in (CONF_MARIADB_PASSWORD, CONF_DESTATIS_API_TOKEN)
         }
-        connection.send_result(msg["id"], {"ok": True, "entry_id": entry.entry_id, "options": safe_opts})
+        connection.send_result(
+            msg["id"], {"ok": True, "entry_id": entry.entry_id, "options": safe_opts}
+        )
 
     test_db_schema: dict[Any, Any] = {
         "type": "finance_hub/test_mariadb",
@@ -243,13 +286,22 @@ def async_register_options_ws(hass: HomeAssistant, websocket_api: Any) -> None:
     ) -> None:
         hub_opts: dict[str, Any] = {}
         for entry in hass.config_entries.async_entries(DOMAIN):
-            if (entry.data or {}).get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_HUB:
+            if dict(entry.data or {}).get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_HUB:
                 hub_opts = dict(entry.options or {})
                 break
-        host = str(msg.get("host") or hub_opts.get(CONF_MARIADB_HOST, DEFAULT_MARIADB_HOST))
-        port = int(msg.get("port") or hub_opts.get(CONF_MARIADB_PORT, DEFAULT_MARIADB_PORT))
-        database = str(msg.get("database") or hub_opts.get(CONF_MARIADB_DATABASE, DEFAULT_MARIADB_DATABASE))
-        user = str(msg.get("user") or hub_opts.get(CONF_MARIADB_USER, DEFAULT_MARIADB_USER))
+        host = str(
+            msg.get("host") or hub_opts.get(CONF_MARIADB_HOST, DEFAULT_MARIADB_HOST)
+        )
+        port = int(
+            msg.get("port") or hub_opts.get(CONF_MARIADB_PORT, DEFAULT_MARIADB_PORT)
+        )
+        database = str(
+            msg.get("database")
+            or hub_opts.get(CONF_MARIADB_DATABASE, DEFAULT_MARIADB_DATABASE)
+        )
+        user = str(
+            msg.get("user") or hub_opts.get(CONF_MARIADB_USER, DEFAULT_MARIADB_USER)
+        )
         password = str(msg.get("password") or hub_opts.get(CONF_MARIADB_PASSWORD, ""))
         res = await async_test_mariadb_connection(
             hass,

@@ -38,9 +38,7 @@ class _MMMetricSpec:
     enabled_default: bool = True
 
 
-def _summary_val(
-    data: dict[str, Any], section: str, field: str
-) -> float | None:
+def _summary_val(data: dict[str, Any], section: str, field: str) -> float | None:
     return safe_float((data.get(section) or {}).get("summary", {}).get(field))
 
 
@@ -221,9 +219,9 @@ _MM_SPECS: tuple[_MMMetricSpec, ...] = (
         "account_book",
         "Account Book",
         "mdi:book-open-variant",
-        lambda d, _c: (d.get("init_data") or {})
-        .get("initData", {})
-        .get("mbName", "MoneyManager"),
+        lambda d, _c: (
+            (d.get("init_data") or {}).get("initData", {}).get("mbName", "MoneyManager")
+        ),
         unit=None,
         device_class=None,
         state_class=None,
@@ -237,10 +235,7 @@ def _mm_device_info(
 ) -> DeviceInfo:
     host = entry.options.get("host", entry.data.get("host", "127.0.0.1"))
     book = (
-        (coordinator.data or {})
-        .get("init_data", {})
-        .get("initData", {})
-        .get("mbName")
+        (coordinator.data or {}).get("init_data", {}).get("initData", {}).get("mbName")
     )
     name = f"MoneyManager ({book})" if book else f"MoneyManager ({host})"
     return DeviceInfo(

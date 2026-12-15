@@ -247,9 +247,11 @@ class FinTSDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._create_auth_repair_issue()
             raise
         except UpdateFailed as err:
-            if self.entry.options.get("keep_cached_on_unavailable", True) and isinstance(
-                self.data, dict
-            ) and self.data:
+            if (
+                self.entry.options.get("keep_cached_on_unavailable", True)
+                and isinstance(self.data, dict)
+                and self.data
+            ):
                 _LOGGER.warning(
                     "Poll failed for %s (%s); serving cached balances to avoid unavailable state",
                     self.entry.title,

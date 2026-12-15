@@ -242,9 +242,7 @@ class FinTSHistoryStore:
             cutoff = (
                 datetime.now(UTC) - timedelta(days=int(self.retention_days))
             ).strftime("%Y-%m-%d")
-            self.data["snapshots"] = {
-                k: v for k, v in snapshots.items() if k >= cutoff
-            }
+            self.data["snapshots"] = {k: v for k, v in snapshots.items() if k >= cutoff}
         elif not self.unlimited and len(snapshots) > MAX_SNAPSHOTS:
             keys = sorted(snapshots.keys(), reverse=True)[:MAX_SNAPSHOTS]
             self.data["snapshots"] = {k: snapshots[k] for k in keys}

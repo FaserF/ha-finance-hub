@@ -280,7 +280,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         try:
             await t212_coord.async_config_entry_first_refresh()
         except (ConfigEntryAuthFailed, UpdateFailed):
-            if entry.options.get("keep_cached_on_unavailable", True) and t212_coord.data:
+            if (
+                entry.options.get("keep_cached_on_unavailable", True)
+                and t212_coord.data
+            ):
                 t212_coord.data["stale"] = True
             else:
                 raise
@@ -371,7 +374,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             try:
                 await coordinator.async_config_entry_first_refresh()
             except (ConfigEntryAuthFailed, UpdateFailed) as err:
-                if entry.options.get("keep_cached_on_unavailable", True) and coordinator.data:
+                if (
+                    entry.options.get("keep_cached_on_unavailable", True)
+                    and coordinator.data
+                ):
                     _LOGGER.warning(
                         "Bank initial refresh failed (%s); keeping cached data", err
                     )

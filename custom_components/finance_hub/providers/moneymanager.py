@@ -227,7 +227,9 @@ class MoneyManagerApiClient:
     async def test_connection(self) -> bool:
         """Verify reachability and credentials."""
         try:
-            data = await self.request("moneyBook/getInitData", timeout=5, retry_auth=False)
+            data = await self.request(
+                "moneyBook/getInitData", timeout=5, retry_auth=False
+            )
             return any(k in data for k in ("initData", "multiBooks", "assetNames"))
         except MoneyManagerAuthError:
             if self._passcode:
@@ -322,9 +324,7 @@ class MoneyManagerApiClient:
                             if sd.get("sum") is not None
                             else round(inc - out_v, 2)
                         )
-                        rate = (
-                            round(((inc - out_v) / inc) * 100, 2) if inc > 0 else 0.0
-                        )
+                        rate = round(((inc - out_v) / inc) * 100, 2) if inc > 0 else 0.0
                         out.append(
                             {
                                 "month": f"{year_val}-{idx:02d}",
@@ -412,8 +412,14 @@ class MoneyManagerApiClient:
         init_data = await self.request("moneyBook/getInitData")
         low = entry_type.lower()
         in_out_code = "0" if low == "income" else ("2" if low == "transfer" else "1")
-        entry_type_str = "Income" if in_out_code == "0" else ("Transfer" if in_out_code == "2" else "Expense")
-        cat_list = init_data.get("category_0" if in_out_code == "0" else "category_1", [])
+        entry_type_str = (
+            "Income"
+            if in_out_code == "0"
+            else ("Transfer" if in_out_code == "2" else "Expense")
+        )
+        cat_list = init_data.get(
+            "category_0" if in_out_code == "0" else "category_1", []
+        )
         mcid = ""
         mb_cat = category
         for c in cat_list:
@@ -423,7 +429,9 @@ class MoneyManagerApiClient:
                 break
         asset_list = init_data.get("assetNames", [])
         asset_id = str(asset_list[0].get("assetId", "")) if asset_list else ""
-        pay_type = str(asset_list[0].get("assetName", account)) if asset_list else account
+        pay_type = (
+            str(asset_list[0].get("assetName", account)) if asset_list else account
+        )
         for a in asset_list:
             if str(a.get("assetName", "")).lower() == account.lower():
                 asset_id = str(a.get("assetId", ""))
@@ -471,9 +479,15 @@ class MoneyManagerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         self.entry = entry
         self.config_entry = entry
-        host = str(entry.options.get("host") or entry.data.get("host") or DEFAULT_MM_HOST)
-        port = int(entry.options.get("port") or entry.data.get("port") or DEFAULT_MM_PORT)
-        passcode = str(entry.options.get("passcode") or entry.data.get("passcode") or "")
+        host = str(
+            entry.options.get("host") or entry.data.get("host") or DEFAULT_MM_HOST
+        )
+        port = int(
+            entry.options.get("port") or entry.data.get("port") or DEFAULT_MM_PORT
+        )
+        passcode = str(
+            entry.options.get("passcode") or entry.data.get("passcode") or ""
+        )
         use_ssl = bool(
             entry.options.get("use_ssl")
             if "use_ssl" in entry.options
@@ -535,7 +549,11 @@ class MoneyManagerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._cached_data = data
             await self.async_save_cache()
             return data
-        except (MoneyManagerConnectionError, MoneyManagerAuthError, MoneyManagerResponseError) as err:
+        except (
+            MoneyManagerConnectionError,
+            MoneyManagerAuthError,
+            MoneyManagerResponseError,
+        ) as err:
             self.server_available = False
             _LOGGER.debug(
                 "MoneyManager server unreachable (%s); using cached supplemental data",

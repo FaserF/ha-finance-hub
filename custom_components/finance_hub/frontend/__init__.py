@@ -11,12 +11,14 @@ from homeassistant.core import callback
 try:
     from homeassistant.components.http import HomeAssistantView
 except ImportError:  # pragma: no cover - test stub environment
+
     class HomeAssistantView:  # type: ignore[no-redef]
         """Fallback base class when homeassistant.components.http is unavailable."""
 
         url = ""
         name = ""
         requires_auth = False
+
 
 from ..const import DOMAIN
 from .dashboard_bundle import async_setup_dashboard_bundle
@@ -83,7 +85,10 @@ async def async_setup_frontend(
     lock = hass.data.setdefault(DATA_FE_LOCK, asyncio.Lock())
     async with lock:
         await async_setup_static_files(hass)
-        if not hass.data.get(DATA_MANIFEST_REG) and getattr(hass, "http", None) is not None:
+        if (
+            not hass.data.get(DATA_MANIFEST_REG)
+            and getattr(hass, "http", None) is not None
+        ):
             hass.http.register_view(FinanceHubManifestView())
             hass.data[DATA_MANIFEST_REG] = True
         if "frontend" not in components:

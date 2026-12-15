@@ -206,7 +206,9 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         await self.history_store.async_load()
         options = self._get_hub_options()
         mariadb_on = bool(options.get(CONF_MARIADB_ENABLED, False))
-        retention_days = int(options.get(CONF_RETENTION_DAYS, DEFAULT_RETENTION_DAYS) or 0)
+        retention_days = int(
+            options.get(CONF_RETENTION_DAYS, DEFAULT_RETENTION_DAYS) or 0
+        )
         self.history_store.unlimited = True
         self.history_store.retention_days = retention_days
         if not self._mariadb_hydrated:
@@ -369,7 +371,9 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 macro_sources.get("de_inflation_rate") or "Eurostat/ECB (DE HICP)"
             )
         else:
-            inflation_rate, inflation_source = await self._async_get_inflation_rate(options)
+            inflation_rate, inflation_source = await self._async_get_inflation_rate(
+                options
+            )
 
         ecb_deposit_rate = (
             float(macro_vals["ecb_deposit_rate"])
@@ -429,7 +433,7 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 device.name != "Finance & Banking Hub"
                 or device.manufacturer != "FaserF"
                 or device.model != "Finance & Banking Hub"
-                or device.configuration_url != "/finance-hub"
+                or device.configuration_url != "homeassistant://navigate/finance-hub"
             ):
                 try:
                     dev_reg.async_update_device(
@@ -437,7 +441,7 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         name="Finance & Banking Hub",
                         manufacturer="FaserF",
                         model="Finance & Banking Hub",
-                        configuration_url="/finance-hub",
+                        configuration_url="homeassistant://navigate/finance-hub",
                     )
                 except Exception as err:
                     _LOGGER.debug("Could not update Hub device metadata: %s", err)

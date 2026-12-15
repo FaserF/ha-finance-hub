@@ -168,7 +168,12 @@ class FinanzflussClient:
             for pos in raw_pos:
                 if not isinstance(pos, dict):
                     continue
-                val = float(pos.get("amount") or pos.get("marketValue") or pos.get("value") or 0.0)
+                val = float(
+                    pos.get("amount")
+                    or pos.get("marketValue")
+                    or pos.get("value")
+                    or 0.0
+                )
                 positions.append(
                     {
                         **pos,
@@ -187,7 +192,9 @@ class FinanzflussClient:
         for x in ex_list:
             if not isinstance(x, dict):
                 continue
-            ta = x.get("taxAllowance") if isinstance(x.get("taxAllowance"), dict) else {}
+            ta = (
+                x.get("taxAllowance") if isinstance(x.get("taxAllowance"), dict) else {}
+            )
             amt = float(x.get("amount") or ta.get("taxAllowanceTotal") or 0.0)
             used = float(
                 x.get("used")
@@ -306,13 +313,19 @@ class FinanzflussCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 except FinanzflussAuthError:
                     pass
             self.config_entry.async_start_reauth(self.hass)
-            if self.config_entry.options.get("keep_cached_on_unavailable", True) and self.data:
+            if (
+                self.config_entry.options.get("keep_cached_on_unavailable", True)
+                and self.data
+            ):
                 cached = dict(self.data)
                 cached["stale"] = True
                 return cached
             raise ConfigEntryAuthFailed(str(err)) from err
         except UpdateFailed:
-            if self.config_entry.options.get("keep_cached_on_unavailable", True) and self.data:
+            if (
+                self.config_entry.options.get("keep_cached_on_unavailable", True)
+                and self.data
+            ):
                 cached = dict(self.data)
                 cached["stale"] = True
                 return cached

@@ -332,7 +332,9 @@ def compute_portfolio_analytics(
                     "interest_source": rate_src,
                     "annual_interest": round(bal * (rate / 100.0), 2),
                     "currency": str(ext_acc.get("currency") or "EUR"),
-                    "provider": str(ext_acc.get("provider") or broker.lower().replace(" ", "_")),
+                    "provider": str(
+                        ext_acc.get("provider") or broker.lower().replace(" ", "_")
+                    ),
                     "stale": bool(ext_acc.get("stale", False)),
                 }
             )
@@ -446,7 +448,10 @@ def compute_portfolio_analytics(
         if not isinstance(dep, dict):
             continue
         dep_val = sum(
-            float(h.get("total_value") or (float(h.get("pieces") or 0) * float(h.get("market_value") or 0)))
+            float(
+                h.get("total_value")
+                or (float(h.get("pieces") or 0) * float(h.get("market_value") or 0))
+            )
             for h in (dep.get("holdings") or [])
             if isinstance(h, dict)
         ) or float(dep.get("total_value") or 0.0)

@@ -200,7 +200,9 @@ def test_parse_informer_html_extracts_nuxt_etf_details() -> None:
     "IE00BGV5VN51","Xtrackers Artificial Intelligence and Big Data UCITS ETF 1C",0.35,"physical",false,5000000000]
     </script></body></html>
     """
-    res = parse_informer_html(html, "https://www.finanzfluss.de/informer/etf/ie00bgv5vn51/")
+    res = parse_informer_html(
+        html, "https://www.finanzfluss.de/informer/etf/ie00bgv5vn51/"
+    )
     assert res is not None
     assert res["isin"] == "IE00BGV5VN51"
     assert res["wkn"] == "A2N6LC"
@@ -259,8 +261,20 @@ def test_portfolio_breakdown_cumulates_direct_and_etf_holdings() -> None:
     from custom_components.finance_hub.plus_features import compute_portfolio_breakdown
 
     positions = [
-        {"isin": "US0378331005", "name": "Apple Inc.", "asset_class": "stock", "market_value": 1000.0, "broker": "ING"},
-        {"isin": "IE00B4L5Y983", "name": "iShares Core MSCI World", "asset_class": "etf", "market_value": 10000.0, "broker": "ING"},
+        {
+            "isin": "US0378331005",
+            "name": "Apple Inc.",
+            "asset_class": "stock",
+            "market_value": 1000.0,
+            "broker": "ING",
+        },
+        {
+            "isin": "IE00B4L5Y983",
+            "name": "iShares Core MSCI World",
+            "asset_class": "etf",
+            "market_value": 10000.0,
+            "broker": "ING",
+        },
     ]
     xray_cache = {
         "IE00B4L5Y983": {
@@ -277,7 +291,3 @@ def test_portfolio_breakdown_cumulates_direct_and_etf_holdings() -> None:
     assert apple["direct_value"] == 1000.0
     assert apple["indirect_value"] == 500.0
     assert apple["total_value"] == 1500.0
-
-
-
-

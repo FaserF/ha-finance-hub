@@ -256,9 +256,7 @@ def enrich_transactions(
             or is_internal_transfer(tx, own_ibans, own_names)
         )
         applicant = extract_counterparty_fallback(tx)
-        category = (
-            "Internal" if internal else categorize_transaction(tx, custom_rules)
-        )
+        category = "Internal" if internal else categorize_transaction(tx, custom_rules)
         out.append(
             {
                 **tx,

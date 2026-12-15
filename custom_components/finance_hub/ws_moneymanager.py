@@ -111,7 +111,9 @@ def async_register_moneymanager_ws(hass: HomeAssistant, websocket_api: Any) -> N
             vol.Required("name"): str,
             vol.Required("tx_type"): vol.In(["expense", "income", "transfer"]),
             vol.Required("amount"): vol.Coerce(float),
-            vol.Required("cadence"): vol.In(["daily", "weekly", "monthly", "quarterly", "yearly"]),
+            vol.Required("cadence"): vol.In(
+                ["daily", "weekly", "monthly", "quarterly", "yearly"]
+            ),
             vol.Required("start_date"): str,
             vol.Optional("category", default="Subscriptions"): str,
             vol.Optional("account", default="Girokonto"): str,
@@ -152,7 +154,9 @@ def async_register_moneymanager_ws(hass: HomeAssistant, websocket_api: Any) -> N
             # Preview materialization without saving
             orig = hub.history_store.data.get("recurring_rules")
             hub.history_store.data["recurring_rules"] = rules
-            preview = materialize_recurring_transactions(hub.history_store, dry_run=True)
+            preview = materialize_recurring_transactions(
+                hub.history_store, dry_run=True
+            )
             hub.history_store.data["recurring_rules"] = orig
             connection.send_result(
                 msg["id"], {"ok": True, "dry_run": True, "would_generate": len(preview)}
@@ -219,7 +223,11 @@ def async_register_moneymanager_ws(hass: HomeAssistant, websocket_api: Any) -> N
         if msg.get("dry_run"):
             connection.send_result(
                 msg["id"],
-                {"ok": True, "dry_run": True, "would_remove_entry_id": mm_entry.entry_id},
+                {
+                    "ok": True,
+                    "dry_run": True,
+                    "would_remove_entry_id": mm_entry.entry_id,
+                },
             )
             return
         await hass.config_entries.async_remove(mm_entry.entry_id)
@@ -245,7 +253,9 @@ def async_register_moneymanager_ws(hass: HomeAssistant, websocket_api: Any) -> N
         if hub is None:
             connection.send_error(msg["id"], "not_ready", "Finance Hub is not loaded")
             return
-        txs = (hub.data or {}).get("transactions") or hub.history_store.get_all_transactions()
+        txs = (hub.data or {}).get(
+            "transactions"
+        ) or hub.history_store.get_all_transactions()
         mode = str(msg.get("mode") or "tsv")
         dry_run = bool(msg.get("dry_run", False))
         if mode == "tsv":
@@ -267,11 +277,7 @@ def async_register_moneymanager_ws(hass: HomeAssistant, websocket_api: Any) -> N
                 msg["id"], "not_found", "No MoneyManager server configured for push"
             )
             return
-        manual_txs = [
-            t
-            for t in txs
-            if str(t.get("source") or "").startswith("manual")
-        ]
+        manual_txs = [t for t in txs if str(t.get("source") or "").startswith("manual")]
         if dry_run:
             connection.send_result(
                 msg["id"],
@@ -291,7 +297,9 @@ def async_register_moneymanager_ws(hass: HomeAssistant, websocket_api: Any) -> N
                 amount=abs(amt),
                 category=str(t.get("mm_category") or t.get("category") or "Other"),
                 account=str(t.get("account_id") or "Cash").replace("manual:", ""),
-                entry_type="Transfer" if t.get("is_internal") else ("Income" if amt >= 0 else "Expense"),
+                entry_type="Transfer"
+                if t.get("is_internal")
+                else ("Income" if amt >= 0 else "Expense"),
                 note=str(t.get("applicant_name") or ""),
                 detail=str(t.get("purpose") or ""),
             )
@@ -450,7 +458,9 @@ def async_register_moneymanager_ws(hass: HomeAssistant, websocket_api: Any) -> N
             return
         reviewed = set(hub.history_store.data.get("reviewed_tx_ids") or [])
         if msg.get("mark_all"):
-            for tx in (hub.data or {}).get("transactions") or hub.history_store.get_all_transactions():
+            for tx in (hub.data or {}).get(
+                "transactions"
+            ) or hub.history_store.get_all_transactions():
                 if tx.get("id"):
                     reviewed.add(str(tx["id"]))
         for tid in msg.get("tx_ids") or []:

@@ -92,7 +92,9 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
                 if existing_pw:
                     updated[CONF_MARIADB_PASSWORD] = existing_pw
             if not updated.get(CONF_DESTATIS_API_TOKEN):
-                existing_destatis = self._config_entry.options.get(CONF_DESTATIS_API_TOKEN, "")
+                existing_destatis = self._config_entry.options.get(
+                    CONF_DESTATIS_API_TOKEN, ""
+                )
                 if existing_destatis:
                     updated[CONF_DESTATIS_API_TOKEN] = existing_destatis
             if updated.get(CONF_INFLATION_MODE, DEFAULT_INFLATION_MODE) == "auto":
@@ -214,7 +216,9 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
                 schema_dict[
                     vol.Optional(
                         CONF_FETCH_TRANSACTIONS,
-                        default=opts.get(CONF_FETCH_TRANSACTIONS, DEFAULT_FETCH_TRANSACTIONS),
+                        default=opts.get(
+                            CONF_FETCH_TRANSACTIONS, DEFAULT_FETCH_TRANSACTIONS
+                        ),
                     )
                 ] = bool
             if conn_type == "fints":
@@ -239,7 +243,9 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
             return self.async_show_form(
                 step_id="init",
                 data_schema=vol.Schema(schema_dict),
-                description_placeholders={"detected_integrations": self._config_entry.title or conn_type},
+                description_placeholders={
+                    "detected_integrations": self._config_entry.title or conn_type
+                },
             )
 
         if fints_options:
