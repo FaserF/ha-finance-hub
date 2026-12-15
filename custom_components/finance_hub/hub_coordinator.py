@@ -17,6 +17,7 @@ from .const import (
     CONF_DESTATIS_API_TOKEN,
     CONF_DISCOVER_TRADEREPUBLIC,
     CONF_DISCOVER_TRADING212,
+    CONF_FF_BACKFILL_ENABLED,
     CONF_INFLATION_MODE,
     CONF_INFLATION_RATE,
     CONF_MACRO_SCAN_INTERVAL_DAYS,
@@ -40,6 +41,10 @@ from .const import (
 )
 from .dedup import deduplicate_transactions
 from .discovery import discover_external_brokers
+from .history_backfill import (
+    backfill_historical_snapshots,
+    merge_backfill_monthly_series,
+)
 from .history_store import FinTSHistoryStore
 from .local_db import async_load_history_from_local_db, async_sync_local_db
 from .macro_client import MacroDataClient
@@ -179,88 +184,6 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return await self._async_get_cached_ecb_rate(
             "inflation_cache", ECB_DE_HICP_URL, "ECB (DE HICP)", manual_rate
         )
-
-    def _backfill_historical_snapshots(
-        self,
-        *,
-        all_txs: list[dict[str, Any]],
-        own_ibans: set[str],
-        own_names: set[str],
-        portfolio: dict[str, Any],
-    ) -> None:
-        """Backfill missing past daily snapshots from Finanzfluss history and transaction cashflows."""
-        from .analytics import is_internal_transfer
-
-        snaps = self.history_store.data.setdefault("snapshots", {})
-        # 1. Seed any Finanzfluss wealth history points if available
-        for entry in self.hass.config_entries.async_entries(DOMAIN):
-            coord = self.hass.data.get(DOMAIN, {}).get(entry.entry_id)
-            cdata = getattr(coord, "data", None)
-            if isinstance(cdata, dict) and cdata.get("history_points"):
-                for pt in cdata["history_points"]:
-                    dt = str(pt.get("date") or "")[:10]
-                    nw = float(pt.get("net_worth") or 0.0)
-                    if len(dt) == 10 and nw > 0 and dt not in snaps:
-                        snaps[dt] = {
-                            "date": dt,
-                            "net_worth": round(nw, 2),
-                            "total_cash": round(
-                                float(portfolio.get("total_cash") or 0.0), 2
-                            ),
-                            "total_depot": round(
-                                max(
-                                    0.0, nw - float(portfolio.get("total_cash") or 0.0)
-                                ),
-                                2,
-                            ),
-                            "etfs_total": float(portfolio.get("etfs_total") or 0.0),
-                            "stocks_total": float(portfolio.get("stocks_total") or 0.0),
-                            "crypto_total": float(portfolio.get("crypto_total") or 0.0),
-                        }
-
-        # 2. Reconstruct missing daily snapshots backwards from transaction history
-        if not all_txs:
-            return
-        daily_flow: dict[str, float] = {}
-        earliest: str | None = None
-        for tx in all_txs:
-            dt = str(tx.get("date") or "")[:10]
-            if len(dt) != 10:
-                continue
-            if earliest is None or dt < earliest:
-                earliest = dt
-            if is_internal_transfer(tx, own_ibans, own_names):
-                continue
-            daily_flow[dt] = daily_flow.get(dt, 0.0) + float(tx.get("amount") or 0.0)
-        if not earliest:
-            return
-
-        today_dt = datetime.now(UTC).date()
-        try:
-            start_dt = max(
-                datetime.fromisoformat(earliest).date(),
-                today_dt - timedelta(days=730),
-            )
-        except ValueError:
-            return
-
-        cur_cash = float(portfolio.get("total_cash") or 0.0)
-        cur_depot = float(portfolio.get("total_depot") or 0.0)
-        cur_dt = today_dt
-        while cur_dt >= start_dt:
-            ds = cur_dt.isoformat()
-            if ds not in snaps:
-                snaps[ds] = {
-                    "date": ds,
-                    "net_worth": round(max(0.0, cur_cash + cur_depot), 2),
-                    "total_cash": round(max(0.0, cur_cash), 2),
-                    "total_depot": round(cur_depot, 2),
-                    "etfs_total": float(portfolio.get("etfs_total") or 0.0),
-                    "stocks_total": float(portfolio.get("stocks_total") or 0.0),
-                    "crypto_total": float(portfolio.get("crypto_total") or 0.0),
-                }
-            cur_cash -= daily_flow.get(ds, 0.0)
-            cur_dt -= timedelta(days=1)
 
     async def async_refresh_macro(self, *, force: bool = False) -> dict[str, Any]:
         """Fetch or return cached macroeconomic indicators from ECB/Bundesbank/Eurostat/Destatis."""
@@ -496,6 +419,13 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.history_store.data.get("recurring_rules") or []
         )
 
+        ff_backfill = bool(options.get(CONF_FF_BACKFILL_ENABLED, False))
+        merge_backfill_monthly_series(
+            analytics,
+            self.hass,
+            ff_backfill_enabled=ff_backfill,
+        )
+
         self.history_store.record_daily_snapshot(
             {
                 "net_worth": portfolio["total_net_worth"],
@@ -506,11 +436,14 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "crypto_total": portfolio["crypto_total"],
             }
         )
-        self._backfill_historical_snapshots(
+        backfill_historical_snapshots(
+            self.hass,
+            self.history_store,
             all_txs=all_txs,
             own_ibans=own_ibans,
             own_names=own_names,
             portfolio=portfolio,
+            ff_backfill_enabled=ff_backfill,
         )
         await self.history_store.async_save()
 

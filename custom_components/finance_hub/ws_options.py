@@ -13,6 +13,7 @@ from .const import (
     CONF_DISCOVER_TRADING212,
     CONF_ENABLE_GRANULAR_ENTITIES,
     CONF_FETCH_TRANSACTIONS,
+    CONF_FF_BACKFILL_ENABLED,
     CONF_INFLATION_MODE,
     CONF_INFLATION_RATE,
     CONF_MACRO_SCAN_INTERVAL_DAYS,
@@ -125,6 +126,7 @@ def _serialize_hub_entry(hass: HomeAssistant, entry: Any) -> dict[str, Any]:
                 )
                 or DEFAULT_MACRO_SCAN_INTERVAL_DAYS
             ),
+            CONF_FF_BACKFILL_ENABLED: bool(opts.get(CONF_FF_BACKFILL_ENABLED, False)),
         },
     }
 

@@ -25,6 +25,7 @@ from .const import (
     CONF_DISCOVER_TRADING212,
     CONF_ENABLE_GRANULAR_ENTITIES,
     CONF_FETCH_TRANSACTIONS,
+    CONF_FF_BACKFILL_ENABLED,
     CONF_INFLATION_MODE,
     CONF_INFLATION_RATE,
     CONF_MACRO_SCAN_INTERVAL_DAYS,
@@ -375,6 +376,12 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
                 default="",
             )
         ] = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
+        schema_dict[
+            vol.Optional(
+                CONF_FF_BACKFILL_ENABLED,
+                default=bool(opts.get(CONF_FF_BACKFILL_ENABLED, False)),
+            )
+        ] = bool
 
         return self.async_show_form(
             step_id="init",

@@ -241,6 +241,16 @@ class FinanzflussClient:
         latest_cf = periods[-1] if periods and isinstance(periods[-1], dict) else cf
         monthly_income = float(latest_cf.get("income") or 0.0)
         monthly_expenses = abs(float(latest_cf.get("expenses") or 0.0))
+        cashflow_periods = [
+            {
+                "month": str(p.get("date") or "")[:7],
+                "income": round(float(p.get("income") or 0.0), 2),
+                "expenses": round(abs(float(p.get("expenses") or 0.0)), 2),
+                "savings": round(float(p.get("savings") or 0.0), 2),
+            }
+            for p in periods
+            if isinstance(p, dict) and len(str(p.get("date") or "")) >= 7
+        ]
 
         return {
             "net_worth": round(cash_total + depot_total, 2),
@@ -253,6 +263,7 @@ class FinanzflussClient:
             "accounts": accounts,
             "positions": positions,
             "history_points": history_points,
+            "cashflow_periods": cashflow_periods,
         }
 
 

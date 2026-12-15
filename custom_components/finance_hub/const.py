@@ -45,6 +45,7 @@ CONF_MARIADB_PASSWORD = "mariadb_password"
 CONF_RETENTION_DAYS = "retention_days"
 CONF_MACRO_SCAN_INTERVAL_DAYS = "macro_scan_interval_days"
 CONF_DESTATIS_API_TOKEN = "destatis_api_token"
+CONF_FF_BACKFILL_ENABLED = "ff_backfill_enabled"
 CONF_UI_URL = "ui_url"
 
 # Defaults

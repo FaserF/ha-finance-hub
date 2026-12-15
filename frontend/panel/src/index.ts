@@ -347,6 +347,30 @@ export class FinTSCopilotPanel extends LitElement {
     this._saveDefaults();
   }
 
+  private _availableHistoryDays(): number {
+    const dates: string[] = [];
+    for (const s of this._snap?.snapshots ?? []) {
+      if (s.date) dates.push(String(s.date).slice(0, 10));
+    }
+    for (const t of this._snap?.transactions ?? []) {
+      if (t.date) dates.push(String(t.date).slice(0, 10));
+    }
+    if (!dates.length) return 0;
+    dates.sort();
+    const first = new Date(dates[0]).getTime();
+    if (Number.isNaN(first)) return 0;
+    return Math.max(1, Math.round((Date.now() - first) / 86400000));
+  }
+
+  private _isRangeAvailable(r: string, availDays: number): boolean {
+    if (r === "1D" || r === "7D" || r === "MAX") return true;
+    if (r === "30D") return availDays >= 8;
+    if (r === "90D") return availDays >= 31;
+    if (r === "1Y") return availDays >= 91;
+    if (r === "YTD") return availDays >= 2;
+    return true;
+  }
+
   private _renderOverview() {
     const p = this._snap?.portfolio;
     const isFiltered = Boolean(this._globalBank || this._globalClass);
@@ -432,8 +456,9 @@ export class FinTSCopilotPanel extends LitElement {
           <div class="pills">
             ${(["7D", "30D", "90D", "YTD", "1Y", "MAX"] as RangeId[]).map(
               (r) => {
-                const tooLong = pts.length > 1 && rangeTargetDays[r] > pts.length;
-                return html`<button class="sm ${this._range === r ? "active" : ""}" style=${tooLong ? "opacity:0.55" : ""} title=${tooLong ? `Only ${pts.length} days of snapshot history available so far` : r} @click=${() => { this._range = r; this._kpiRange = r; this._hoverIdx = null; }}>${r}</button>`;
+                const availDays = this._availableHistoryDays();
+                const isAvail = this._isRangeAvailable(r, availDays);
+                return html`<button class="sm ${this._range === r ? "active" : ""}" ?disabled=${!isAvail} style=${!isAvail ? "opacity:0.38;cursor:not-allowed;" : ""} title=${!isAvail ? `Nur ${availDays} Tage Historie vorhanden` : r} @click=${() => { if (!isAvail) return; this._range = r; this._kpiRange = r; this._hoverIdx = null; }}>${r}</button>`;
               },
             )}
           </div>
@@ -616,7 +641,11 @@ export class FinTSCopilotPanel extends LitElement {
           <h3 class="card-title">Kennzahlen ${infoTip("Automatically computed portfolio performance, yield, tax, and real return metrics.")}</h3>
           <div class="pills">
             ${(["1D", "7D", "30D", "90D", "YTD", "1Y", "MAX"] as const).map(
-              (r) => html`<button class="sm ${this._kpiRange === r ? "active" : ""}" @click=${() => (this._kpiRange = r)}>${r}</button>`,
+              (r) => {
+                const availDays = this._availableHistoryDays();
+                const isAvail = this._isRangeAvailable(r, availDays);
+                return html`<button class="sm ${this._kpiRange === r ? "active" : ""}" ?disabled=${!isAvail} style=${!isAvail ? "opacity:0.38;cursor:not-allowed;" : ""} @click=${() => { if (isAvail) this._kpiRange = r; }}>${r}</button>`;
+              },
             )}
           </div>
         </div>
@@ -1810,6 +1839,11 @@ export class FinTSCopilotPanel extends LitElement {
                       @change=${(e: Event) => (hubOpts.enable_granular_entities = (e.target as HTMLInputElement).checked)} />
                     <span>Create per-position entities (granular)</span>
                   </label>
+                  <label style="display:flex;align-items:center;gap:6px;font-size:12px;">
+                    <input type="checkbox" .checked=${Boolean(hubOpts.ff_backfill_enabled)}
+                      @change=${(e: Event) => (hubOpts.ff_backfill_enabled = (e.target as HTMLInputElement).checked)} />
+                    <span>42-month Finanzfluss cashflow backfill (opt-in, deduplicated)</span>
+                  </label>
                 </div>
 
                 <div class="form-stack">
@@ -2153,6 +2187,8 @@ export class FinTSCopilotPanel extends LitElement {
         title: "Finance & Banking Hub",
         icon: brandIcon,
         actions,
+        showBack: this._tab !== "overview",
+        onBack: () => (this._tab = "overview"),
       })}
       ${renderHaNav(tabs, this._tab, (id) => (this._tab = id), "Finance & Banking Hub sections")}
       <div class="ha-content">
