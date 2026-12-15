@@ -170,6 +170,13 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
             detected_labels.extend(e.title or "Trade Republic" for e in tr_entries)
         if t212_entries:
             detected_labels.extend(e.title or "Trading 212" for e in t212_entries)
+        from .mariadb_kv import async_detect_mariadb
+
+        maria_probe = await async_detect_mariadb()
+        if maria_probe.get("detected"):
+            detected_labels.append(
+                f"MariaDB ({maria_probe['host']}:{maria_probe['port']})"
+            )
         detected_summary = (
             ", ".join(detected_labels) if detected_labels else "None detected"
         )

@@ -41,6 +41,7 @@ from .const import (
 from .dedup import deduplicate_transactions
 from .discovery import discover_external_brokers
 from .history_store import FinTSHistoryStore
+from .local_db import async_load_history_from_local_db, async_sync_local_db
 from .macro_client import MacroDataClient
 from .mariadb_sync import async_load_history_from_mariadb, async_sync_mariadb
 from .moneymanager_sync import (
@@ -206,19 +207,23 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         options = self._get_hub_options()
         mariadb_on = bool(options.get(CONF_MARIADB_ENABLED, False))
         retention_days = int(options.get(CONF_RETENTION_DAYS, DEFAULT_RETENTION_DAYS) or 0)
-        self.history_store.unlimited = mariadb_on
+        self.history_store.unlimited = True
         self.history_store.retention_days = retention_days
-        if mariadb_on and not self._mariadb_hydrated:
+        if not self._mariadb_hydrated:
             self._mariadb_hydrated = True
-            loaded = await async_load_history_from_mariadb(
-                self.hass,
-                host=str(options.get(CONF_MARIADB_HOST, DEFAULT_MARIADB_HOST)),
-                port=int(options.get(CONF_MARIADB_PORT, DEFAULT_MARIADB_PORT)),
-                database=str(
-                    options.get(CONF_MARIADB_DATABASE, DEFAULT_MARIADB_DATABASE)
-                ),
-                user=str(options.get(CONF_MARIADB_USER, DEFAULT_MARIADB_USER)),
-                password=str(options.get(CONF_MARIADB_PASSWORD, "")),
+            loaded = (
+                await async_load_history_from_mariadb(
+                    self.hass,
+                    host=str(options.get(CONF_MARIADB_HOST, DEFAULT_MARIADB_HOST)),
+                    port=int(options.get(CONF_MARIADB_PORT, DEFAULT_MARIADB_PORT)),
+                    database=str(
+                        options.get(CONF_MARIADB_DATABASE, DEFAULT_MARIADB_DATABASE)
+                    ),
+                    user=str(options.get(CONF_MARIADB_USER, DEFAULT_MARIADB_USER)),
+                    password=str(options.get(CONF_MARIADB_PASSWORD, "")),
+                )
+                if mariadb_on
+                else await async_load_history_from_local_db(self.hass)
             )
             if isinstance(loaded, dict):
                 for tx_id, tx_val in (loaded.get("transactions") or {}).items():
@@ -447,6 +452,20 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 ),
                 user=str(options.get(CONF_MARIADB_USER, DEFAULT_MARIADB_USER)),
                 password=str(options.get(CONF_MARIADB_PASSWORD, "")),
+                portfolio=portfolio,
+                transactions=all_txs,
+                own_ibans=own_ibans,
+                own_names=own_names,
+                manual_accounts=self.history_store.data.get("manual_accounts", {}),
+                category_rules=self.history_store.data.get("category_rules", []),
+                budgets=self.history_store.data.get("budgets", {}),
+                asset_overrides=self.history_store.data.get("asset_overrides", {}),
+                inflation_cache=self.history_store.data.get("inflation_cache"),
+                retention_days=retention_days,
+            )
+        else:
+            await async_sync_local_db(
+                self.hass,
                 portfolio=portfolio,
                 transactions=all_txs,
                 own_ibans=own_ibans,

@@ -1684,7 +1684,12 @@ export class FinTSCopilotPanel extends LitElement {
         ${hub
           ? html`
               <div class="banner ok" style="margin-bottom:12px;">
-                <strong>MariaDB Recommendation:</strong> For large transaction histories, many banks/brokers, and unlimited retention (<code>retention_days = 0</code>), enable MariaDB (<code>core_mariadb</code>) below. All caches, tokens, X-Ray, and history persist in MariaDB.
+                <strong>Storage Backend:</strong>
+                ${hubOpts.mariadb_enabled
+                  ? html`<span>MariaDB active (unlimited retention if <code>retention_days = 0</code>).</span>`
+                  : (optsState as any).mariadb_detected?.detected
+                    ? html`<span>Local SQLite DB active (Default) · <strong>MariaDB detected</strong> (<code>${(optsState as any).mariadb_detected.host}:${(optsState as any).mariadb_detected.port}</code> — recommended for large datasets &amp; many banks).</span>`
+                    : html`<span>Local SQLite DB active (Default — <code>.storage/finance_hub.db</code>, all features &amp; retention settings supported).</span>`}
               </div>
               <div class="grid-2" style="margin-bottom:14px;">
                 <div class="form-stack">

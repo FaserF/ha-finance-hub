@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from typing import Any
@@ -23,6 +24,12 @@ from .const import (
     DEFAULT_MARIADB_PORT,
     DEFAULT_MARIADB_USER,
     DOMAIN,
+)
+from .local_db import (
+    get_local_db_path,
+    local_kv_load_sync,
+    local_kv_remove_sync,
+    local_kv_save_sync,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -138,6 +145,23 @@ def _test_connection_sync(cfg: dict[str, Any]) -> dict[str, Any]:
         conn.close()
 
 
+async def async_detect_mariadb(
+    host: str = DEFAULT_MARIADB_HOST, port: int = DEFAULT_MARIADB_PORT
+) -> dict[str, Any]:
+    """Auto-detect if a local/addon MariaDB server (core-mariadb:3306) is reachable."""
+    for candidate in (host, "127.0.0.1"):
+        try:
+            _reader, writer = await asyncio.wait_for(
+                asyncio.open_connection(candidate, int(port)), timeout=0.8
+            )
+            writer.close()
+            await writer.wait_closed()
+            return {"detected": True, "host": candidate, "port": int(port)}
+        except Exception:  # noqa: BLE001
+            continue
+    return {"detected": False, "host": host, "port": int(port)}
+
+
 async def async_test_mariadb_connection(
     hass: HomeAssistant,
     *,
@@ -171,7 +195,7 @@ class HubStore:
         self._local: Store[Any] = Store(hass, version, key)
 
     async def async_load(self) -> Any:
-        """Load data from MariaDB if enabled, falling back to HA .storage."""
+        """Load data from MariaDB (if enabled) or Local SQLite DB, falling back to .storage."""
         cfg = get_hub_mariadb_config(self.hass)
         if cfg is not None:
             try:
@@ -182,34 +206,72 @@ class HubStore:
                     return data
             except Exception as err:  # noqa: BLE001
                 _LOGGER.debug("MariaDB KV load failed for %s: %s", self.key, err)
+        else:
+            db_path = get_local_db_path(self.hass)
+            if db_path:
+                try:
+                    found, data = await self.hass.async_add_executor_job(
+                        lambda: local_kv_load_sync(db_path, self.key)
+                    )
+                    if found:
+                        return data
+                except Exception as err:  # noqa: BLE001
+                    _LOGGER.debug("Local SQLite KV load failed for %s: %s", self.key, err)
 
         local_data = await self._local.async_load()
-        if local_data is not None and cfg is not None:
-            try:
-                serialized = json.dumps(local_data, ensure_ascii=False)
-                await self.hass.async_add_executor_job(
-                    lambda: _kv_save_sync(cfg, self.key, serialized)
-                )
-            except Exception as err:  # noqa: BLE001
-                _LOGGER.debug("MariaDB KV backfill failed for %s: %s", self.key, err)
+        if local_data is not None:
+            serialized = json.dumps(local_data, ensure_ascii=False)
+            if cfg is not None:
+                try:
+                    await self.hass.async_add_executor_job(
+                        lambda: _kv_save_sync(cfg, self.key, serialized)
+                    )
+                except Exception as err:  # noqa: BLE001
+                    _LOGGER.debug("MariaDB KV backfill failed for %s: %s", self.key, err)
+            else:
+                db_path = get_local_db_path(self.hass)
+                if db_path:
+                    try:
+                        await self.hass.async_add_executor_job(
+                            lambda: local_kv_save_sync(db_path, self.key, serialized)
+                        )
+                    except Exception as err:  # noqa: BLE001
+                        _LOGGER.debug("Local SQLite KV backfill failed for %s: %s", self.key, err)
         return local_data
 
     async def async_save(self, data: Any) -> None:
-        """Persist data to HA .storage and MariaDB (when enabled)."""
+        """Persist data to .storage and MariaDB or Local SQLite DB."""
         await self._local.async_save(data)
         cfg = get_hub_mariadb_config(self.hass)
+        serialized = json.dumps(data, ensure_ascii=False)
         if cfg is not None:
             try:
-                serialized = json.dumps(data, ensure_ascii=False)
                 await self.hass.async_add_executor_job(
                     lambda: _kv_save_sync(cfg, self.key, serialized)
                 )
             except Exception as err:  # noqa: BLE001
                 _LOGGER.debug("MariaDB KV save failed for %s: %s", self.key, err)
+        else:
+            db_path = get_local_db_path(self.hass)
+            if db_path:
+                try:
+                    await self.hass.async_add_executor_job(
+                        lambda: local_kv_save_sync(db_path, self.key, serialized)
+                    )
+                except Exception as err:  # noqa: BLE001
+                    _LOGGER.debug("Local SQLite KV save failed for %s: %s", self.key, err)
 
     async def async_remove(self) -> None:
-        """Remove persisted data from both HA .storage and MariaDB."""
+        """Remove persisted data from .storage, Local SQLite DB, and MariaDB."""
         await self._local.async_remove()
+        db_path = get_local_db_path(self.hass)
+        if db_path:
+            try:
+                await self.hass.async_add_executor_job(
+                    lambda: local_kv_remove_sync(db_path, self.key)
+                )
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.debug("Local SQLite KV remove failed for %s: %s", self.key, err)
         cfg = get_hub_mariadb_config(self.hass)
         if cfg is not None:
             try:

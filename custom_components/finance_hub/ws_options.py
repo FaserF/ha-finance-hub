@@ -50,7 +50,7 @@ from .const import (
     MIN_TR_SCAN_INTERVAL,
 )
 from .hub_coordinator import CONF_INCLUDED_FINTS_ENTRIES
-from .mariadb_kv import async_test_mariadb_connection
+from .mariadb_kv import async_detect_mariadb, async_test_mariadb_connection
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -163,7 +163,15 @@ def async_register_options_ws(hass: HomeAssistant, websocket_api: Any) -> None:
                 hub_payload = _serialize_hub_entry(hass, entry)
             else:
                 entries_payload.append(_serialize_conn_entry(entry))
-        connection.send_result(msg["id"], {"hub": hub_payload, "entries": entries_payload})
+        mariadb_detected = await async_detect_mariadb()
+        connection.send_result(
+            msg["id"],
+            {
+                "hub": hub_payload,
+                "entries": entries_payload,
+                "mariadb_detected": mariadb_detected,
+            },
+        )
 
     update_schema: dict[Any, Any] = {
         "type": "finance_hub/update_entry_options",

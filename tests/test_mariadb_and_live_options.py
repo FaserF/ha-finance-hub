@@ -19,6 +19,10 @@ from custom_components.finance_hub.const import (
     MIN_SCAN_INTERVAL,
 )
 from custom_components.finance_hub.history_store import FinTSHistoryStore
+from custom_components.finance_hub.local_db import (
+    async_load_history_from_local_db,
+    async_sync_local_db,
+)
 from custom_components.finance_hub.mariadb_kv import HubStore
 from custom_components.finance_hub.ws_options import async_register_options_ws
 
@@ -175,3 +179,58 @@ async def test_ws_options_roundtrip_and_password_preservation() -> None:
         {"id": 3, "entry_id": "bank_1", "options": {CONF_SCAN_INTERVAL: 10}},
     )
     assert bank_entry.options[CONF_SCAN_INTERVAL] == MIN_SCAN_INTERVAL
+
+
+@pytest.mark.asyncio
+async def test_local_sqlite_db_default_full_feature_parity(tmp_path) -> None:
+    """Local SQLite DB (.storage/finance_hub.db) persists KV, history, and retention when MariaDB is off."""
+    db_file = str(tmp_path / "finance_hub.db")
+    hass = MagicMock()
+    hass.config_entries.async_entries.return_value = []
+    hass.config.path.side_effect = lambda *_parts: db_file
+
+    async def _exec(fn):
+        return fn()
+
+    hass.async_add_executor_job = AsyncMock(side_effect=_exec)
+
+    with patch("custom_components.finance_hub.mariadb_kv.Store") as mock_store_cls:
+        mock_store_cls.return_value.async_save = AsyncMock()
+        mock_store_cls.return_value.async_load = AsyncMock(return_value=None)
+        hs = HubStore(hass, 1, "finance_hub.macro_cache")
+        await hs.async_save({"values": {"ecb_deposit_rate": 2.5}})
+        assert await hs.async_load() == {"values": {"ecb_deposit_rate": 2.5}}
+
+    today = datetime.now(UTC).strftime("%Y-%m-%d")
+    ok = await async_sync_local_db(
+        hass,
+        portfolio={
+            "total_net_worth": 1000.0,
+            "total_cash": 1000.0,
+            "total_depot": 0.0,
+            "etfs_total": 0.0,
+            "stocks_total": 0.0,
+            "crypto_total": 0.0,
+            "all_positions": [],
+        },
+        transactions=[
+            {
+                "id": "tx_local_1",
+                "account_id": "acc1",
+                "date": today,
+                "amount": -42.5,
+                "currency": "EUR",
+                "purpose": "Rewe",
+            }
+        ],
+        own_ibans=set(),
+        manual_accounts={"cash": {"name": "Cash", "balance": 100.0, "type": "cash"}},
+        category_rules=[{"pattern": "rewe", "category": "Groceries"}],
+        budgets={"Groceries": 400.0},
+        retention_days=0,
+    )
+    assert ok is True
+    loaded = await async_load_history_from_local_db(hass)
+    assert loaded is not None
+    assert "tx_local_1" in loaded["transactions"]
+    assert loaded["budgets"]["Groceries"] == 400.0
