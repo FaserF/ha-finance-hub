@@ -2099,7 +2099,7 @@ export class FinTSCopilotPanel extends LitElement {
                     <button class="primary sm" ?disabled=${this._busy}
                       @click=${() => this._saveEntryOptions(hub.entry_id, {
                         ...hubOpts,
-                        ...(this._hubMariaPw ? { mariadb_password: this._hubMariaPw } : {}),
+                        ...(this._hubMariaPw ? { REDACTED_SECRET_31248: this._hubMariaPw } : {}),
                         ...(this._hubDestatisTok ? { destatis_api_token: this._hubDestatisTok } : {}),
                       }, "Hub options")}>Save Hub Settings</button>
                   </div>
