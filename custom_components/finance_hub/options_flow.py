@@ -19,6 +19,7 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import (
+    CONF_AMORTIZE_ANNUAL_IN_STATS,
     CONF_CONNECTION_TYPE,
     CONF_DESTATIS_API_TOKEN,
     CONF_DISCOVER_TRADEREPUBLIC,
@@ -380,6 +381,12 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
             vol.Optional(
                 CONF_FF_BACKFILL_ENABLED,
                 default=bool(opts.get(CONF_FF_BACKFILL_ENABLED, False)),
+            )
+        ] = bool
+        schema_dict[
+            vol.Optional(
+                CONF_AMORTIZE_ANNUAL_IN_STATS,
+                default=bool(opts.get(CONF_AMORTIZE_ANNUAL_IN_STATS, False)),
             )
         ] = bool
 

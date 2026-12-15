@@ -204,11 +204,58 @@ def deduplicate_transactions(
         )
 
         if src == "moneymanager" and date_str:
-            is_dup = any(
-                abs(p_amt - amt) <= 0.01 and abs(_date_diff_days(p_date, date_str)) <= 2
-                for p_date, p_amt in primary_sigs
+            mm_name = str(tx.get("applicant_name") or "").strip()
+            mm_cat = str(tx.get("mm_category") or "").strip()
+            mm_note = str(tx.get("purpose") or "").strip()
+            mm_tokens = set(re.findall(r"[a-z0-9]{4,}", f"{mm_name} {mm_note}".lower()))
+            mm_pay = str(tx.get("payment_method") or tx.get("account_id") or "").lower()
+            is_mm_paypal = "paypal" in mm_pay
+            matched_primary: dict[str, Any] | None = None
+            ordered_cands = sorted(
+                kept,
+                key=lambda c: (
+                    0
+                    if is_mm_paypal
+                    and (
+                        "paypal" in str(c.get("account_id") or "").lower()
+                        or "paypal" in str(c.get("bank_name") or "").lower()
+                    )
+                    else 1
+                ),
             )
-            if is_dup:
+            for cand in ordered_cands:
+                if str(cand.get("source") or "").lower() == "moneymanager":
+                    continue
+                c_dt = str(cand.get("date") or "")[:10]
+                c_amt = round(float(cand.get("amount") or 0.0), 2)
+                if not c_dt:
+                    continue
+                dd = abs(_date_diff_days(c_dt, date_str))
+                if abs(c_amt - amt) <= 0.01 and dd <= 2:
+                    matched_primary = cand
+                    break
+                if abs(c_amt - amt) <= 0.50 and dd <= 4 and mm_tokens:
+                    c_txt = f"{cand.get('applicant_name', '')} {cand.get('purpose', '')}".lower()
+                    if any(tok in c_txt for tok in mm_tokens):
+                        matched_primary = cand
+                        break
+            if matched_primary is not None:
+                c_app = str(matched_primary.get("applicant_name") or "").strip()
+                if mm_name and (not c_app or c_app.upper().startswith(("DE", "VISA"))):
+                    matched_primary["display_name"] = mm_name
+                if mm_cat and not matched_primary.get("mm_category"):
+                    matched_primary["mm_category"] = mm_cat
+                if mm_note and not matched_primary.get("mm_note"):
+                    matched_primary["mm_note"] = mm_note
+                if tx.get("payment_method") and not matched_primary.get(
+                    "payment_method"
+                ):
+                    matched_primary["payment_method"] = str(tx["payment_method"])
+                if tx.get("detail") and not matched_primary.get("detail"):
+                    matched_primary["detail"] = str(tx["detail"])
+                if tx.get("book") and not matched_primary.get("book"):
+                    matched_primary["book"] = str(tx["book"])
+                matched_primary["enriched_from"] = "moneymanager"
                 continue
         elif date_str:
             # Cross-source same-bank deduplication (e.g. FinTS + PSD2 for same bank)

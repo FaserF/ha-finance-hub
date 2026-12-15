@@ -9,7 +9,12 @@ from typing import Any
 
 from homeassistant.core import HomeAssistant
 
-from .analytics import categorize_transaction, is_internal_transfer
+from .analytics import (
+    categorize_transaction,
+    extract_counterparty_fallback,
+    extract_payment_method,
+    is_internal_transfer,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -56,6 +61,7 @@ SCHEMA_STATEMENTS = (
         category VARCHAR(64) DEFAULT 'Other',
         is_internal TINYINT(1) DEFAULT 0,
         source VARCHAR(32) DEFAULT 'fints',
+        payment_method VARCHAR(64) DEFAULT '',
         INDEX idx_tx_date (tx_date)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     """,
@@ -191,23 +197,35 @@ def _sync_to_mariadb(
                     float(tx.get("amount") or 0.0),
                     str(tx.get("currency") or "EUR")[:8],
                     str(tx.get("purpose") or ""),
-                    str(tx.get("applicant_name") or "")[:255],
+                    (
+                        extract_counterparty_fallback(tx)
+                        or str(tx.get("applicant_name") or "")
+                    )[:255],
                     categorize_transaction(tx, category_rules)[:64],
                     1 if is_internal_transfer(tx, own_ibans, own_names) else 0,
                     str(tx.get("source") or "fints")[:32],
+                    extract_payment_method(tx)[:64],
                 )
                 for tx in transactions
                 if tx.get("id") and tx.get("date")
             ]
+            cur.execute("SHOW COLUMNS FROM fints_transactions LIKE 'payment_method'")
+            if not cur.fetchone():
+                cur.execute(
+                    "ALTER TABLE fints_transactions ADD COLUMN payment_method VARCHAR(64) DEFAULT ''"
+                )
             for i in range(0, len(tx_rows), 1000):
                 cur.executemany(
                     """
                     INSERT INTO fints_transactions
                         (tx_id, account_id, tx_date, amount, currency, purpose,
-                         applicant_name, category, is_internal, source)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                         applicant_name, category, is_internal, source, payment_method)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                     ON DUPLICATE KEY UPDATE
-                        category=VALUES(category), is_internal=VALUES(is_internal)
+                        applicant_name=VALUES(applicant_name),
+                        category=VALUES(category),
+                        is_internal=VALUES(is_internal),
+                        payment_method=VALUES(payment_method)
                     """,
                     tx_rows[i : i + 1000],
                 )
@@ -366,9 +384,14 @@ def _load_history_from_mariadb_sync(
         with conn.cursor() as cur:
             for stmt in SCHEMA_STATEMENTS:
                 cur.execute(stmt)
+            cur.execute("SHOW COLUMNS FROM fints_transactions LIKE 'payment_method'")
+            if not cur.fetchone():
+                cur.execute(
+                    "ALTER TABLE fints_transactions ADD COLUMN payment_method VARCHAR(64) DEFAULT ''"
+                )
 
             cur.execute(
-                "SELECT tx_id, account_id, tx_date, amount, currency, purpose, applicant_name, category, source FROM fints_transactions"
+                "SELECT tx_id, account_id, tx_date, amount, currency, purpose, applicant_name, category, source, payment_method FROM fints_transactions"
             )
             for row in cur.fetchall():
                 tx_id = str(row[0])
@@ -382,6 +405,7 @@ def _load_history_from_mariadb_sync(
                     "applicant_name": str(row[6] or ""),
                     "category": str(row[7] or "Other"),
                     "source": str(row[8] or "fints"),
+                    "payment_method": str(row[9] or "") if len(row) > 9 else "",
                 }
 
             cur.execute(

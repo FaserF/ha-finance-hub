@@ -77,8 +77,10 @@ export class FinTSCopilotPanel extends LitElement {
   @state() private _txDate = new Date().toISOString().slice(0, 10);
   @state() private _txCat = "Groceries";
   @state() private _txAcc = "Bargeld";
+  @state() private _txPaymentMethod = "";
   @state() private _txNote = "";
   @state() private _txEditId = "";
+  @state() private _txPayFilter = "all";
   @state() private _recName = "";
   @state() private _recAmt = "";
   @state() private _recCadence: "monthly" | "quarterly" | "yearly" | "weekly" | "daily" = "monthly";
@@ -1103,14 +1105,20 @@ export class FinTSCopilotPanel extends LitElement {
     const rules = this._snap?.category_rules ?? [];
 
     const q = this._txSearch.toLowerCase();
-    const txs = (this._snap?.transactions ?? []).filter((t) => {
+    const allTxs = this._snap?.transactions ?? [];
+    const paymentMethods = Array.from(
+      new Set(allTxs.map((t) => String((t as any).payment_method || "").trim()).filter(Boolean))
+    ).sort();
+    const txs = allTxs.filter((t) => {
       if (!this._showInternal && t.is_internal) return false;
       const src = String((t as any).source || "").toLowerCase();
       const acc = String((t as any).account_id || "").toLowerCase();
+      const pay = String((t as any).payment_method || "").trim();
       if (this._txSourceFilter === "bank" && (src.startsWith("manual") || src === "moneymanager")) return false;
       if (this._txSourceFilter === "manual" && !src.startsWith("manual") && src !== "moneymanager") return false;
-      if (this._txSourceFilter === "cash" && !acc.includes("bargeld") && !acc.includes("cash") && !acc.includes("kreditkarte")) return false;
-      const hay = `${t.applicant_name || t.applicant || ""} ${t.purpose || ""} ${t.category || ""}`.toLowerCase();
+      if (this._txSourceFilter === "cash" && !acc.includes("bargeld") && !acc.includes("cash") && !acc.includes("kreditkarte") && !["bargeld", "kreditkarte", "gpay"].includes(pay.toLowerCase())) return false;
+      if (this._txPayFilter !== "all" && pay !== this._txPayFilter) return false;
+      const hay = `${t.applicant_name || t.applicant || ""} ${t.purpose || ""} ${t.category || ""} ${pay}`.toLowerCase();
       if (this._globalBank && !hay.includes(this._globalBank.toLowerCase()) && !this._matchesBank(t.id)) {
         // Keep matching account/merchant transactions when bank filter is set
         const accMatches = (this._snap?.accounts ?? []).some((a) => this._matchesBank(a.bank));
@@ -1165,9 +1173,9 @@ export class FinTSCopilotPanel extends LitElement {
               }}>Save Budget</button>
           </div>
           <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;" />
-          <h4 class="card-title" style="margin-bottom:8px;">Detected Subscriptions (${subs.length}) ${infoTip("Automatically detected recurring debits (>=2 occurrences in monthly, quarterly, or yearly intervals within +-15% amount tolerance).")}</h4>
+          <h4 class="card-title" style="margin-bottom:8px;">Detected Subscriptions (${subs.length}) ${infoTip("Automatically detected recurring debits (weekly, monthly, quarterly, yearly) with automatic Price Hike (Preisanstieg) detection.")}</h4>
           ${subs.length
-            ? subs.map((s) => html`<div class="row-item"><span>${s.name || s.merchant} <span class="pill">${s.cadence || "monthly"}</span></span><strong>${fmtEur(s.monthly_cost ?? s.amount, 2)}/mo</strong></div>`)
+            ? subs.map((s: any) => html`<div class="row-item"><span>${s.name || s.merchant} <span class="pill">${s.cadence || "monthly"}</span> ${s.category ? html`<span class="pill">${s.category}</span>` : ""} ${s.amortized_monthly ? html`<span class="pill accent">1/12 mo</span>` : ""} ${s.price_alert === "price_hike" ? html`<span class="pill neg">Preisanstieg +${Number(s.price_change_pct || 0).toFixed(1)}% (${fmtEur(s.previous_amount, 2)} → ${fmtEur(s.amount, 2)})</span>` : ""}</span><strong>${fmtEur(s.monthly_cost ?? s.amount, 2)}/mo</strong></div>`)
             : html`<div class="empty">No recurring subscriptions detected yet.</div>`}
         </div>
       </div>
@@ -1187,6 +1195,16 @@ export class FinTSCopilotPanel extends LitElement {
           <input type="number" step="0.01" placeholder="Betrag €" .value=${this._txAmt} @input=${(e: Event) => (this._txAmt = (e.target as HTMLInputElement).value)} />
           <input placeholder="Kategorie (z.B. Groceries)" .value=${this._txCat} @input=${(e: Event) => (this._txCat = (e.target as HTMLInputElement).value)} />
           <input placeholder="Konto (z.B. Bargeld)" .value=${this._txAcc} @input=${(e: Event) => (this._txAcc = (e.target as HTMLInputElement).value)} />
+          <input list="fh-pay-methods" placeholder="Zahlungsmittel (z.B. PayPal, GPay, Bargeld)" .value=${this._txPaymentMethod} @input=${(e: Event) => (this._txPaymentMethod = (e.target as HTMLInputElement).value)} />
+          <datalist id="fh-pay-methods">
+            <option value="Bargeld"></option>
+            <option value="Giro"></option>
+            <option value="PayPal"></option>
+            <option value="Kreditkarte"></option>
+            <option value="GPay"></option>
+            <option value="SEPA Lastschrift"></option>
+            <option value="Bankkonto"></option>
+          </datalist>
           <input placeholder="Notiz / Empfänger" .value=${this._txNote} @input=${(e: Event) => (this._txNote = (e.target as HTMLInputElement).value)} />
           <button class="primary" ?disabled=${this._busy || !this._txAmt}
             @click=${async () => {
@@ -1198,9 +1216,10 @@ export class FinTSCopilotPanel extends LitElement {
                 date: this._txDate,
                 category: this._txCat,
                 account: this._txAcc,
+                payment_method: this._txPaymentMethod || this._txAcc,
                 note: this._txNote,
               }, this._txEditId ? "Buchung aktualisiert." : "Buchung gespeichert.")) {
-                this._txEditId = ""; this._txAmt = ""; this._txNote = "";
+                this._txEditId = ""; this._txAmt = ""; this._txNote = ""; this._txPaymentMethod = "";
               }
             }}>${this._txEditId ? "Aktualisieren" : "Speichern"}</button>
         </div>
@@ -1274,6 +1293,10 @@ export class FinTSCopilotPanel extends LitElement {
             <button class="sm ${this._txSourceFilter === "bank" ? "active" : ""}" @click=${() => (this._txSourceFilter = "bank")}>Bank / Broker</button>
             <button class="sm ${this._txSourceFilter === "manual" ? "active" : ""}" @click=${() => (this._txSourceFilter = "manual")}>Manuell</button>
             <button class="sm ${this._txSourceFilter === "cash" ? "active" : ""}" @click=${() => (this._txSourceFilter = "cash")}>Bargeld / Karte</button>
+            <select class="sm" aria-label="Zahlungsmittel Filter" .value=${this._txPayFilter} @change=${(e: Event) => (this._txPayFilter = (e.target as HTMLSelectElement).value)}>
+              <option value="all">Alle Zahlungsmittel</option>
+              ${paymentMethods.map((pm) => html`<option value=${pm}>${pm}</option>`)}
+            </select>
             <button class="sm" @click=${() => this._callAction({ type: "finance_hub/upsert_manual_account", account_id: "bargeld", name: "Bargeld", balance: 0, account_type: "cash" }, "Bargeld-Konto aktiviert.")}>💵 Bargeld tracken</button>
             <button class="sm" @click=${() => this._shiftLedgerMonth(-1)}>◀</button>
             <input type="month" .value=${this._ledgerMonth} @change=${(e: Event) => (this._ledgerMonth = (e.target as HTMLInputElement).value)} />
@@ -1305,9 +1328,9 @@ export class FinTSCopilotPanel extends LitElement {
                 return html`
                 <tr>
                   <td>${fmtDate(t.date, this.hass?.locale?.language || "de-DE")}</td>
-                  <td>${t.applicant_name || t.applicant || "—"}</td>
+                  <td>${(t as any).display_name || t.applicant_name || t.applicant || "—"} ${(t as any).enriched_from === "moneymanager" ? html`<span class="pill accent">MM+Bank</span>` : ""}</td>
                   <td class="sub">${String(t.purpose || "").slice(0, 80)}</td>
-                  <td><span class="pill">${t.category || "Other"}</span></td>
+                  <td><span class="pill">${t.category || "Other"}</span> ${(t as any).payment_method ? html`<span class="pill">${(t as any).payment_method}</span>` : ""}</td>
                   <td class="num ${Number(t.amount || 0) >= 0 ? "pos" : "neg"}"><strong>${fmtEur(t.amount, 2)}</strong></td>
                   <td>${t.id && !isRev ? html`<button class="sm" title="Als geprüft markieren" @click=${() => this._callAction({ type: "finance_hub/mark_tx_reviewed", tx_ids: [t.id] }, "Geprüft.")}>✓</button>` : html`<span class="pill pos">✓</span>`} ${t.id ? html`<button class="sm" title="Bearbeiten" @click=${() => this._startEditTx(t)}>✎</button><button class="sm" title="Löschen" @click=${() => this._callAction({ type: "finance_hub/delete_manual_transaction", id: t.id }, "Buchung gelöscht.")}>✕</button>` : ""}</td>
                 </tr>
@@ -1320,8 +1343,8 @@ export class FinTSCopilotPanel extends LitElement {
           ${txs.slice(0, 50).map((t) => html`
             <div class="ha-mobile-row">
               <div style="min-width:0">
-                <div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${t.applicant_name || t.applicant || "—"}</div>
-                <div class="sub">${fmtDate(t.date, this.hass?.locale?.language || "de-DE")} · ${t.category || "Other"}</div>
+                <div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${(t as any).display_name || t.applicant_name || t.applicant || "—"} ${(t as any).enriched_from === "moneymanager" ? html`<span class="pill accent">MM+Bank</span>` : ""}</div>
+                <div class="sub">${fmtDate(t.date, this.hass?.locale?.language || "de-DE")} · ${t.category || "Other"}${(t as any).payment_method ? ` · ${(t as any).payment_method}` : ""}</div>
               </div>
               <div class="num ${Number(t.amount || 0) >= 0 ? "pos" : "neg"}"><strong>${fmtEur(t.amount, 2)}</strong></div>
             </div>
@@ -1348,6 +1371,7 @@ export class FinTSCopilotPanel extends LitElement {
     this._txAmt = String(Math.abs(amt));
     this._txDate = String(t.date || "").slice(0, 10) || new Date().toISOString().slice(0, 10);
     this._txCat = t.category || "Other";
+    this._txPaymentMethod = String((t as any).payment_method || "");
     this._txNote = t.applicant_name || t.applicant || "";
     this.scrollIntoView({ behavior: "smooth", block: "start" });
   }
@@ -1424,7 +1448,7 @@ export class FinTSCopilotPanel extends LitElement {
                   const isRev = Boolean(t.id && (this._snap?.reviewed_tx_ids ?? []).includes(t.id));
                   return html`
                     <div class="row-item">
-                      <span><span class="pill">${t.category || "Other"}</span> <strong>${t.applicant_name || t.applicant || "—"}</strong><div class="sub">${String(t.purpose || "").slice(0, 70)}</div></span>
+                      <span><span class="pill">${t.category || "Other"}</span> ${(t as any).payment_method ? html`<span class="pill">${(t as any).payment_method}</span>` : ""} <strong>${(t as any).display_name || t.applicant_name || t.applicant || "—"}</strong> ${(t as any).enriched_from === "moneymanager" ? html`<span class="pill accent">MM+Bank</span>` : ""}<div class="sub">${String(t.purpose || "").slice(0, 70)}</div></span>
                       <div style="display:flex;align-items:center;gap:6px;">
                         <strong class="${Number(t.amount || 0) >= 0 ? "pos" : "neg"}">${fmtEur(t.amount, 2)}</strong>
                         ${t.id && !isRev ? html`<button class="sm" title="Als geprüft markieren" @click=${() => this._callAction({ type: "finance_hub/mark_tx_reviewed", tx_ids: [t.id] }, "Geprüft.")}>✓</button>` : ""}
@@ -1844,6 +1868,11 @@ export class FinTSCopilotPanel extends LitElement {
                     <input type="checkbox" .checked=${Boolean(hubOpts.ff_backfill_enabled)}
                       @change=${(e: Event) => (hubOpts.ff_backfill_enabled = (e.target as HTMLInputElement).checked)} />
                     <span>42-month Finanzfluss cashflow backfill (opt-in, deduplicated)</span>
+                  </label>
+                  <label style="display:flex;align-items:center;gap:6px;font-size:12px;">
+                    <input type="checkbox" .checked=${Boolean(hubOpts.amortize_annual_in_stats)}
+                      @change=${(e: Event) => (hubOpts.amortize_annual_in_stats = (e.target as HTMLInputElement).checked)} />
+                    <span>Amortize annual recurring payments monthly in statistics (1/12)</span>
                   </label>
                 </div>
 

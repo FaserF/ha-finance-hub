@@ -46,6 +46,7 @@ CONF_RETENTION_DAYS = "retention_days"
 CONF_MACRO_SCAN_INTERVAL_DAYS = "macro_scan_interval_days"
 CONF_DESTATIS_API_TOKEN = "destatis_api_token"
 CONF_FF_BACKFILL_ENABLED = "ff_backfill_enabled"
+CONF_AMORTIZE_ANNUAL_IN_STATS = "amortize_annual_in_stats"
 CONF_UI_URL = "ui_url"
 
 # Defaults

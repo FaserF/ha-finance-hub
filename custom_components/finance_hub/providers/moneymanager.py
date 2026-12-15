@@ -643,17 +643,24 @@ def extract_moneymanager_transactions(data: dict[str, Any]) -> list[dict[str, An
         detail = str(raw.get("mbDetailContent") or "").strip()
         cat = str(raw.get("mbCategory") or "").strip()
         pay_type = str(raw.get("payType") or "").strip()
+        currency = str(raw.get("currency") or "EUR").strip() or "EUR"
+        book = str(raw.get("mbid") or raw.get("assetId") or "").strip()
         purpose = f"{note} ({detail})".strip(" ()") if detail else note
         txs.append(
             {
                 "id": f"mm_{raw.get('id') or f'{date_str}_{amount}_{note[:16]}'}",
                 "date": date_str,
                 "amount": round(amount, 2),
+                "currency": currency,
                 "applicant_name": note or pay_type or "MoneyManager",
                 "purpose": purpose or cat,
                 "account_id": f"mm:{pay_type or 'cash'}",
                 "source": "moneymanager",
                 "mm_category": cat,
+                "payment_method": pay_type or "Bargeld",
+                "note": note,
+                "detail": detail,
+                "book": book,
                 "is_internal": is_transfer,
             }
         )

@@ -2,141 +2,82 @@
 
 from __future__ import annotations
 
+import json
+import os
 import re
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
-INTERNAL_TRANSFER_KEYWORDS = (
-    "umbuchung",
-    "eigenübertrag",
-    "eigenuebertrag",
-    "trade republic",
-    "trading 212",
-    "trading212",
-    "ing extra-konto",
-    "extra-konto",
-    "verrechnungskonto",
-    "verr.kto",
-    "verr.",
-    "internal transfer",
-    "wp.abrechnung",
-    "wertpapierabrechnung",
-    "übertrag",
-    "uebertrag",
-    "sparen",
-    "auszahlung extra-konto",
-    "einzahlung extra-konto",
+from .smart_recurring import (
+    apply_annual_amortization,
+    detect_smart_subscriptions,
+    infer_merchant_categories,
+    normalize_merchant_key,
 )
 
-DEFAULT_CATEGORY_RULES: list[tuple[str, tuple[str, ...]]] = [
-    ("Salary", ("gehalt", "lohn", "salary", "payroll", "bezüge", "entgelt")),
-    (
-        "Housing",
-        (
-            "miete",
-            "rent",
-            "hausverwaltung",
-            "nebenkosten",
-            "wohnung",
-            "strom",
-            "gas",
-            "stadtwerke",
-        ),
-    ),
-    (
-        "Groceries",
-        (
-            "rewe",
-            "edeka",
-            "aldi",
-            "lidl",
-            "kaufland",
-            "penny",
-            "netto",
-            "norma",
-            "tegut",
-            "denns",
-        ),
-    ),
-    (
-        "Dining",
-        (
-            "lieferando",
-            "uber eats",
-            "wolt",
-            "restaurant",
-            "cafe",
-            "bäckerei",
-            "mcdonald",
-            "burger",
-            "pizza",
-        ),
-    ),
-    (
-        "Transport",
-        (
-            "deutsche bahn",
-            "db vertrieb",
-            "mvg",
-            "tankstelle",
-            "aral",
-            "shell",
-            "esso",
-            "uber",
-            "bolt",
-            "deutschlandticket",
-        ),
-    ),
-    (
-        "Subscriptions",
-        (
-            "netflix",
-            "spotify",
-            "apple.com",
-            "google *",
-            "amazon prime",
-            "youtube",
-            "disney",
-            "icloud",
-            "chatgpt",
-            "openai",
-            "gym",
-            "fitness",
-        ),
-    ),
-    (
-        "Investments",
-        (
-            "sparplan",
-            "wertpapier",
-            "etf",
-            "depot",
-            "dividende",
-            "zins/dividende",
-            "zinsgutschrift",
-            "ausschüttung",
-            "kapitalertrag",
-        ),
-    ),
-    (
-        "Shopping",
-        ("amazon", "paypal", "zalando", "ikea", "mediamarkt", "saturn", "apple store"),
-    ),
-    (
-        "Insurance",
-        (
-            "versicherung",
-            "allianz",
-            "huk",
-            "axa",
-            "ergo",
-            "techniker krankenkasse",
-            "aok",
-        ),
-    ),
-    ("Telecom", ("telekom", "vodafone", "o2", "telefonica", "1&1", "congstar")),
-]
+
+def _merge_rule_dict(
+    base_internal: list[str],
+    base_cats: dict[str, list[str]],
+    base_mm: dict[str, str],
+    override: dict[str, Any],
+) -> None:
+    for kw in override.get("internal_keywords") or []:
+        low = str(kw).lower().strip()
+        if low and low not in base_internal:
+            base_internal.append(low)
+    for k, v in (override.get("mm_category_map") or {}).items():
+        low_k = str(k).lower().strip()
+        if low_k and v:
+            base_mm[low_k] = str(v)
+    for cat, kws in (override.get("categories") or {}).items():
+        cat_name = str(cat).strip()
+        if not cat_name:
+            continue
+        existing = base_cats.setdefault(cat_name, [])
+        for kw in kws or []:
+            low_kw = str(kw).lower().strip()
+            if low_kw and low_kw not in existing:
+                existing.append(low_kw)
+
+
+def _load_universal_rules() -> tuple[
+    tuple[str, ...], list[tuple[str, tuple[str, ...]]], dict[str, str]
+]:
+    rules_path = Path(__file__).parent / "data" / "category_rules.json"
+    raw = json.loads(rules_path.read_text(encoding="utf-8"))
+    internal_list: list[str] = [
+        str(k).lower().strip()
+        for k in raw.get("internal_keywords", [])
+        if str(k).strip()
+    ]
+    cats_map: dict[str, list[str]] = {
+        str(cat): [str(k).lower().strip() for k in kws if str(k).strip()]
+        for cat, kws in (raw.get("categories") or {}).items()
+    }
+    mm_map: dict[str, str] = {
+        str(k).lower(): str(v) for k, v in (raw.get("mm_category_map") or {}).items()
+    }
+    custom_path = Path(
+        os.environ.get("FINANCE_HUB_CATEGORY_RULES_PATH")
+        or "/config/finance_hub_category_rules.json"
+    )
+    if custom_path.is_file():
+        try:
+            custom_raw = json.loads(custom_path.read_text(encoding="utf-8"))
+            if isinstance(custom_raw, dict):
+                _merge_rule_dict(internal_list, cats_map, mm_map, custom_raw)
+        except (OSError, ValueError):
+            pass
+    cats = [(cat, tuple(kws)) for cat, kws in cats_map.items()]
+    return tuple(internal_list), cats, mm_map
+
+
+INTERNAL_TRANSFER_KEYWORDS, DEFAULT_CATEGORY_RULES, _MM_CATEGORY_MAP = (
+    _load_universal_rules()
+)
 
 
 def is_internal_transfer(
@@ -211,7 +152,7 @@ def categorize_transaction(
 
     mm_cat = str(tx.get("mm_category") or "").strip()
     if mm_cat:
-        return mm_cat
+        return _MM_CATEGORY_MAP.get(mm_cat.lower(), mm_cat)
 
     amount = float(tx.get("amount") or 0.0)
     return "Other Income" if amount > 0 else "Other"
@@ -219,12 +160,20 @@ def categorize_transaction(
 
 _VISA_MERCHANT_RE = re.compile(r"^visa\s+(.+?)(?:\s+nr\s+xxxx|\s+dekaufumsatz|$)", re.I)
 _DIVIDEND_ISIN_RE = re.compile(r"zins/dividende\s*isin\s+[a-z0-9]{12}\s+(.+)", re.I)
+_GLUED_IBAN_RE = re.compile(r"^(?:DE\d{20}|[A-Z]{2}\d{2}\d{10,24})\s*")
 
 
 def extract_counterparty_fallback(tx: dict[str, Any]) -> str:
-    """Derive a readable counterparty when applicant_name is empty."""
-    existing = str(tx.get("applicant_name") or "").strip()
+    """Derive a clean, readable counterparty (preferring enriched display_name)."""
+    disp = str(tx.get("display_name") or "").strip()
+    if disp:
+        return disp
+    existing = _GLUED_IBAN_RE.sub(
+        "", str(tx.get("applicant_name") or "").strip()
+    ).strip()
     if existing:
+        if m := _VISA_MERCHANT_RE.search(existing):
+            return m.group(1).strip()[:40]
         return existing
     purpose = " ".join(str(tx.get("purpose") or "").split())
     if not purpose:
@@ -239,6 +188,26 @@ def extract_counterparty_fallback(tx: dict[str, Any]) -> str:
     return purpose[:36]
 
 
+def extract_payment_method(tx: dict[str, Any]) -> str:
+    """Derive unified Zahlungsmittel / payment_method across FinTS, PSD2, PayPal, and MoneyManager."""
+    explicit = str(tx.get("payment_method") or "").strip()
+    if explicit:
+        return explicit
+    acc_id = str(tx.get("account_id") or "")
+    if acc_id.lower().startswith("mm:"):
+        return acc_id[3:].strip() or "Bargeld"
+    txt = f"{tx.get('applicant_name', '')} {tx.get('purpose', '')} {tx.get('bank_name', '')} {acc_id}".lower()
+    if "paypal" in txt or "pp." in txt:
+        return "PayPal"
+    if "gpay" in txt or "google pay" in txt:
+        return "GPay"
+    if "visa" in txt or "mastercard" in txt or "kreditkarte" in txt:
+        return "Kreditkarte"
+    if "lastschrift" in txt:
+        return "SEPA Lastschrift"
+    return "Bankkonto"
+
+
 def enrich_transactions(
     transactions: list[dict[str, Any]],
     *,
@@ -246,8 +215,11 @@ def enrich_transactions(
     own_names: set[str] | None = None,
     custom_rules: list[dict[str, str]] | None = None,
 ) -> list[dict[str, Any]]:
-    """Attach computed applicant_name fallback, category, and is_internal to transactions."""
+    """Attach computed applicant_name fallback, learned category, and is_internal to transactions."""
     matched_ids = _find_matched_transfer_ids(transactions)
+    learned = infer_merchant_categories(
+        transactions, lambda t: categorize_transaction(t, custom_rules)
+    )
     out: list[dict[str, Any]] = []
     for tx in transactions:
         internal = (
@@ -257,130 +229,36 @@ def enrich_transactions(
         )
         applicant = extract_counterparty_fallback(tx)
         category = "Internal" if internal else categorize_transaction(tx, custom_rules)
+        if not internal and category in ("Other", "Other Income"):
+            learned_cat = learned.get(normalize_merchant_key(tx))
+            if learned_cat:
+                category = learned_cat
         out.append(
             {
                 **tx,
                 "applicant_name": applicant,
                 "category": category,
                 "is_internal": internal,
+                "payment_method": extract_payment_method(tx),
             }
         )
     return out
 
 
-_MERCHANT_PREFIX_RE = re.compile(
-    r"^(?:visa|sepa|lastschrift|ec|kartenzahlung)\s+", re.IGNORECASE
-)
-_MERCHANT_CARD_SUFFIX_RE = re.compile(r"\*{2,}\d+\*?$")
-_SUBSCRIPTION_IBAN_PREFIX_RE = re.compile(
-    r"^(?:DE\d{20}|[A-Z]{2}\d{2}[A-Z0-9]{10,26}?)(?=[A-Z][a-z]|\s|$)\s*"
-)
-_NON_SUBSCRIPTION_CATEGORIES = frozenset({"Groceries", "Dining"})
-
-
-def _normalize_subscription_merchant(tx: dict[str, Any]) -> str:
-    """Normalize merchant name by stripping payment method prefixes and card tokens."""
-    merchant = str(tx.get("applicant_name") or "").strip()
-    if not merchant:
-        merchant = str(tx.get("purpose") or "").strip()[:32]
-    norm = " ".join(merchant.lower().split())
-    norm = _MERCHANT_PREFIX_RE.sub("", norm).strip()
-    norm = _MERCHANT_CARD_SUFFIX_RE.sub("", norm).strip()
-    return norm
-
-
-def _cluster_by_amount(
-    items: list[dict[str, Any]],
-) -> list[list[tuple[datetime, float, dict[str, Any]]]]:
-    """Group a merchant's debits into clusters within +-15% amount tolerance."""
-    parsed: list[tuple[datetime, float, dict[str, Any]]] = []
-    for item in sorted(items, key=lambda t: str(t.get("date") or "")):
-        try:
-            dt = datetime.strptime(str(item["date"])[:10], "%Y-%m-%d")
-            amt = abs(float(item["amount"]))
-        except (KeyError, ValueError, TypeError):
-            continue
-        if amt > 0:
-            parsed.append((dt, amt, item))
-
-    clusters: list[list[tuple[datetime, float, dict[str, Any]]]] = []
-    for entry in parsed:
-        _, amt, _ = entry
-        placed = False
-        for cluster in clusters:
-            mean_amt = sum(c[1] for c in cluster) / len(cluster)
-            if mean_amt > 0 and abs(amt - mean_amt) / mean_amt <= 0.15:
-                cluster.append(entry)
-                placed = True
-                break
-        if not placed:
-            clusters.append([entry])
-    return clusters
-
-
 def detect_subscriptions(
     transactions: list[dict[str, Any]],
     own_ibans: set[str],
+    *,
+    amortize_annual: bool = False,
 ) -> list[dict[str, Any]]:
-    """Detect recurring debit subscriptions from transaction history."""
-    grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for tx in transactions:
-        amount = float(tx.get("amount") or 0.0)
-        if amount >= 0 or is_internal_transfer(tx, own_ibans):
-            continue
-        if categorize_transaction(tx) in _NON_SUBSCRIPTION_CATEGORIES:
-            continue
-        norm_merchant = _normalize_subscription_merchant(tx)
-        if not norm_merchant:
-            continue
-        grouped[norm_merchant].append(tx)
-
-    subscriptions: list[dict[str, Any]] = []
-    for norm_merchant, items in grouped.items():
-        if len(items) < 2:
-            continue
-        for cluster in _cluster_by_amount(items):
-            if len(cluster) < 2:
-                continue
-            dates = [c[0] for c in cluster]
-            amounts = [c[1] for c in cluster]
-            avg_amount = sum(amounts) / len(amounts)
-            if avg_amount <= 0:
-                continue
-            max_dev = max(abs(a - avg_amount) / avg_amount for a in amounts)
-            if max_dev > 0.15:
-                continue
-
-            intervals = [(dates[i] - dates[i - 1]).days for i in range(1, len(dates))]
-            avg_interval = sum(intervals) / len(intervals)
-            if 25 <= avg_interval <= 35:
-                cadence = "monthly"
-                monthly_cost = avg_amount
-            elif 80 <= avg_interval <= 100:
-                cadence = "quarterly"
-                monthly_cost = avg_amount / 3.0
-            elif 350 <= avg_interval <= 380:
-                cadence = "yearly"
-                monthly_cost = avg_amount / 12.0
-            else:
-                continue
-
-            last_tx = cluster[-1][2]
-            raw_name = str(last_tx.get("applicant_name") or "").strip()
-            clean_name = _SUBSCRIPTION_IBAN_PREFIX_RE.sub("", raw_name).strip()
-            subscriptions.append(
-                {
-                    "name": clean_name or norm_merchant.title(),
-                    "cadence": cadence,
-                    "amount": round(avg_amount, 2),
-                    "monthly_cost": round(monthly_cost, 2),
-                    "occurrences": len(dates),
-                    "last_date": last_tx.get("date", ""),
-                }
-            )
-
-    subscriptions.sort(key=lambda s: s["monthly_cost"], reverse=True)
-    return subscriptions
+    """Detect recurring debit subscriptions across cadences and flag price hikes."""
+    return detect_smart_subscriptions(
+        transactions,
+        own_ibans,
+        is_internal_fn=is_internal_transfer,
+        categorize_fn=categorize_transaction,
+        amortize_annual=amortize_annual,
+    )
 
 
 def _find_matched_transfer_ids(transactions: list[dict[str, Any]]) -> set[str]:
@@ -424,6 +302,7 @@ def compute_cashflow_analytics(
     custom_rules: list[dict[str, str]] | None = None,
     budgets: dict[str, float] | None = None,
     reference_month: str | None = None,
+    amortize_annual_in_stats: bool = False,
 ) -> dict[str, Any]:
     """Compute rolling 30-day & monthly income, expenses, savings rate, budgets, and subscriptions."""
     now = datetime.now(UTC)
@@ -500,8 +379,11 @@ def compute_cashflow_analytics(
             "remaining": round(limit_num - spent_val, 2),
         }
 
-    subscriptions = detect_subscriptions(transactions, own_ibans)
+    subscriptions = detect_subscriptions(
+        transactions, own_ibans, amortize_annual=amortize_annual_in_stats
+    )
     subs_monthly_cost = sum(s["monthly_cost"] for s in subscriptions)
+    price_hikes = [s for s in subscriptions if s.get("price_alert") == "price_hike"]
 
     monthly_buckets: dict[str, dict[str, float]] = defaultdict(
         lambda: {"income": 0.0, "expenses": 0.0}
@@ -519,6 +401,14 @@ def compute_cashflow_analytics(
             monthly_buckets[ym]["income"] += amt
         else:
             monthly_buckets[ym]["expenses"] += abs(amt)
+    if amortize_annual_in_stats:
+        apply_annual_amortization(
+            monthly_buckets,
+            subscriptions,
+            transactions,
+            own_ibans,
+            is_internal_transfer,
+        )
     monthly_series = [
         {
             "month": ym,
@@ -555,6 +445,8 @@ def compute_cashflow_analytics(
         "subscriptions_count": len(subscriptions),
         "subscriptions_monthly_cost": round(subs_monthly_cost, 2),
         "subscriptions": subscriptions[:25],
+        "price_hikes": price_hikes,
+        "amortize_annual_in_stats": amortize_annual_in_stats,
         "recent_transactions": [
             t
             for t in transactions

@@ -13,6 +13,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .analytics import compute_cashflow_analytics
 from .const import (
+    CONF_AMORTIZE_ANNUAL_IN_STATS,
     CONF_CONNECTION_TYPE,
     CONF_DESTATIS_API_TOKEN,
     CONF_DISCOVER_TRADEREPUBLIC,
@@ -411,6 +412,9 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             own_names=own_names,
             custom_rules=self.history_store.data.get("category_rules", []),
             budgets=self.history_store.data.get("budgets", {}),
+            amortize_annual_in_stats=bool(
+                options.get(CONF_AMORTIZE_ANNUAL_IN_STATS, False)
+            ),
         )
         analytics["multi_year_summary"] = compute_multi_year_summary(
             all_txs, own_ibans, own_names

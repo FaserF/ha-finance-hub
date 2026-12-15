@@ -201,7 +201,8 @@
           "retention_days": "History retention in days (0 = unlimited with MariaDB)",
           "macro_scan_interval_days": "Macro & interest rate refresh interval in days (default 7)",
           "destatis_api_token": "Destatis GENESIS API token or user:password (optional)",
-          "ff_backfill_enabled": "Enable 42-month Finanzfluss cashflow history backfill (opt-in, deduplicated)"
+          "ff_backfill_enabled": "Enable 42-month Finanzfluss cashflow history backfill (opt-in, deduplicated)",
+          "amortize_annual_in_stats": "Amortize annual recurring payments monthly in statistics"
         }
       }
     }

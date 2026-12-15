@@ -43,7 +43,9 @@ def async_register_moneymanager_ws(hass: HomeAssistant, websocket_api: Any) -> N
             vol.Required("date"): str,
             vol.Optional("category", default="Other"): str,
             vol.Optional("account", default="Bargeld"): str,
+            vol.Optional("payment_method", default=""): str,
             vol.Optional("note", default=""): str,
+            vol.Optional("detail", default=""): str,
             vol.Optional("purpose", default=""): str,
             vol.Optional("id", default=""): str,
         }
@@ -65,13 +67,24 @@ def async_register_moneymanager_ws(hass: HomeAssistant, websocket_api: Any) -> N
         tx_id = str(msg.get("id") or "").strip() or (
             f"man_{msg['date'][:10]}_{int(raw_amt * 100)}_{len(hub.history_store.get_all_transactions())}"
         )
+        account = str(msg.get("account") or "Bargeld").strip() or "Bargeld"
+        payment_method = str(msg.get("payment_method") or account).strip() or account
+        note = str(msg.get("note") or "").strip()
+        detail = str(msg.get("detail") or "").strip()
+        purpose = str(
+            msg.get("purpose")
+            or (f"{note} ({detail})".strip(" ()") if detail else note)
+        )
         tx = {
             "id": tx_id,
             "date": str(msg["date"])[:10],
             "amount": round(signed_amt, 2),
-            "applicant_name": str(msg.get("note") or msg.get("category") or "Manual"),
-            "purpose": str(msg.get("purpose") or msg.get("note") or ""),
-            "account_id": f"manual:{msg.get('account') or 'cash'}",
+            "applicant_name": note or str(msg.get("category") or "Manual"),
+            "purpose": purpose,
+            "account_id": f"manual:{account}",
+            "payment_method": payment_method,
+            "note": note,
+            "detail": detail,
             "source": "manual",
             "mm_category": str(msg.get("category") or "Other"),
             "is_internal": msg["tx_type"] == "transfer",

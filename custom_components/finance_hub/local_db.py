@@ -11,7 +11,11 @@ from typing import Any
 
 from homeassistant.core import HomeAssistant
 
-from .analytics import categorize_transaction, is_internal_transfer
+from .analytics import (
+    categorize_transaction,
+    extract_payment_method,
+    is_internal_transfer,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -57,7 +61,8 @@ SQLITE_SCHEMA = (
         applicant_name TEXT DEFAULT '',
         category TEXT DEFAULT 'Other',
         is_internal INTEGER DEFAULT 0,
-        source TEXT DEFAULT 'fints'
+        source TEXT DEFAULT 'fints',
+        payment_method TEXT DEFAULT ''
     )
     """,
     "CREATE INDEX IF NOT EXISTS idx_tx_date ON fints_transactions (tx_date)",
@@ -113,6 +118,11 @@ def _open_sqlite(db_path: str) -> sqlite3.Connection:
     conn = sqlite3.connect(db_path, timeout=10)
     for stmt in SQLITE_SCHEMA:
         conn.execute(stmt)
+    cols = {str(r[1]) for r in conn.execute("PRAGMA table_info(fints_transactions)")}
+    if "payment_method" not in cols:
+        conn.execute(
+            "ALTER TABLE fints_transactions ADD COLUMN payment_method TEXT DEFAULT ''"
+        )
     return conn
 
 
@@ -243,6 +253,7 @@ def _sync_local_history_sync(
                 categorize_transaction(tx, category_rules)[:64],
                 1 if is_internal_transfer(tx, own_ibans, own_names) else 0,
                 str(tx.get("source") or "fints")[:32],
+                extract_payment_method(tx)[:64],
             )
             for tx in transactions
             if tx.get("id") and tx.get("date")
@@ -252,10 +263,12 @@ def _sync_local_history_sync(
                 """
                 INSERT INTO fints_transactions
                     (tx_id, account_id, tx_date, amount, currency, purpose,
-                     applicant_name, category, is_internal, source)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     applicant_name, category, is_internal, source, payment_method)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(tx_id) DO UPDATE SET
-                    category=excluded.category, is_internal=excluded.is_internal
+                    category=excluded.category,
+                    is_internal=excluded.is_internal,
+                    payment_method=excluded.payment_method
                 """,
                 tx_rows,
             )
@@ -344,7 +357,7 @@ def _load_local_history_sync(db_path: str) -> dict[str, Any]:
             "asset_overrides": {},
         }
         for row in conn.execute(
-            "SELECT tx_id, account_id, tx_date, amount, currency, purpose, applicant_name, category, source FROM fints_transactions"
+            "SELECT tx_id, account_id, tx_date, amount, currency, purpose, applicant_name, category, source, payment_method FROM fints_transactions"
         ):
             tx_id = str(row[0])
             out["transactions"][tx_id] = {
@@ -357,6 +370,7 @@ def _load_local_history_sync(db_path: str) -> dict[str, Any]:
                 "applicant_name": str(row[6] or ""),
                 "category": str(row[7] or "Other"),
                 "source": str(row[8] or "fints"),
+                "payment_method": str(row[9] or "") if len(row) > 9 else "",
             }
         for row in conn.execute(
             "SELECT snapshot_date, net_worth, total_cash, total_depot, etfs_total, stocks_total, crypto_total FROM fints_snapshots"

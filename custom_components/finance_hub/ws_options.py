@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 import voluptuous as vol
 
 from .const import (
+    CONF_AMORTIZE_ANNUAL_IN_STATS,
     CONF_CONNECTION_TYPE,
     CONF_DESTATIS_API_TOKEN,
     CONF_DISCOVER_TRADEREPUBLIC,
@@ -127,6 +128,9 @@ def _serialize_hub_entry(hass: HomeAssistant, entry: Any) -> dict[str, Any]:
                 or DEFAULT_MACRO_SCAN_INTERVAL_DAYS
             ),
             CONF_FF_BACKFILL_ENABLED: bool(opts.get(CONF_FF_BACKFILL_ENABLED, False)),
+            CONF_AMORTIZE_ANNUAL_IN_STATS: bool(
+                opts.get(CONF_AMORTIZE_ANNUAL_IN_STATS, False)
+            ),
         },
     }
 
