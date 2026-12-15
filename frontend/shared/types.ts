@@ -1,5 +1,6 @@
 export interface HassLike {
   callWS<T = unknown>(msg: Record<string, unknown>): Promise<T>;
+  callApi?<T = unknown>(method: string, path: string, data?: Record<string, unknown>): Promise<T>;
   callService?(
     domain: string,
     service: string,

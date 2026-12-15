@@ -3,10 +3,24 @@ import { customElement, property, state } from "lit/decorators.js";
 import type { CopilotSnapshot, HassLike, PositionItem, XRayDimensionItem } from "../../shared/types";
 import { fmtDate, fmtEur, fmtPct, infoTip, renderDonutChart, renderHorizontalBars, renderIncomeExpenseBars, renderNetWorthChart, renderTwrorChart, sliceSnapshots } from "./charts";
 import { type Lang, resolveLang, tr } from "./i18n";
-import { type HaNavItem, renderHaNav, renderHaTopBar } from "./ha-panel-shell";
+import repoMeta from "virtual:ha-repo-meta";
+import {
+  type AboutViewState,
+  type ConfigViewState,
+  type HaNavItem,
+  fetchOpenGitHubIssues,
+  loadIntegrationOptionsFlow,
+  renderAboutView,
+  renderConfigView,
+  renderHaNav,
+  renderHaTopBar,
+  renderSkeletonCards,
+  renderSkeletonRows,
+  submitIntegrationOptionsFlow,
+} from "../../shared/ha-ui";
 import { panelStyles } from "./styles";
 
-type TabId = "overview" | "banking" | "portfolio" | "cash" | "cashflow" | "accounts";
+type TabId = "overview" | "banking" | "portfolio" | "cash" | "cashflow" | "accounts" | "system";
 type RangeId = "7D" | "30D" | "90D" | "YTD" | "1Y" | "MAX";
 type XRayDim = "regions" | "countries" | "sectors" | "currencies" | "top_holdings";
 type SortKey = "value" | "pnl" | "pnl_pct" | "name";
@@ -29,6 +43,12 @@ export class FinTSCopilotPanel extends LitElement {
   @property({ attribute: false }) public hass?: HassLike;
   @property({ type: Boolean }) public narrow = false;
   @state() private _tab: TabId = "overview";
+  @state() private _sysTab: "config" | "about" = "config";
+  @state() private _about: AboutViewState = {
+    subTab: "overview",
+    readmeSectionId: repoMeta.readmeSections[0]?.id ?? "overview",
+  };
+  @state() private _cfg: ConfigViewState = { values: {} };
   @state() private _range: RangeId = "90D";
   @state() private _hoverIdx: number | null = null;
   @state() private _snap?: CopilotSnapshot;
@@ -2554,9 +2574,53 @@ export class FinTSCopilotPanel extends LitElement {
     `;
   }
 
+  private _openSystem(sub: "config" | "about" = "config"): void {
+    this._tab = "system";
+    this._sysTab = sub;
+    if (sub === "config" && this.hass?.callApi && !this._cfg.entries && !this._cfg.loading) {
+      void this._loadConfig();
+    }
+    if (sub === "about" && this._about.subTab === "issues" && !this._about.issues && !this._about.issuesLoading) {
+      void this._loadIssues();
+    }
+  }
+
+  private async _loadConfig(entryId?: string): Promise<void> {
+    if (!this.hass?.callApi) return;
+    this._cfg = { ...this._cfg, loading: true, error: "", savedMsg: "" };
+    try {
+      const patch = await loadIntegrationOptionsFlow(this.hass as Required<Pick<HassLike, "callApi">>, repoMeta.domain, entryId);
+      this._cfg = { ...this._cfg, ...patch };
+    } catch (err) {
+      this._cfg = { ...this._cfg, loading: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
+  private async _saveConfig(): Promise<void> {
+    const flowId = this._cfg.flow?.flow_id;
+    if (!this.hass?.callApi || !flowId) return;
+    this._cfg = { ...this._cfg, saving: true, error: "", savedMsg: "" };
+    try {
+      await submitIntegrationOptionsFlow(this.hass as Required<Pick<HassLike, "callApi">>, flowId, this._cfg.values);
+      this._cfg = { ...this._cfg, saving: false, savedMsg: "Options saved." };
+    } catch (err) {
+      this._cfg = { ...this._cfg, saving: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
+  private async _loadIssues(): Promise<void> {
+    this._about = { ...this._about, issuesLoading: true, issuesError: "" };
+    try {
+      const issues = await fetchOpenGitHubIssues(repoMeta.githubRepo);
+      this._about = { ...this._about, issues, issuesLoading: false };
+    } catch (err) {
+      this._about = { ...this._about, issuesLoading: false, issuesError: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
   render() {
     const lang = this._lang();
-    const tabs: Array<HaNavItem<TabId>> = [
+    const tabs: Array<HaNavItem<Exclude<TabId, "system">>> = [
       { id: "overview", label: tr(lang, "tab_overview"), icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>` },
       { id: "banking", label: tr(lang, "tab_banking"), shortLabel: "Banking", icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M20 4H4c-1.11 0-1.99.89-1.99 2L2 18c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V6c0-1.11-.89-2-2-2zm0 14H4v-6h16v6zm0-10H4V6h16v2z"/></svg>` },
       { id: "portfolio", label: tr(lang, "tab_portfolio"), shortLabel: "Portfolio", icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M11 2v20c-5.07-.5-9-4.79-9-10s3.93-9.5 9-10zm2.03 0v8.99H22c-.47-4.74-4.24-8.52-8.97-8.99zm0 11.01V22c4.74-.47 8.5-4.25 8.97-8.99h-8.97z"/></svg>` },
@@ -2647,26 +2711,61 @@ export class FinTSCopilotPanel extends LitElement {
         showBack: this._tab !== "overview",
         onBack: () => (this._tab = "overview"),
       })}
-      ${renderHaNav(tabs, this._tab, (id) => (this._tab = id), "Finance & Banking Hub sections")}
       <div class="ha-content">
-        ${this._snap ? this._renderFilterBar() : ""}
-
-        ${!this._snap
-          ? this._busy
-            ? this._renderSkeleton()
-            : html`<div class="card"><div class="empty">Waiting for Home Assistant Finance Hub...</div></div>`
-          : this._tab === "overview"
-            ? this._renderOverview()
-            : this._tab === "banking"
-              ? this._renderBankingApp()
-              : this._tab === "portfolio"
-              ? this._renderPortfolio()
-              : this._tab === "cash"
-                ? this._renderCashHub()
-                : this._tab === "cashflow"
-                  ? this._renderCashflow()
-                  : this._renderAccounts()}
+        ${this._tab === "system"
+          ? html`
+              <div class="ha-subtabs">
+                <button class="ha-subtab ${this._sysTab === "config" ? "active" : ""}" @click=${() => this._openSystem("config")}>
+                  Integration Config
+                </button>
+                <button class="ha-subtab ${this._sysTab === "about" ? "active" : ""}" @click=${() => this._openSystem("about")}>
+                  About & README
+                </button>
+              </div>
+              ${this._sysTab === "config"
+                ? renderConfigView(
+                    repoMeta.domain,
+                    this._cfg,
+                    (k, v) => (this._cfg = { ...this._cfg, values: { ...this._cfg.values, [k]: v } }),
+                    () => void this._saveConfig(),
+                    (eid) => void this._loadConfig(eid),
+                  )
+                : renderAboutView(
+                    repoMeta,
+                    this._about,
+                    (patch) => {
+                      this._about = { ...this._about, ...patch };
+                      if (patch.subTab === "issues" && !this._about.issues && !this._about.issuesLoading) {
+                        void this._loadIssues();
+                      }
+                    },
+                    () => void this._loadIssues(),
+                  )}
+            `
+          : html`
+              ${this._snap ? this._renderFilterBar() : ""}
+              ${!this._snap
+                ? this._busy
+                  ? html`<div class="ha-tab-enter">${renderSkeletonCards(4, 92)}${renderSkeletonRows(3, 120)}</div>`
+                  : html`<div class="card"><div class="empty">Waiting for Home Assistant Finance Hub...</div></div>`
+                : html`<div class="ha-tab-enter">${this._tab === "overview"
+                    ? this._renderOverview()
+                    : this._tab === "banking"
+                      ? this._renderBankingApp()
+                      : this._tab === "portfolio"
+                        ? this._renderPortfolio()
+                        : this._tab === "cash"
+                          ? this._renderCashHub()
+                          : this._tab === "cashflow"
+                            ? this._renderCashflow()
+                            : this._renderAccounts()}</div>`}
+            `}
       </div>
+      ${renderHaNav(tabs, this._tab === "system" ? "overview" : this._tab, (id) => (this._tab = id), "Finance & Banking Hub sections", {
+        active: this._tab === "system",
+        label: "Config & About",
+        onClick: () => this._openSystem(this._sysTab),
+      })}
       ${this._renderDetailModal()}
       ${this._renderPwaModal()}
       ${this._error || this._msg

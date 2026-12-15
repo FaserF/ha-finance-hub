@@ -1,8 +1,12 @@
 import { css } from "lit";
-import { haPanelShellStyles } from "./ha-panel-shell";
+import { haAboutStyles, haConfigStyles, haPanelShellStyles, haUiPrimitiveStyles, haUiTokens } from "../../shared/ha-ui";
 
 export const panelStyles = [
+  haUiTokens,
   haPanelShellStyles,
+  haUiPrimitiveStyles,
+  haAboutStyles,
+  haConfigStyles,
   css`
   :host {
     --cyan: #06b6d4;
@@ -20,9 +24,15 @@ export const panelStyles = [
   button.sm.active { background: var(--accent); color: var(--accent-fg, #fff); border-color: transparent; font-weight: 600; }
 
   .card {
-    background: var(--surface); border: 1px solid var(--border);
-    border-radius: var(--card-radius, 12px); padding: 16px; margin-bottom: 12px;
-    box-shadow: var(--ha-card-box-shadow, none);
+    background: var(--ha-ui-glass-bg);
+    border: 1px solid var(--ha-ui-glass-border);
+    border-radius: var(--card-radius, 14px);
+    padding: 16px;
+    margin-bottom: 12px;
+    box-shadow: var(--ha-ui-glass-highlight), var(--ha-card-box-shadow, 0 4px 18px rgba(0, 0, 0, 0.08));
+    backdrop-filter: var(--ha-ui-glass-blur);
+    -webkit-backdrop-filter: var(--ha-ui-glass-blur);
+    transition: transform var(--ha-ui-spring-fast), border-color 180ms ease;
   }
   .card-head {
     display: flex; flex-wrap: wrap; justify-content: space-between;
@@ -35,7 +45,20 @@ export const panelStyles = [
     .grid { grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 12px; margin-bottom: 14px; }
     .grid-2 { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; margin-bottom: 14px; }
   }
-  .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; }
+  .kpi {
+    background: var(--ha-ui-glass-bg);
+    border: 1px solid var(--ha-ui-glass-border);
+    border-radius: 14px;
+    padding: 14px 16px;
+    box-shadow: var(--ha-ui-glass-highlight);
+    backdrop-filter: var(--ha-ui-glass-blur);
+    -webkit-backdrop-filter: var(--ha-ui-glass-blur);
+    transition: transform var(--ha-ui-spring-fast), border-color 180ms ease;
+  }
+  .kpi:hover {
+    border-color: color-mix(in srgb, var(--accent) 36%, var(--ha-ui-glass-border));
+    transform: translate3d(0, -1px, 0);
+  }
   .k { font-size: 0.76rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; }
   .v { font-size: 1.28rem; font-weight: 700; margin-top: 4px; letter-spacing: -0.02em; }
   .v-sub { font-size: 0.78rem; color: var(--muted); margin-top: 3px; }
@@ -116,7 +139,10 @@ export const panelStyles = [
   .filter-bar {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
     gap: 10px; padding: 10px 14px; margin-bottom: 14px;
-    background: var(--surface); border: 1px solid var(--border); border-radius: 13px;
+    background: var(--ha-ui-glass-bg); border: 1px solid var(--ha-ui-glass-border);
+    border-radius: 14px;
+    backdrop-filter: var(--ha-ui-glass-blur);
+    -webkit-backdrop-filter: var(--ha-ui-glass-blur);
   }
   .filter-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .filter-label {
@@ -153,13 +179,18 @@ export const panelStyles = [
   }
   .touch-legend:active, button:active { transform: scale(0.98); }
   .pwa-modal-backdrop {
-    position: fixed; inset: 0; z-index: 90; background: rgba(0, 0, 0, 0.55);
+    position: fixed; inset: 0; z-index: 90; background: rgba(0, 0, 0, 0.56);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
     display: flex; align-items: flex-end; justify-content: center; padding: 16px;
     padding-bottom: max(16px, env(safe-area-inset-bottom));
   }
   .pwa-modal {
-    width: 100%; max-width: 460px; background: var(--surface); border: 1px solid var(--border);
-    border-radius: 16px; padding: 18px; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
+    width: 100%; max-width: 460px; background: var(--ha-ui-glass-elevated);
+    border: 1px solid var(--ha-ui-glass-border);
+    border-radius: 16px; padding: 18px;
+    box-shadow: var(--ha-ui-glass-highlight), var(--ha-ui-shadow-float);
+    backdrop-filter: var(--ha-ui-glass-blur); -webkit-backdrop-filter: var(--ha-ui-glass-blur);
+    animation: ha-modal-in 240ms var(--ha-ui-spring) both;
   }
   @media (min-width: 640px) {
     .pwa-modal-backdrop { align-items: center; }
@@ -185,8 +216,11 @@ export const panelStyles = [
   }
   .detail-modal {
     width: 100%; max-width: 680px; max-height: 86vh; overflow-y: auto;
-    background: var(--surface); border: 1px solid var(--border);
-    border-radius: 16px; padding: 18px; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
+    background: var(--ha-ui-glass-elevated); border: 1px solid var(--ha-ui-glass-border);
+    border-radius: 16px; padding: 18px;
+    box-shadow: var(--ha-ui-glass-highlight), var(--ha-ui-shadow-float);
+    backdrop-filter: var(--ha-ui-glass-blur); -webkit-backdrop-filter: var(--ha-ui-glass-blur);
+    animation: ha-modal-in 240ms var(--ha-ui-spring) both;
   }
 `,
 ];

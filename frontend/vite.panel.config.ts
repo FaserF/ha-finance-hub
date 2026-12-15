@@ -1,5 +1,6 @@
 import { defineConfig } from "vite";
 import { compression } from "vite-plugin-compression2";
+import { haRepoMetaPlugin } from "./shared/vite-repo-meta.ts";
 
 export default defineConfig({
   base: "./",
@@ -11,6 +12,7 @@ export default defineConfig({
     rollupOptions: { output: { chunkFileNames: "chunks/[name]-[hash].js" } }
   },
   plugins: [
+    haRepoMetaPlugin(),
     compression({ algorithm: "gzip", exclude: [/\.(br|gz)$/] }),
     compression({ algorithm: "brotliCompress", exclude: [/\.(br|gz)$/] })
   ]
