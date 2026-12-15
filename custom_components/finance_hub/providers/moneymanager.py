@@ -361,27 +361,36 @@ class MoneyManagerApiClient:
             try:
                 session = await self._get_session()
                 cookies = {"sessionid": self._session_id} if self._session_id else {}
-                async with asyncio.timeout(6):
-                    async with session.get(
-                        f"{self.base_url}/moneyBook/getDataByPeriod",
-                        params={
-                            "startDate": start_date,
-                            "endDate": end_date,
-                            "mbid": mbid,
-                            "start": "0",
-                            "limit": "200",
-                        },
-                        headers={"User-Agent": "HomeAssistant-FinanceHub/1.0"},
-                        cookies=cookies,
-                    ) as resp:
-                        if resp.status == 200:
+                hist_start = "2015-01-01"
+                offset = 0
+                while offset < 25000:
+                    async with asyncio.timeout(10):
+                        async with session.get(
+                            f"{self.base_url}/moneyBook/getDataByPeriod",
+                            params={
+                                "startDate": hist_start,
+                                "endDate": end_date,
+                                "mbid": mbid,
+                                "start": str(offset),
+                                "limit": "5000",
+                            },
+                            headers={"User-Agent": "HomeAssistant-FinanceHub/1.0"},
+                            cookies=cookies,
+                        ) as resp:
+                            if resp.status != 200:
+                                break
                             xml_text = await resp.text(
                                 encoding="utf-8", errors="replace"
                             )
                             root = ET.fromstring(xml_text)
-                            for row in root.findall("row"):
-                                item = {child.tag: child.text for child in row}
-                                transactions.append(item)
+                            batch = [
+                                {child.tag: child.text for child in row}
+                                for row in root.findall("row")
+                            ]
+                            transactions.extend(batch)
+                            if len(batch) < 5000:
+                                break
+                            offset += 5000
             except (TimeoutError, aiohttp.ClientError, ET.ParseError) as err:
                 _LOGGER.debug("MoneyManager XML transactions failed: %s", err)
 
