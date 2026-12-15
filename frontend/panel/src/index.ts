@@ -2011,31 +2011,77 @@ export class FinTSCopilotPanel extends LitElement {
   private _renderPwaModal() {
     if (!this._pwaModalOpen) return nothing;
     const directUrl = `${window.location.origin}/finance-hub?standalone=1`;
+    const haDeepLink = "homeassistant://navigate/finance-hub";
+    const lang = this._lang();
     return html`
       <div class="pwa-modal-backdrop" @click=${() => (this._pwaModalOpen = false)}>
         <div class="pwa-modal" @click=${(e: Event) => e.stopPropagation()}>
           <div class="card-head">
-            <h3 class="card-title">Finance Hub App / PWA Shortcut</h3>
+            <h3 class="card-title">${lang === "de" ? "Finance Hub App & Shortcut" : "Finance Hub App & Shortcut"}</h3>
             <button class="sm" @click=${() => (this._pwaModalOpen = false)}>✕</button>
           </div>
-          <p class="sub" style="margin-bottom:10px;line-height:1.4;">
-            Home Assistant already registers a root PWA on <code>/</code>. Use a direct Home-Screen shortcut below to launch <strong>Finance &amp; Banking Hub</strong> standalone on <code>/finance-hub</code>:
-          </p>
-          <ul class="sub" style="padding-left:18px;margin:0 0 12px 0;line-height:1.5;">
-            <li><strong>Android (Chrome):</strong> Menu (⋮) → <em>Add to Home screen</em> → <em>Create shortcut</em> while on this page.</li>
-            <li><strong>iOS (Safari):</strong> Share (↑) → <em>Add to Home Screen</em> (uses our sub-scope manifest).</li>
-            <li><strong>Desktop (Chrome/Edge):</strong> Menu → <em>Cast, save, and share</em> → <em>Create shortcut…</em></li>
-          </ul>
-          <div style="display:flex;gap:8px;align-items:center;">
-            <input readonly .value=${directUrl} style="flex:1;font-size:12px;" />
-            <button class="primary sm" @click=${async () => {
+          <div class="form-stack" style="gap:10px;">
+            <button class="primary" @click=${async () => {
+              if (this._installPrompt) {
+                await this._installPrompt.prompt();
+                this._installPrompt = null;
+                this._pwaModalOpen = false;
+              } else {
+                try {
+                  await navigator.clipboard.writeText(directUrl);
+                } catch { /* ignore */ }
+                this._setToast(
+                  lang === "de"
+                    ? "URL kopiert! Chrome (⋮ → Zum Startbildschirm) oder Safari (Teilen → Zum Home-Bildschirm) nutzen."
+                    : "URL copied! Use Chrome (⋮ → Add to Home screen) or Safari (Share → Add to Home Screen).",
+                );
+              }
+            }}>
+              📱 ${lang === "de" ? "Als Homescreen Shortcut (Browser PWA)" : "Add as Homescreen Shortcut (Browser PWA)"}
+            </button>
+
+            <button class="sm" style="text-align:left;padding:10px 12px;" @click=${async () => {
               try {
                 await navigator.clipboard.writeText(directUrl);
-                this._setToast("Direct /finance-hub URL copied.");
+              } catch { /* ignore */ }
+              this._setToast(
+                lang === "de"
+                  ? "Für eigene PWA ohne HA-Scope: eigene Subdomain/Port auf /finance-hub?standalone=1 mit HA-Login proxyn."
+                  : "For an isolated PWA without HA scope: proxy a separate subdomain/port to /finance-hub?standalone=1 with HA login.",
+              );
+            }}>
+              🌐 ${lang === "de" ? "Separater Externer Port / Subdomain + HA Login" : "External Port / Subdomain + HA Login"}
+            </button>
+
+            <button class="sm" style="text-align:left;padding:10px 12px;" @click=${async () => {
+              try {
+                await navigator.clipboard.writeText(haDeepLink);
+              } catch { /* ignore */ }
+              window.location.href = haDeepLink;
+              this._setToast(
+                lang === "de"
+                  ? "HA App Deep-Link kopiert (homeassistant://navigate/finance-hub) — als Android/iOS Launcher-Widget nutzbar."
+                  : "HA App deep-link copied (homeassistant://navigate/finance-hub) for Android/iOS launcher shortcut.",
+              );
+            }}>
+              ⚡ ${lang === "de" ? "HA App Deep-Link Shortcut (ohne Browser)" : "HA App Deep-Link Shortcut (Native)"}
+            </button>
+          </div>
+          <p class="sub" style="margin-top:10px;line-height:1.4;">
+            ${lang === "de"
+              ? "Hinweis: Web-Apps können wie Telegram Mini Apps keinen Homescreen-Icon-Dialog ohne Browser/OS-Menü erzwingen, da HA bereits eine Root-PWA auf / registriert. Mit eigener Subdomain/Port oder dem HA Deep-Link startet der Hub direkt eigenständig."
+              : "Note: Unlike native apps (Telegram), browsers cannot bypass the OS Add-to-Home-Screen prompt while HA owns /. Use a dedicated subdomain/port or the HA deep-link for a direct standalone launch."}
+          </p>
+          <div style="display:flex;gap:8px;align-items:center;margin-top:8px;">
+            <input readonly .value=${directUrl} style="flex:1;font-size:12px;" />
+            <button class="sm" @click=${async () => {
+              try {
+                await navigator.clipboard.writeText(directUrl);
+                this._setToast(lang === "de" ? "URL kopiert." : "URL copied.");
               } catch {
                 this._setToast("Copy URL from input box.");
               }
-            }}>Copy URL</button>
+            }}>Copy</button>
           </div>
         </div>
       </div>
