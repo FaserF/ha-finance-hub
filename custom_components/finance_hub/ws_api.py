@@ -232,7 +232,7 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
                     }
                 )
 
-        snapshots = hub.history_store.get_recent_snapshots(365)
+        snapshots = hub.history_store.get_recent_snapshots(3650)
         raw_txs = (
             data.get("transactions") or hub.history_store.get_all_transactions()
         )[:200]

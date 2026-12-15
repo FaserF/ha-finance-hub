@@ -375,6 +375,19 @@ export class FinTSCopilotPanel extends LitElement {
       ? Math.max(1, Math.round((new Date(slice[slice.length - 1].date).getTime() - new Date(slice[0].date).getTime()) / 86400000))
       : 0;
     const rangeTargetDays: Record<RangeId, number> = { "7D": 7, "30D": 30, "90D": 90, YTD: 365, "1Y": 365, MAX: 0 };
+    const cutoffIso = (() => {
+      if (this._range === "MAX") return "";
+      const now = new Date();
+      if (this._range === "YTD") return `${now.getFullYear()}-01-01`;
+      const days = rangeTargetDays[this._range] || 90;
+      return new Date(now.getTime() - days * 86400000).toISOString().slice(0, 10);
+    })();
+    const rangeTxs = (this._snap?.transactions ?? []).filter(
+      (t) => !t.is_internal && (!cutoffIso || String(t.date || "") >= cutoffIso),
+    );
+    const rangeInc = rangeTxs.filter((t) => Number(t.amount || 0) > 0).reduce((s, t) => s + Number(t.amount || 0), 0);
+    const rangeExp = rangeTxs.filter((t) => Number(t.amount || 0) < 0).reduce((s, t) => s + Math.abs(Number(t.amount || 0)), 0);
+    const rangeSavingsPct = rangeInc > 0 ? ((rangeInc - rangeExp) / rangeInc) * 100 : 0;
     const locale = this.hass?.locale?.language || "de-DE";
     const rangeLabel = spanDays > 0 && rangeTargetDays[this._range] > spanDays
       ? `${spanDays}D (seit ${fmtDate(slice[0].date, locale)})`
@@ -401,7 +414,7 @@ export class FinTSCopilotPanel extends LitElement {
             ${(["7D", "30D", "90D", "YTD", "1Y", "MAX"] as RangeId[]).map(
               (r) => {
                 const tooLong = pts.length > 1 && rangeTargetDays[r] > pts.length;
-                return html`<button class="sm ${this._range === r ? "active" : ""}" style=${tooLong ? "opacity:0.55" : ""} title=${tooLong ? `Only ${pts.length} days of snapshot history available so far` : r} @click=${() => { this._range = r; this._hoverIdx = null; }}>${r}</button>`;
+                return html`<button class="sm ${this._range === r ? "active" : ""}" style=${tooLong ? "opacity:0.55" : ""} title=${tooLong ? `Only ${pts.length} days of snapshot history available so far` : r} @click=${() => { this._range = r; this._kpiRange = r; this._hoverIdx = null; }}>${r}</button>`;
               },
             )}
           </div>
@@ -418,14 +431,14 @@ export class FinTSCopilotPanel extends LitElement {
           </div>
         </div>
         <div class="kpi">
-          <div class="k">${tr(resolveLang(this.hass?.locale?.language), "cash_liquidity")} ${infoTip("Sum of all deduplicated Giro, Tagesgeld, Festgeld, and broker settlement accounts. Annual interest is estimated from configured/ECB rates.")}</div>
-          <div class="v">${fmtEur(cashVal, 2)}</div>
-          <div class="v-sub">Est. Interest: ${fmtEur(p?.expected_annual_interest, 2)}/yr</div>
+          <div class="k">Cashflow (${this._range}) ${infoTip("Net external cashflow and savings rate calculated across transactions in the selected time range.")}</div>
+          <div class="v ${rangeInc - rangeExp < 0 ? "neg" : "pos"}">${fmtEur(rangeInc - rangeExp, 0)}</div>
+          <div class="v-sub">In: ${fmtEur(rangeInc, 0)} · Out: ${fmtEur(rangeExp, 0)} (${rangeSavingsPct.toFixed(1)}% saved)</div>
         </div>
         <div class="kpi">
-          <div class="k">CAGR / TWROR ${infoTip("Annualized growth rate (CAGR, >=30d snapshots) or Time-Weighted Return (TWROR) / cost-basis return (IZF). 1Y Vol is annualized daily return volatility.")}</div>
-          <div class="v">${risk?.cagr_pct != null ? fmtPct(risk.cagr_pct) : risk?.twror_pct != null ? fmtPct(risk.twror_pct) : "—"}</div>
-          <div class="v-sub">1Y Vol: ${risk?.volatility_1y_pct != null ? `${risk.volatility_1y_pct.toFixed(1)}%` : "—"}</div>
+          <div class="k">CAGR / ${this._range} Return ${infoTip("Annualized growth rate (CAGR) or period return in the selected range. 1Y Vol is annualized daily return volatility.")}</div>
+          <div class="v">${slice.length >= 2 ? fmtPct(deltaPct) : risk?.cagr_pct != null ? fmtPct(risk.cagr_pct) : risk?.twror_pct != null ? fmtPct(risk.twror_pct) : "—"}</div>
+          <div class="v-sub">${risk?.cagr_pct != null ? `CAGR: ${fmtPct(risk.cagr_pct)} · ` : ""}1Y Vol: ${risk?.volatility_1y_pct != null ? `${risk.volatility_1y_pct.toFixed(1)}%` : "—"}</div>
         </div>
         <div class="kpi">
           <div class="k">Sharpe / Max DD ${infoTip("Sharpe Ratio = (Return - ECB Deposit Rate) / Volatility. Max Drawdown is the largest peak-to-trough depot drop in stored snapshots.")}</div>

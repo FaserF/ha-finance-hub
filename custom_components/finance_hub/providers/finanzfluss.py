@@ -106,6 +106,38 @@ class FinanzflussClient:
             "/v1/cashFlowAnalytics/summary?granularity=month", ff_tok, wapi_tok
         )
         ex_raw = await self._get("/v3/exemptionOrders", ff_tok, wapi_tok)
+        perf_raw = await self._get(
+            "/v3/investments/performance?timeframe=max", ff_tok, wapi_tok
+        )
+        wealth_raw = await self._get("/v1/wealth/history", ff_tok, wapi_tok)
+
+        history_points: list[dict[str, Any]] = []
+        for raw_hist in (wealth_raw, perf_raw):
+            if not isinstance(raw_hist, (dict, list)):
+                continue
+            pts = (
+                raw_hist
+                if isinstance(raw_hist, list)
+                else (
+                    raw_hist.get("history")
+                    or raw_hist.get("data")
+                    or raw_hist.get("points")
+                    or raw_hist.get("values")
+                    or []
+                )
+            )
+            if isinstance(pts, list) and pts:
+                for pt in pts:
+                    if not isinstance(pt, dict):
+                        continue
+                    dt = str(pt.get("date") or pt.get("timestamp") or "")[:10]
+                    val = pt.get("netWorth") or pt.get("totalValue") or pt.get("value")
+                    if dt and val is not None:
+                        history_points.append(
+                            {"date": dt, "net_worth": round(float(val), 2)}
+                        )
+                if history_points:
+                    break
 
         raw_accounts = (
             acc_raw
@@ -220,6 +252,7 @@ class FinanzflussClient:
             "exemption_used": round(ex_used, 2),
             "accounts": accounts,
             "positions": positions,
+            "history_points": history_points,
         }
 
 
