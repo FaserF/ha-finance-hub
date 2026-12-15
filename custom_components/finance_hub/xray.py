@@ -504,8 +504,43 @@ class FinTSXRayEngine:
                     else "Hoch (>35%)"
                 )
                 vol_buckets.append((p, {**m, "vol_bucket": {bucket: 100.0}}, v))
+
+            # Aggregate top underlying holdings across ETFs + direct stocks
+            holding_buckets: dict[str, float] = {}
+            ter_num = 0.0
+            ter_den = 0.0
+            for p, m, v in scope_items:
+                if m.get("ter") is not None:
+                    ter_num += v * float(m["ter"])
+                    ter_den += v
+                th = m.get("top_holdings") or []
+                if th and str(p.get("asset_class") or "").lower() == "etf":
+                    for h in th:
+                        hn = str(h.get("name") or "").strip()
+                        hw = float(h.get("weight_pct") or 0.0)
+                        if hn and hw > 0:
+                            holding_buckets[hn] = holding_buckets.get(hn, 0.0) + (
+                                v * hw / 100.0
+                            )
+                else:
+                    pn = str(p.get("name") or p.get("isin") or "").strip()
+                    if pn:
+                        holding_buckets[pn] = holding_buckets.get(pn, 0.0) + v
+            top_holdings_out = [
+                {
+                    "name": name,
+                    "value": round(val, 2),
+                    "weight_pct": round((val / tot * 100.0) if tot > 0 else 0.0, 2),
+                }
+                for name, val in sorted(
+                    holding_buckets.items(), key=lambda x: x[1], reverse=True
+                )[:10]
+            ]
+
             return {
                 "total_value": round(tot, 2),
+                "weighted_ter": round(ter_num / ter_den, 2) if ter_den > 0 else None,
+                "top_holdings": top_holdings_out,
                 "asset_classes": self._aggregate_dim(
                     [
                         (p, {**m, "ac": {m["asset_class_label"]: 100.0}}, v)
@@ -526,14 +561,28 @@ class FinTSXRayEngine:
             sub = [
                 t
                 for t in enriched
-                if str(t[0].get("source") or t[0].get("bank_name") or "Depot") == dep
+                if str(
+                    t[0].get("broker")
+                    or t[0].get("source")
+                    or t[0].get("bank_name")
+                    or "Depot"
+                )
+                == dep
             ]
             by_depot[dep] = _build_scope(sub)
 
         perf = self._compute_performance_risk(positions, snapshots, ecb_deposit_rate)
+        all_scope = by_depot["all"]
         return {
             "enabled": True,
             "depots": ["all", *sorted(depots)],
             "by_depot": by_depot,
+            "weighted_ter": all_scope.get("weighted_ter"),
+            "top_holdings": all_scope.get("top_holdings", []),
+            "regions": all_scope.get("regions", []),
+            "countries": all_scope.get("countries", []),
+            "sectors": all_scope.get("sectors", []),
+            "currencies": all_scope.get("currencies", []),
+            "asset_classes": all_scope.get("asset_classes", []),
             "performance": perf,
         }

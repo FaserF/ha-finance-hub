@@ -320,7 +320,12 @@ def compute_portfolio_analytics(
                 acc_name, broker, str(ext_acc.get("account_category") or "")
             )
             rate, rate_src = resolve_account_interest_rate(
-                acc_name, broker, ext_acc.get("interest_rate"), ecb_deposit_rate
+                acc_name,
+                broker,
+                ext_acc.get("interest_rate"),
+                ecb_deposit_rate,
+                iban=str(ext_acc.get("iban") or ""),
+                rate_overrides=interest_rate_overrides,
             )
             cash_accounts.append(
                 {
@@ -353,7 +358,12 @@ def compute_portfolio_analytics(
             acc_name = str(acc.get("name") or acc.get("id") or "Manual")
             cat = classify_cash_account_type(acc_name, "Manual", acc_type)
             rate, rate_src = resolve_account_interest_rate(
-                acc_name, "Manual", acc.get("interest_rate"), ecb_deposit_rate
+                acc_name,
+                "Manual",
+                acc.get("interest_rate"),
+                ecb_deposit_rate,
+                iban=str(acc.get("iban") or ""),
+                rate_overrides=interest_rate_overrides,
             )
             cash_accounts.append(
                 {
@@ -386,6 +396,10 @@ def compute_portfolio_analytics(
     for pos in positions:
         asset_cls = classify_asset(pos, asset_overrides)
         pos["asset_class"] = asset_cls
+        if not pos.get("logo_url"):
+            isin = str(pos.get("isin") or "").strip().upper()
+            if len(isin) == 12 and isin[:2].isalpha():
+                pos["logo_url"] = f"https://assets.parqet.com/logos/isin/{isin}"
         by_class[asset_cls].append(pos)
         by_broker[pos["broker"]] += float(pos.get("market_value") or 0.0)
         total_invested += float(pos.get("invested") or 0.0)

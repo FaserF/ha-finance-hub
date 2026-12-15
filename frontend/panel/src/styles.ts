@@ -168,5 +168,25 @@ export const panelStyles = [
     button:not(.info-btn):not(.sm), select, input { min-height: 44px; }
     button.sm { min-height: 36px; padding: 6px 11px; }
   }
+  .asset-logo-wrap {
+    position: relative; width: 28px; height: 28px; border-radius: 8px; flex-shrink: 0;
+    background: color-mix(in srgb, var(--accent) 14%, var(--surface-2));
+    color: var(--accent); display: inline-flex; align-items: center; justify-content: center;
+    font-size: 0.72rem; font-weight: 700; overflow: hidden; border: 1px solid var(--border);
+  }
+  .asset-logo-wrap img {
+    width: 100%; height: 100%; object-fit: cover; display: block; background: #fff;
+  }
+  .clickable-row {
+    cursor: pointer; transition: background 0.14s ease; border-radius: 8px;
+  }
+  .clickable-row:hover {
+    background: var(--surface-2);
+  }
+  .detail-modal {
+    width: 100%; max-width: 680px; max-height: 86vh; overflow-y: auto;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 16px; padding: 18px; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
+  }
 `,
 ];

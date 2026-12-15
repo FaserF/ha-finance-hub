@@ -275,12 +275,12 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
             },
         )
 
-    @websocket_api.websocket_command(
-        {
-            "type": "finance_hub/sync_now",
-            vol.Optional("full_sync", default=False): bool,
-        }
-    )
+    sync_now_schema: dict[Any, Any] = {
+        "type": "finance_hub/sync_now",
+        vol.Optional("full_sync", default=False): bool,
+    }
+
+    @websocket_api.websocket_command(sync_now_schema)
     @websocket_api.async_response
     async def ws_sync_now(
         hass: HomeAssistant,
@@ -550,6 +550,32 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
         await hub.async_recompute()
         connection.send_result(msg["id"], {"ok": True})
 
+    set_account_interest_schema: dict[Any, Any] = {
+        "type": "finance_hub/set_account_interest_rate",
+        vol.Required("account_key"): str,
+        vol.Required("interest_rate"): vol.Any(vol.Coerce(float), None),
+    }
+
+    @websocket_api.websocket_command(set_account_interest_schema)
+    @websocket_api.require_admin
+    @websocket_api.async_response
+    async def ws_set_account_interest_rate(
+        hass: HomeAssistant,
+        connection: websocket_api.ActiveConnection,
+        msg: dict[str, Any],
+    ) -> None:
+        hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
+        if hub is None:
+            connection.send_error(msg["id"], "not_ready", "Finance Hub is not loaded")
+            return
+        await hub.history_store.async_load()
+        hub.history_store.set_account_interest_rate(
+            msg["account_key"],
+            float(msg["interest_rate"]) if msg["interest_rate"] is not None else None,
+        )
+        await hub.async_recompute()
+        connection.send_result(msg["id"], {"ok": True})
+
     import_transactions_schema: dict[Any, Any] = {
         "type": "finance_hub/import_transactions",
         vol.Required("account_id"): str,
@@ -600,6 +626,7 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_set_budget)
     websocket_api.async_register_command(hass, ws_set_category_rule)
     websocket_api.async_register_command(hass, ws_set_asset_override)
+    websocket_api.async_register_command(hass, ws_set_account_interest_rate)
     websocket_api.async_register_command(hass, ws_import_transactions)
     async_register_moneymanager_ws(hass, websocket_api)
     async_register_options_ws(hass, websocket_api)
