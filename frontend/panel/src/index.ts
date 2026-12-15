@@ -114,10 +114,47 @@ export class FinTSCopilotPanel extends LitElement {
   @state() private _trAction = "DEVICE_CONFIRMATION";
   @state() private _trCookie = "";
   @state() private _trRefresh = "";
+  @state() private _allocDonutIdx: number | null = null;
+  @state() private _catDonutIdx: number | null = null;
+  @state() private _twrorHoverIdx: number | null = null;
+  @state() private _barMonthIdx: number | null = null;
+  @state() private _pwaModalOpen = false;
+  private _installPrompt: any = null;
+  private _onBeforeInstall = (e: Event) => {
+    e.preventDefault();
+    this._installPrompt = e;
+  };
 
   connectedCallback(): void {
     super.connectedCallback();
     this._loadDefaults();
+    try {
+      window.addEventListener("beforeinstallprompt", this._onBeforeInstall);
+      if (!document.querySelector('link[data-fh-manifest="1"]')) {
+        const link = document.createElement("link");
+        link.rel = "manifest";
+        link.href = "/api/finance_hub/manifest.webmanifest";
+        link.setAttribute("data-fh-manifest", "1");
+        document.head.appendChild(link);
+      }
+      if (!document.querySelector('meta[name="apple-mobile-web-app-title"]')) {
+        const meta = document.createElement("meta");
+        meta.name = "apple-mobile-web-app-title";
+        meta.content = "Finance Hub";
+        document.head.appendChild(meta);
+      }
+    } catch {
+      // Ignore DOM restrictions in headless test environments
+    }
+  }
+
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    try {
+      window.removeEventListener("beforeinstallprompt", this._onBeforeInstall);
+    } catch {
+      // Ignore
+    }
   }
 
   private _loadDefaults(): void {
@@ -409,6 +446,8 @@ export class FinTSCopilotPanel extends LitElement {
             ],
             isFiltered ? "Filtered" : "Total",
             fmtEur(netWorthVal),
+            this._allocDonutIdx,
+            (idx) => (this._allocDonutIdx = idx),
           )}
         </div>
         <div class="card">
@@ -426,6 +465,7 @@ export class FinTSCopilotPanel extends LitElement {
         </div>
       </div>
 
+      ${this._renderSmartInsightsCard()}
       ${this._renderKennzahlen(investedVal, pnlVal, pnlPctVal, risk, p?.inflation_rate ?? 2.2, p?.yield_by_range)}
       ${this._renderPortfoliosAndKonten(p)}
       ${this._renderPlusOverviewCards(netWorthVal, p?.inflation_rate ?? 2.2)}
@@ -691,7 +731,7 @@ export class FinTSCopilotPanel extends LitElement {
             <span class="sub">Total: <strong>${fmtEur(totalDepot, 2)}</strong></span>
           </div>
         </div>
-        ${renderTwrorChart(this._snap?.snapshots ?? [])}
+        ${renderTwrorChart(this._snap?.snapshots ?? [], this._twrorHoverIdx, (idx) => (this._twrorHoverIdx = idx))}
       </div>
 
       <div class="card">
@@ -1159,7 +1199,7 @@ export class FinTSCopilotPanel extends LitElement {
           <h3 class="card-title">Einnahmen &amp; Ausgaben ${infoTip("Monthly income vs expenses bar chart across available transaction history.")}</h3>
           <span class="sub">Kontostand: <strong>${fmtEur(this._snap?.portfolio?.total_cash, 2)}</strong></span>
         </div>
-        ${renderIncomeExpenseBars(a?.monthly_series ?? [])}
+        ${renderIncomeExpenseBars(a?.monthly_series ?? [], this._barMonthIdx, (idx) => (this._barMonthIdx = idx))}
       </div>
 
       <div class="card">
@@ -1281,7 +1321,7 @@ export class FinTSCopilotPanel extends LitElement {
         <strong>${prefix}</strong>
         <button class="sm" @click=${() => (this._statsYear = String(Number(this._statsYear) + 1))}>▶</button>
       </div>
-      ${renderDonutChart(segs, this._statsMode === "expense" ? "Ausgaben" : "Einnahmen", fmtEur(total))}
+      ${renderDonutChart(segs, this._statsMode === "expense" ? "Ausgaben" : "Einnahmen", fmtEur(total), this._catDonutIdx, (idx) => (this._catDonutIdx = idx))}
     `;
   }
 
@@ -1882,6 +1922,93 @@ export class FinTSCopilotPanel extends LitElement {
     `;
   }
 
+  private _renderSmartInsightsCard() {
+    const si = (this._snap?.plus as any)?.smart_insights;
+    if (!si) return nothing;
+    const runwayCls = si.runway_status === "strong" ? "pos" : si.runway_status === "healthy" ? "accent" : "warn";
+    return html`
+      <div class="card">
+        <div class="card-head">
+          <h3 class="card-title">Smart Financial Insights ${infoTip("Automated calculations: Emergency Fund Runway, Portfolio Concentration (HHI), 4% SWR & FIRE progress, MTD Spend Pace, and Exemption Order tax shield.")}</h3>
+        </div>
+        <div class="grid">
+          <div class="kpi">
+            <div class="k">Notgroschen-Reichweite</div>
+            <div class="v">${Number(si.emergency_runway_months || 0).toFixed(1)} mo</div>
+            <div class="v-sub"><span class="pill ${runwayCls}">${si.runway_status}</span>${si.runway_target_gap > 0 ? ` · 6m gap: ${fmtEur(si.runway_target_gap)}` : " · 6m+ covered"}</div>
+          </div>
+          <div class="kpi">
+            <div class="k">Diversifikation (HHI)</div>
+            <div class="v">${Number(si.effective_holdings || 0).toFixed(1)} eff.</div>
+            <div class="v-sub">Top-1: ${Number(si.top_1_pct || 0).toFixed(1)}% · Top-3: ${Number(si.top_3_pct || 0).toFixed(1)}%${si.concentration_warning ? " ⚠" : ""}</div>
+          </div>
+          <div class="kpi">
+            <div class="k">4%-Regel / FIRE</div>
+            <div class="v">${fmtEur(si.swr_4pct_monthly, 0)}/mo</div>
+            <div class="v-sub">FI: ${Number(si.fire_progress_pct || 0).toFixed(1)}%${si.years_to_fi != null ? ` · ~${si.years_to_fi} yrs` : ""}</div>
+          </div>
+          <div class="kpi">
+            <div class="k">Monats-Hochrechnung</div>
+            <div class="v">${fmtEur(si.mtd_projected_expenses, 0)}</div>
+            <div class="v-sub ${Number(si.spend_pace_delta_pct || 0) <= 0 ? "pos" : "neg"}">${fmtPct(si.spend_pace_delta_pct)} vs Ø</div>
+          </div>
+          <div class="kpi">
+            <div class="k">Freistellungsauftrag</div>
+            <div class="v">${fmtEur(si.exemption_remaining, 0)} free</div>
+            <div class="v-sub">Used: ${Number(si.exemption_utilization_pct || 0).toFixed(0)}% · Tax saved ~${fmtEur(si.estimated_tax_saved, 0)}</div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  private async _triggerPwaShortcut() {
+    if (this._installPrompt) {
+      try {
+        await this._installPrompt.prompt();
+        this._installPrompt = null;
+        return;
+      } catch {
+        // Fall through to shortcut modal
+      }
+    }
+    this._pwaModalOpen = true;
+  }
+
+  private _renderPwaModal() {
+    if (!this._pwaModalOpen) return nothing;
+    const directUrl = `${window.location.origin}/finance-hub?standalone=1`;
+    return html`
+      <div class="pwa-modal-backdrop" @click=${() => (this._pwaModalOpen = false)}>
+        <div class="pwa-modal" @click=${(e: Event) => e.stopPropagation()}>
+          <div class="card-head">
+            <h3 class="card-title">Finance Hub App / PWA Shortcut</h3>
+            <button class="sm" @click=${() => (this._pwaModalOpen = false)}>✕</button>
+          </div>
+          <p class="sub" style="margin-bottom:10px;line-height:1.4;">
+            Home Assistant already registers a root PWA on <code>/</code>. Use a direct Home-Screen shortcut below to launch <strong>Finance &amp; Banking Hub</strong> standalone on <code>/finance-hub</code>:
+          </p>
+          <ul class="sub" style="padding-left:18px;margin:0 0 12px 0;line-height:1.5;">
+            <li><strong>Android (Chrome):</strong> Menu (⋮) → <em>Add to Home screen</em> → <em>Create shortcut</em> while on this page.</li>
+            <li><strong>iOS (Safari):</strong> Share (↑) → <em>Add to Home Screen</em> (uses our sub-scope manifest).</li>
+            <li><strong>Desktop (Chrome/Edge):</strong> Menu → <em>Cast, save, and share</em> → <em>Create shortcut…</em></li>
+          </ul>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <input readonly .value=${directUrl} style="flex:1;font-size:12px;" />
+            <button class="primary sm" @click=${async () => {
+              try {
+                await navigator.clipboard.writeText(directUrl);
+                this._setToast("Direct /finance-hub URL copied.");
+              } catch {
+                this._setToast("Copy URL from input box.");
+              }
+            }}>Copy URL</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   render() {
     const lang = resolveLang(this.hass?.locale?.language);
     const tabs: Array<HaNavItem<TabId>> = [
@@ -1912,6 +2039,16 @@ export class FinTSCopilotPanel extends LitElement {
             </button>
           `
         : nothing}
+      <button
+        class="ha-icon-btn"
+        title="App / PWA Shortcut (/finance-hub)"
+        aria-label="Create Finance Hub App Shortcut"
+        @click=${() => this._triggerPwaShortcut()}
+      >
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M17 1.01L7 1c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-1.99-2-1.99zM17 19H7V5h10v14zm-4-6h2l-3 3-3-3h2V9h2v4z" />
+        </svg>
+      </button>
       <button
         class="ha-icon-btn"
         ?disabled=${this._busy}
@@ -1949,6 +2086,7 @@ export class FinTSCopilotPanel extends LitElement {
                   ? this._renderCashflow()
                   : this._renderAccounts()}
       </div>
+      ${this._renderPwaModal()}
       ${this._error || this._msg
         ? html`
             <div class="ha-toast ${this._error ? "err" : "ok"}" role="status">

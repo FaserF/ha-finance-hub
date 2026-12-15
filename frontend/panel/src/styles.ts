@@ -139,5 +139,32 @@ export const panelStyles = [
     color: var(--primary-text-color); font-size: 0.76rem; font-weight: 400;
     line-height: 1.35; text-transform: none; letter-spacing: 0;
   }
+  .touch-chart { touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: crosshair; }
+  .touch-legend {
+    width: 100%; background: transparent; border: 1px solid transparent; border-radius: 8px;
+    padding: 6px 8px; min-height: 36px; text-align: left; color: inherit; font: inherit;
+    cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+    transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+  }
+  .touch-legend:hover, .touch-legend.active {
+    background: var(--surface-2); border-color: var(--accent);
+  }
+  .touch-legend:active, button:active { transform: scale(0.98); }
+  .pwa-modal-backdrop {
+    position: fixed; inset: 0; z-index: 90; background: rgba(0, 0, 0, 0.55);
+    display: flex; align-items: flex-end; justify-content: center; padding: 16px;
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+  }
+  .pwa-modal {
+    width: 100%; max-width: 460px; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 16px; padding: 18px; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
+  }
+  @media (min-width: 640px) {
+    .pwa-modal-backdrop { align-items: center; }
+  }
+  @media (pointer: coarse) {
+    button, select, input { min-height: 44px; }
+    button.sm { min-height: 38px; padding: 6px 12px; }
+  }
 `,
 ];

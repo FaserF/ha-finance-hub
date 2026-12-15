@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import calendar
+import math
 from collections import defaultdict
 from datetime import UTC, datetime
 from typing import Any
@@ -15,6 +16,100 @@ BENCHMARKS_ANNUAL_PCT: dict[str, float] = {
     "DAX (~7.5% p.a.)": 7.5,
     "FTSE All-World (~8.0% p.a.)": 8.0,
 }
+
+
+def _compute_smart_insights(
+    portfolio: dict[str, Any],
+    analytics: dict[str, Any],
+    now: datetime,
+    days_in_month: int,
+    cur_exp: float,
+) -> dict[str, Any]:
+    """Compute Emergency Fund Runway, HHI Concentration, 4% SWR / FIRE, Spend Pace, and Tax Shield."""
+    total_cash = float(portfolio.get("total_cash") or 0.0)
+    net_worth = float(portfolio.get("total_net_worth") or 0.0)
+    monthly_exp = float(analytics.get("monthly_expenses") or 0.0)
+    monthly_inc = float(analytics.get("monthly_income") or 0.0)
+    monthly_save = max(0.0, monthly_inc - monthly_exp)
+
+    runway_months = round(total_cash / monthly_exp, 1) if monthly_exp > 0 else 0.0
+    runway_status = (
+        "strong" if runway_months >= 6.0 else ("healthy" if runway_months >= 3.0 else "critical")
+    )
+    runway_gap = round(max(0.0, (6.0 * monthly_exp) - total_cash), 2) if monthly_exp > 0 else 0.0
+
+    # HHI & Top-1 / Top-3 concentration
+    positions = [
+        float(p.get("market_value") or 0.0)
+        for p in (portfolio.get("all_positions") or [])
+        if float(p.get("market_value") or 0.0) > 0
+    ]
+    pos_total = sum(positions)
+    if pos_total > 0 and positions:
+        weights = sorted((v / pos_total for v in positions), reverse=True)
+        hhi = sum(w * w for w in weights)
+        effective_holdings = round(1.0 / hhi, 1) if hhi > 0 else 0.0
+        top_1_pct = round(weights[0] * 100.0, 1)
+        top_3_pct = round(sum(weights[:3]) * 100.0, 1)
+    else:
+        hhi = 0.0
+        effective_holdings = 0.0
+        top_1_pct = 0.0
+        top_3_pct = 0.0
+
+    # 4% SWR & FIRE estimate (5% real return)
+    swr_4pct_monthly = round((max(0.0, net_worth) * 0.04) / 12.0, 2)
+    fire_target = round(monthly_exp * 12.0 * 25.0, 2) if monthly_exp > 0 else 0.0
+    fire_progress_pct = round(min(100.0, (net_worth / fire_target) * 100.0), 1) if fire_target > 0 else 0.0
+    years_to_fi: float | None = None
+    if fire_target > 0:
+        if net_worth >= fire_target:
+            years_to_fi = 0.0
+        elif monthly_save > 0 or net_worth > 0:
+            r = 0.05 / 12.0
+            bal = max(0.0, net_worth)
+            months = 0
+            while bal < fire_target and months < 600:
+                bal = bal * (1.0 + r) + monthly_save
+                months += 1
+            if bal >= fire_target:
+                years_to_fi = round(months / 12.0, 1)
+
+    # Month-to-date spend pace
+    mtd_projected = round((cur_exp / max(1, now.day)) * days_in_month, 2)
+    pace_delta_pct = (
+        round(((mtd_projected - monthly_exp) / monthly_exp) * 100.0, 1)
+        if monthly_exp > 0
+        else 0.0
+    )
+
+    # Freistellungsauftrag / German Abgeltungsteuer shield (26.375% incl. SolZ)
+    ex_limit = float(portfolio.get("exemption_order_limit") or 0.0)
+    ex_used = float(portfolio.get("exemption_order_used") or 0.0)
+    ex_rem = round(max(0.0, ex_limit - ex_used), 2)
+    ex_util_pct = round(min(100.0, (ex_used / ex_limit) * 100.0), 1) if ex_limit > 0 else 0.0
+    est_tax_saved = round(ex_used * 0.26375, 2)
+
+    return {
+        "emergency_runway_months": runway_months,
+        "runway_status": runway_status,
+        "runway_target_gap": runway_gap,
+        "hhi": round(hhi, 4),
+        "effective_holdings": effective_holdings,
+        "top_1_pct": top_1_pct,
+        "top_3_pct": top_3_pct,
+        "concentration_warning": top_1_pct > 15.0 or top_3_pct > 45.0,
+        "swr_4pct_monthly": swr_4pct_monthly,
+        "fire_target": fire_target,
+        "fire_progress_pct": fire_progress_pct,
+        "years_to_fi": years_to_fi,
+        "mtd_projected_expenses": mtd_projected,
+        "spend_pace_delta_pct": pace_delta_pct,
+        "exemption_remaining": ex_rem,
+        "exemption_utilization_pct": ex_util_pct,
+        "estimated_tax_saved": est_tax_saved,
+        "math_e": round(math.e, 4),
+    }
 
 
 def compute_plus_analytics(
@@ -143,6 +238,9 @@ def compute_plus_analytics(
         },
         "real_estate": real_estate,
         "goals": enriched_goals,
+        "smart_insights": _compute_smart_insights(
+            portfolio, analytics, now, days_in_month, cur_exp
+        ),
     }
 
 
