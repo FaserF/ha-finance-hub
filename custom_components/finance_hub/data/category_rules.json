@@ -26,18 +26,30 @@
     "google pay top-up",
     "top-up by *",
     "vivid übertrag",
-    "rechnungsabschluss"
+    "rechnungsabschluss",
+    "zahlung/kreditkarte",
+    "kartenabrechnung",
+    "kreditkartenabrechnung",
+    "credit card payment",
+    "saldoausgleich"
   ],
   "mm_category_map": {
     "monatliches": "Subscriptions",
     "lebensmittel": "Groceries",
+    "pfand": "Groceries",
     "elektronik": "Shopping",
+    "kleidung": "Shopping",
     "gehalt": "Salary",
     "wohnung": "Housing",
     "sport": "Sports & Leisure",
+    "freizeit": "Sports & Leisure",
     "urlaub": "Travel",
+    "geschenke": "Gifts & Donations",
+    "drogerie": "Health",
+    "drug": "Health",
     "selbstständigkeit": "Side Income & Sales",
     "verkäufe": "Side Income & Sales",
+    "trinkgeld": "Side Income & Sales",
     "weiteres": "Other"
   },
   "categories": {
@@ -197,6 +209,17 @@
       "1&1",
       "congstar",
       "winsim"
+    ],
+    "Side Income & Sales": [
+      "kleinanzeigen",
+      "ebay",
+      "vinted",
+      "cashback",
+      "rückerstattung",
+      "erstattung",
+      "refund",
+      "verkauf",
+      "trinkgeld"
     ]
   }
 }

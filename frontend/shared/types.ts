@@ -52,6 +52,7 @@ export interface PositionItem {
   daily_pnl_percent?: number;
   gain_pct?: number;
   currency?: string;
+  logo_url?: string;
 }
 
 export interface XRayDimensionItem {
@@ -69,6 +70,7 @@ export interface XRayData {
   currencies?: XRayDimensionItem[];
   top_holdings?: Array<{ name: string; weight_pct: number; value?: number }>;
   weighted_ter?: number | null;
+  by_depot?: Record<string, XRayData>;
   performance?: {
     cagr_pct?: number | null;
     twror_pct?: number | null;

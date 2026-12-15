@@ -138,3 +138,28 @@ def test_paypal_passthrough_and_mm_enrichment() -> None:
     assert by_id["bank_1"]["dedup_reason"] == "paypal_passthrough"
     assert by_id["pp_1"]["enriched_from"] == "moneymanager"
     assert by_id["pp_1"]["payment_method"] == "PayPal"
+
+
+def test_rechnungsabschluss_is_internal_and_interest_override() -> None:
+    """MoneyManager card settlements are internal and account interest overrides apply."""
+    from custom_components.finance_hub.analytics import is_internal_transfer
+    from custom_components.finance_hub.portfolio import resolve_account_interest_rate
+
+    assert is_internal_transfer(
+        {
+            "purpose": "Rechnungsabschluss",
+            "category": "Zahlung/Kreditkarte",
+            "applicant_name": "Kreditkarte",
+            "amount": -4428.98,
+        },
+        set(),
+    )
+    rate, src = resolve_account_interest_rate(
+        "Revolut EUR",
+        "Revolut",
+        None,
+        2.25,
+        rate_overrides={"Revolut EUR": 1.75},
+    )
+    assert rate == 1.75
+    assert src == "configured"

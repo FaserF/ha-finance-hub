@@ -392,6 +392,9 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             external_data=external_data,
             manual_accounts=self.history_store.data.get("manual_accounts", {}),
             asset_overrides=self.history_store.data.get("asset_overrides", {}),
+            interest_rate_overrides=self.history_store.data.get(
+                "interest_rate_overrides", {}
+            ),
             inflation_rate=inflation_rate,
             ecb_deposit_rate=ecb_deposit_rate,
         )
