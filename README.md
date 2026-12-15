@@ -51,7 +51,8 @@ A unified, privacy-focused Home Assistant **Finance & Banking Hub** (`finance_hu
 - **Persistent Trade Republic Keeper**: Background `TradeRepublicWSKeeper` rotates `tr_session` via `tr_refresh` before expiration and restores persisted tokens across Home Assistant restarts.
 - **Smart Analytics & Cashflow**: Computes monthly income/expenses, savings rate, automatic internal-transfer deduplication, recurring subscription detection, monthly category budgets, Top/Flop movers, and ECB HICP inflation-adjusted net worth.
 - **Privacy & Security**: IBANs are masked (`DE89 **** **** **** **12 34`), credentials scrubbed from diagnostics/logs, and live Alpaca orders gated by an explicit `confirm_live: true` guard.
-- **Optional MariaDB Persistence**: Automatic sync to Home Assistant `core_mariadb` (`fints_wealth` database) for long-term snapshots, positions, and transactions.
+- **Recommended MariaDB Persistence (`core_mariadb`)**: Recommended for large datasets, many banks/brokers, and **unlimited historical retention** (`retention_days = 0`). Persists all transactions, daily snapshots, positions, manual accounts, budgets, category rules, X-Ray cache, MoneyManager data, and all provider offline caches/tokens (`fints_kv_store`) with automatic startup hydration.
+- **Live 1:1 Config Flow ↔ Web UI Sync**: Every Hub and per-connection setting can be viewed and edited live in both Home Assistant's Options Flow and the Web UI (`Accounts & Import` → `Live Settings`).
 
 ---
 
@@ -176,7 +177,7 @@ Connect **PayPal**, **Klarna**, **Revolut**, **N26**, **C24 Bank**, **Wise**, **
 - **TAN Medium**: Device name for multi-device push TAN setups.
 - **Inflation Rate**: `auto` (ECB Germany HICP API) or `manual` custom annual percentage.
 - **Fetch Account Transactions**: Enable/disable automatic transaction polling.
-- **MariaDB Persistence**: Optional sync to `core_mariadb` (`fints_wealth`).
+- **MariaDB Persistence (Recommended for Large Datasets)**: Enable `mariadb_enabled` (e.g. `core-mariadb` / `fints_wealth`) when using many banks/brokers or multi-year transaction histories. Set `retention_days` to `0` (default) for **unlimited** retention; without MariaDB, local JSON `.storage` caps at 10,000 transactions and 1,825 snapshots.
 - **Granular Position Sensors**: Opt-in per-ISIN/ticker sensors (`enable_granular_entities`).
 
 </details>

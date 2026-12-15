@@ -42,6 +42,7 @@ CONF_MARIADB_PORT = "mariadb_port"
 CONF_MARIADB_DATABASE = "mariadb_database"
 CONF_MARIADB_USER = "mariadb_user"
 CONF_MARIADB_PASSWORD = "mariadb_password"
+CONF_RETENTION_DAYS = "retention_days"
 CONF_UI_URL = "ui_url"
 
 # Defaults
@@ -59,6 +60,7 @@ DEFAULT_MARIADB_HOST = "core-mariadb"
 DEFAULT_MARIADB_PORT = 3306
 DEFAULT_MARIADB_DATABASE = "fints_wealth"
 DEFAULT_MARIADB_USER = "fints"
+DEFAULT_RETENTION_DAYS = 0  # 0 = unlimited when MariaDB is enabled
 
 # Entity attributes
 ATTR_ACCOUNT = "account"

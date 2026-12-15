@@ -16,7 +16,6 @@ from homeassistant.components.sensor import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
-from homeassistant.helpers import storage
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import (
     CoordinatorEntity,
@@ -224,12 +223,10 @@ class FinanzflussCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.config_entry = entry
         self.connection_type = "native_finanzfluss"
         self.client = FinanzflussClient(async_get_clientsession(hass))
-        self._token_store: storage.Store[dict[str, str]] = storage.Store(
-            hass, 1, f"{DOMAIN}_ff_tokens_{entry.entry_id}"
-        )
-        self._data_store: storage.Store[dict[str, Any]] = storage.Store(
-            hass, 1, f"{DOMAIN}_ff_cache_{entry.entry_id}"
-        )
+        from ..mariadb_kv import HubStore
+
+        self._token_store = HubStore(hass, 1, f"{DOMAIN}_ff_tokens_{entry.entry_id}")
+        self._data_store = HubStore(hass, 1, f"{DOMAIN}_ff_cache_{entry.entry_id}")
         interval = max(
             600,
             int(

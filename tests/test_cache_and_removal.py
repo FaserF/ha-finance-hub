@@ -79,7 +79,7 @@ async def test_async_remove_entry_cleans_caches_unless_configured_to_keep() -> N
         options={"keep_cache_on_remove": True},
     )
 
-    with patch("custom_components.finance_hub.storage.Store", side_effect=_FakeStore):
+    with patch("custom_components.finance_hub.mariadb_kv.Store", side_effect=_FakeStore):
         await async_remove_entry(hass, entry_keep)  # type: ignore[arg-type]
         assert removed_keys == []
 

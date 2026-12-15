@@ -33,6 +33,7 @@ from .const import (
     CONF_MARIADB_PORT,
     CONF_MARIADB_USER,
     CONF_PRODUCT_ID,
+    CONF_RETENTION_DAYS,
     CONF_SCAN_INTERVAL,
     CONF_TAN_MEDIUM,
     CONF_TRANSACTION_DAYS,
@@ -47,6 +48,7 @@ from .const import (
     DEFAULT_MARIADB_USER,
     DEFAULT_PRODUCT_ID,
     DEFAULT_PSD2_SCAN_INTERVAL,
+    DEFAULT_RETENTION_DAYS,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_TR_SCAN_INTERVAL,
     DEFAULT_TRANSACTION_DAYS,
@@ -325,6 +327,17 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
                 default="",
             )
         ] = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
+        schema_dict[
+            vol.Optional(
+                CONF_RETENTION_DAYS,
+                default=int(
+                    self._config_entry.options.get(
+                        CONF_RETENTION_DAYS, DEFAULT_RETENTION_DAYS
+                    )
+                    or 0
+                ),
+            )
+        ] = vol.All(vol.Coerce(int), vol.Range(min=0, max=36500))
 
         return self.async_show_form(
             step_id="init",

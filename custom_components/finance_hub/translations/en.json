@@ -177,7 +177,7 @@
     "step": {
       "init": {
         "title": "Finance & Banking Hub Options",
-        "description": "Configure options for {detected_integrations}.",
+        "description": "Configure options for {detected_integrations}. Tip: Enable MariaDB (core_mariadb) for large datasets, many banks/brokers, and unlimited historical retention.",
         "data": {
           "scan_interval": "Update Interval in seconds",
           "transaction_days": "Days of transaction history to fetch (default 30)",
@@ -192,12 +192,13 @@
           "inflation_mode": "Inflation rate source",
           "inflation_rate": "Manual / fallback annual inflation rate (%)",
           "enable_granular_entities": "Create per-position entities (disabled by default)",
-          "mariadb_enabled": "Enable MariaDB persistence sync (optional, core_mariadb)",
+          "mariadb_enabled": "Enable MariaDB persistence (recommended for large datasets & many banks)",
           "mariadb_host": "MariaDB host",
           "mariadb_port": "MariaDB port",
           "mariadb_database": "MariaDB database",
           "mariadb_user": "MariaDB username",
-          "mariadb_password": "MariaDB password (leave blank to keep existing)"
+          "mariadb_password": "MariaDB password (leave blank to keep existing)",
+          "retention_days": "History retention in days (0 = unlimited with MariaDB)"
         }
       }
     }

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 from datetime import UTC, datetime
 from typing import Any
@@ -81,6 +82,13 @@ SCHEMA_STATEMENTS = (
         monthly_limit DECIMAL(14,2) NOT NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     """,
+    """
+    CREATE TABLE IF NOT EXISTS fints_kv_store (
+        store_key VARCHAR(191) PRIMARY KEY,
+        payload LONGTEXT NOT NULL,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """,
 )
 
 
@@ -98,6 +106,9 @@ def _sync_to_mariadb(
     manual_accounts: dict[str, dict[str, Any]],
     category_rules: list[dict[str, str]],
     budgets: dict[str, float],
+    asset_overrides: dict[str, str] | None = None,
+    inflation_cache: dict[str, Any] | None = None,
+    retention_days: int = 0,
 ) -> None:
     """Synchronize hub data to MariaDB (runs in executor)."""
     import pymysql
@@ -185,10 +196,10 @@ def _sync_to_mariadb(
                     1 if is_internal_transfer(tx, own_ibans, own_names) else 0,
                     str(tx.get("source") or "fints")[:32],
                 )
-                for tx in transactions[:2000]
+                for tx in transactions
                 if tx.get("id") and tx.get("date")
             ]
-            if tx_rows:
+            for i in range(0, len(tx_rows), 1000):
                 cur.executemany(
                     """
                     INSERT INTO fints_transactions
@@ -198,7 +209,17 @@ def _sync_to_mariadb(
                     ON DUPLICATE KEY UPDATE
                         category=VALUES(category), is_internal=VALUES(is_internal)
                     """,
-                    tx_rows,
+                    tx_rows[i : i + 1000],
+                )
+
+            if retention_days > 0:
+                cur.execute(
+                    "DELETE FROM fints_transactions WHERE tx_date < DATE_SUB(CURDATE(), INTERVAL %s DAY)",
+                    (int(retention_days),),
+                )
+                cur.execute(
+                    "DELETE FROM fints_snapshots WHERE snapshot_date < DATE_SUB(CURDATE(), INTERVAL %s DAY)",
+                    (int(retention_days),),
                 )
 
             cur.execute("DELETE FROM fints_manual_accounts")
@@ -244,6 +265,22 @@ def _sync_to_mariadb(
                     [(str(k)[:64], float(v)) for k, v in budgets.items()],
                 )
 
+            meta_payload = json.dumps(
+                {
+                    "asset_overrides": asset_overrides or {},
+                    "inflation_cache": inflation_cache or {},
+                },
+                ensure_ascii=False,
+            )
+            cur.execute(
+                """
+                INSERT INTO fints_kv_store (store_key, payload)
+                VALUES (%s, %s)
+                ON DUPLICATE KEY UPDATE payload = VALUES(payload)
+                """,
+                ("history:meta", meta_payload),
+            )
+
         conn.commit()
     finally:
         conn.close()
@@ -264,6 +301,9 @@ async def async_sync_mariadb(
     manual_accounts: dict[str, dict[str, Any]],
     category_rules: list[dict[str, str]],
     budgets: dict[str, float],
+    asset_overrides: dict[str, str] | None = None,
+    inflation_cache: dict[str, Any] | None = None,
+    retention_days: int = 0,
 ) -> bool:
     """Sync Wealth & Portfolio Hub data to MariaDB without blocking the event loop."""
     if not host or not database or not user:
@@ -283,9 +323,143 @@ async def async_sync_mariadb(
                 manual_accounts=manual_accounts,
                 category_rules=category_rules,
                 budgets=budgets,
+                asset_overrides=asset_overrides,
+                inflation_cache=inflation_cache,
+                retention_days=retention_days,
             )
         )
         return True
     except Exception as err:
         _LOGGER.warning("MariaDB sync failed (%s:%s/%s): %s", host, port, database, err)
         return False
+
+
+def _load_history_from_mariadb_sync(
+    *,
+    host: str,
+    port: int,
+    database: str,
+    user: str,
+    password: str,
+) -> dict[str, Any]:
+    import pymysql
+
+    conn = pymysql.connect(
+        host=host,
+        port=port,
+        user=user,
+        password=password,
+        database=database,
+        charset="utf8mb4",
+        connect_timeout=5,
+        autocommit=True,
+    )
+    try:
+        out: dict[str, Any] = {
+            "transactions": {},
+            "snapshots": {},
+            "manual_accounts": {},
+            "category_rules": [],
+            "budgets": {},
+            "asset_overrides": {},
+        }
+        with conn.cursor() as cur:
+            for stmt in SCHEMA_STATEMENTS:
+                cur.execute(stmt)
+
+            cur.execute(
+                "SELECT tx_id, account_id, tx_date, amount, currency, purpose, applicant_name, category, source FROM fints_transactions"
+            )
+            for row in cur.fetchall():
+                tx_id = str(row[0])
+                out["transactions"][tx_id] = {
+                    "id": tx_id,
+                    "account_id": str(row[1]),
+                    "date": str(row[2])[:10],
+                    "amount": float(row[3]),
+                    "currency": str(row[4] or "EUR"),
+                    "purpose": str(row[5] or ""),
+                    "applicant_name": str(row[6] or ""),
+                    "category": str(row[7] or "Other"),
+                    "source": str(row[8] or "fints"),
+                }
+
+            cur.execute(
+                "SELECT snapshot_date, net_worth, total_cash, total_depot, etfs_total, stocks_total, crypto_total FROM fints_snapshots"
+            )
+            for row in cur.fetchall():
+                dt_str = str(row[0])[:10]
+                out["snapshots"][dt_str] = {
+                    "date": dt_str,
+                    "total_net_worth": float(row[1]),
+                    "total_cash": float(row[2]),
+                    "total_depot": float(row[3]),
+                    "etfs_total": float(row[4]),
+                    "stocks_total": float(row[5]),
+                    "crypto_total": float(row[6]),
+                }
+
+            cur.execute(
+                "SELECT account_id, name, balance, account_type, currency, iban, updated_at FROM fints_manual_accounts"
+            )
+            for row in cur.fetchall():
+                aid = str(row[0])
+                out["manual_accounts"][aid] = {
+                    "id": aid,
+                    "name": str(row[1]),
+                    "balance": float(row[2]),
+                    "type": str(row[3]),
+                    "currency": str(row[4]),
+                    "iban": str(row[5] or ""),
+                    "updated_at": str(row[6] or ""),
+                }
+
+            cur.execute("SELECT pattern, category FROM fints_category_rules")
+            out["category_rules"] = [
+                {"pattern": str(r[0]), "category": str(r[1])} for r in cur.fetchall()
+            ]
+
+            cur.execute("SELECT category, monthly_limit FROM fints_budgets")
+            out["budgets"] = {str(r[0]): float(r[1]) for r in cur.fetchall()}
+
+            cur.execute(
+                "SELECT payload FROM fints_kv_store WHERE store_key = %s",
+                ("history:meta",),
+            )
+            meta_row = cur.fetchone()
+            if meta_row and meta_row[0]:
+                meta = json.loads(meta_row[0])
+                if isinstance(meta.get("asset_overrides"), dict):
+                    out["asset_overrides"] = meta["asset_overrides"]
+                if isinstance(meta.get("inflation_cache"), dict):
+                    out["inflation_cache"] = meta["inflation_cache"]
+        return out
+    finally:
+        conn.close()
+
+
+async def async_load_history_from_mariadb(
+    hass: HomeAssistant,
+    *,
+    host: str,
+    port: int,
+    database: str,
+    user: str,
+    password: str,
+) -> dict[str, Any] | None:
+    """Hydrate history store data from MariaDB without blocking the event loop."""
+    if not host or not database or not user:
+        return None
+    try:
+        return await hass.async_add_executor_job(
+            lambda: _load_history_from_mariadb_sync(
+                host=host,
+                port=port,
+                database=database,
+                user=user,
+                password=password,
+            )
+        )
+    except Exception as err:
+        _LOGGER.debug("MariaDB history load skipped (%s:%s/%s): %s", host, port, database, err)
+        return None

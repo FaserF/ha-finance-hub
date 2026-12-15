@@ -13,6 +13,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .analytics import compute_cashflow_analytics
 from .const import (
+    CONF_CONNECTION_TYPE,
     CONF_DISCOVER_TRADEREPUBLIC,
     CONF_DISCOVER_TRADING212,
     CONF_INFLATION_MODE,
@@ -23,18 +24,21 @@ from .const import (
     CONF_MARIADB_PASSWORD,
     CONF_MARIADB_PORT,
     CONF_MARIADB_USER,
+    CONF_RETENTION_DAYS,
+    CONNECTION_TYPE_HUB,
     DEFAULT_INFLATION_MODE,
     DEFAULT_INFLATION_RATE,
     DEFAULT_MARIADB_DATABASE,
     DEFAULT_MARIADB_HOST,
     DEFAULT_MARIADB_PORT,
     DEFAULT_MARIADB_USER,
+    DEFAULT_RETENTION_DAYS,
     DOMAIN,
 )
 from .dedup import deduplicate_transactions
 from .discovery import discover_external_brokers
 from .history_store import FinTSHistoryStore
-from .mariadb_sync import async_sync_mariadb
+from .mariadb_sync import async_load_history_from_mariadb, async_sync_mariadb
 from .moneymanager_sync import (
     compute_multi_year_summary,
     materialize_recurring_transactions,
@@ -98,6 +102,7 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         self.history_store = FinTSHistoryStore(hass, "portfolio_hub")
         self.xray_engine = FinTSXRayEngine(hass)
+        self._mariadb_hydrated = False
 
     def _get_bank_coordinators(self) -> list[tuple[str, Any]]:
         """Return all active per-bank FinTSDataUpdateCoordinator instances."""
@@ -109,7 +114,13 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         ]
 
     def _get_hub_options(self) -> dict[str, Any]:
-        """Read hub aggregation options from the first configured FinTS entry."""
+        """Read hub aggregation options from the Hub config entry (with fallback)."""
+        for entry in self.hass.config_entries.async_entries(DOMAIN):
+            if (
+                entry.disabled_by is None
+                and entry.data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_HUB
+            ):
+                return dict(entry.options or {})
         for _, coord in self._get_bank_coordinators():
             if hasattr(coord, "entry") and coord.entry.options:
                 return dict(coord.entry.options)
@@ -174,6 +185,39 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Aggregate all FinTS entries, external brokers, and stored history."""
         await self.history_store.async_load()
         options = self._get_hub_options()
+        mariadb_on = bool(options.get(CONF_MARIADB_ENABLED, False))
+        retention_days = int(options.get(CONF_RETENTION_DAYS, DEFAULT_RETENTION_DAYS) or 0)
+        self.history_store.unlimited = mariadb_on
+        self.history_store.retention_days = retention_days
+        if mariadb_on and not self._mariadb_hydrated:
+            self._mariadb_hydrated = True
+            loaded = await async_load_history_from_mariadb(
+                self.hass,
+                host=str(options.get(CONF_MARIADB_HOST, DEFAULT_MARIADB_HOST)),
+                port=int(options.get(CONF_MARIADB_PORT, DEFAULT_MARIADB_PORT)),
+                database=str(
+                    options.get(CONF_MARIADB_DATABASE, DEFAULT_MARIADB_DATABASE)
+                ),
+                user=str(options.get(CONF_MARIADB_USER, DEFAULT_MARIADB_USER)),
+                password=str(options.get(CONF_MARIADB_PASSWORD, "")),
+            )
+            if isinstance(loaded, dict):
+                for tx_id, tx_val in (loaded.get("transactions") or {}).items():
+                    self.history_store.data["transactions"].setdefault(tx_id, tx_val)
+                for snap_dt, snap_val in (loaded.get("snapshots") or {}).items():
+                    self.history_store.data["snapshots"].setdefault(snap_dt, snap_val)
+                for aid, acc_val in (loaded.get("manual_accounts") or {}).items():
+                    self.history_store.data["manual_accounts"].setdefault(aid, acc_val)
+                for k, v in (loaded.get("budgets") or {}).items():
+                    self.history_store.data["budgets"].setdefault(k, v)
+                for k, v in (loaded.get("asset_overrides") or {}).items():
+                    self.history_store.data["asset_overrides"].setdefault(k, v)
+                existing_pats = {
+                    r.get("pattern") for r in self.history_store.data["category_rules"]
+                }
+                for r in loaded.get("category_rules") or []:
+                    if r.get("pattern") not in existing_pats:
+                        self.history_store.data["category_rules"].append(r)
 
         bank_coords = self._get_bank_coordinators()
         excluded_ids: set[str] = set(options.get("excluded_fints_entries") or [])
@@ -367,6 +411,9 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 manual_accounts=self.history_store.data.get("manual_accounts", {}),
                 category_rules=self.history_store.data.get("category_rules", []),
                 budgets=self.history_store.data.get("budgets", {}),
+                asset_overrides=self.history_store.data.get("asset_overrides", {}),
+                inflation_cache=self.history_store.data.get("inflation_cache"),
+                retention_days=retention_days,
             )
 
         snapshots_365d = self.history_store.get_recent_snapshots(365)

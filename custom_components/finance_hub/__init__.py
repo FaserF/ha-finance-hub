@@ -11,7 +11,6 @@ from homeassistant.core import Event, HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers import storage
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.helpers.update_coordinator import UpdateFailed
@@ -474,9 +473,11 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     ]
     if phone:
         keys.append(f"{DOMAIN}_tr_{phone}")
+    from .mariadb_kv import HubStore
+
     for key in keys:
         try:
-            await storage.Store(hass, 1, key).async_remove()
+            await HubStore(hass, 1, key).async_remove()
         except Exception as err:  # noqa: BLE001
             _LOGGER.debug("Failed to remove cache store %s: %s", key, err)
 

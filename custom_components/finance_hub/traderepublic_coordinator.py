@@ -12,7 +12,6 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
-from homeassistant.helpers import storage
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .const import (
@@ -26,6 +25,7 @@ from .const import (
     DOMAIN,
     MIN_TR_SCAN_INTERVAL,
 )
+from .mariadb_kv import HubStore
 from .traderepublic_api import (
     CannotConnectError,
     InvalidAuthError,
@@ -48,7 +48,7 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._last_success: datetime | None = None
         self._force_update: bool = False
         self._has_fetched_live: bool = False
-        self.store: storage.Store[Any] = storage.Store(
+        self.store: HubStore = HubStore(
             hass, 1, f"{DOMAIN}_tr_{self.phone_number.replace('+', '')}"
         )
         configured = entry.options.get(

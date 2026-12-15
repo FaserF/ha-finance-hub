@@ -12,7 +12,6 @@ from typing import Any
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN
 from .providers.informer import async_resolve_informer
@@ -204,8 +203,10 @@ class FinTSXRayEngine:
 
     def __init__(self, hass: HomeAssistant) -> None:
         """Initialize X-Ray engine with persistent 7-day storage."""
+        from .mariadb_kv import HubStore
+
         self.hass = hass
-        self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.xray_cache")
+        self._store = HubStore(hass, 1, f"{DOMAIN}.xray_cache")
         self._cache: dict[str, dict[str, Any]] = {}
         self._loaded = False
 

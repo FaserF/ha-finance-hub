@@ -10,7 +10,6 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import issue_registry as ir
-from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .client import FinTSClient
@@ -45,6 +44,7 @@ from .const import (
     MIN_SCAN_INTERVAL,
 )
 from .enable_banking import EnableBankingClient, normalize_psd2_product_name
+from .mariadb_kv import HubStore
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -68,8 +68,10 @@ class FinTSDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             entry.data.get(CONF_SCAN_INTERVAL, default_interval),
         )
         scan_interval = timedelta(seconds=max(interval_seconds, min_interval))
-        self._psd2_store: Store[dict[str, Any]] | None = (
-            Store(hass, 1, f"{DOMAIN}.psd2_cache.{entry.entry_id}") if is_psd2 else None
+        self._psd2_store: HubStore | None = (
+            HubStore(hass, 1, f"{DOMAIN}.psd2_cache.{entry.entry_id}")
+            if is_psd2
+            else None
         )
         self._psd2_cached_at: datetime | None = None
 

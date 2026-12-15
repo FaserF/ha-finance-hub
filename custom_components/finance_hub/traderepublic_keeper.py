@@ -9,7 +9,6 @@ import random
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import storage
 
 from .const import CONF_TR_REFRESH_TOKEN, CONF_TR_SESSION_TOKEN, DOMAIN
 from .traderepublic_api import InvalidAuthError, TradeRepublicAPIClient
@@ -42,8 +41,10 @@ class TradeRepublicWSKeeper:
         self._task: asyncio.Task[None] | None = None
         self._rotate_lock = asyncio.Lock()
         self.last_ok: bool = False
-        self._token_store: storage.Store[dict[str, str]] | None = (
-            storage.Store(hass, 1, f"{DOMAIN}_tr_tokens_{entry.entry_id}")
+        from .mariadb_kv import HubStore
+
+        self._token_store = (
+            HubStore(hass, 1, f"{DOMAIN}_tr_tokens_{entry.entry_id}")
             if entry is not None
             else None
         )

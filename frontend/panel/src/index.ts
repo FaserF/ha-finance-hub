@@ -100,6 +100,10 @@ export class FinTSCopilotPanel extends LitElement {
   @state() private _impAcc = "";
   @state() private _impSrc = "ing_csv";
   @state() private _impContent = "";
+  @state() private _allOptions: { hub: any; entries: any[] } | null = null;
+  @state() private _expandedEntryId = "";
+  @state() private _hubMariaPw = "";
+  @state() private _mariaTestMsg = "";
 
   // Trade Republic inline re-auth
   @state() private _trPhone = "";
@@ -231,7 +235,18 @@ export class FinTSCopilotPanel extends LitElement {
     this._busy = true;
     this._error = "";
     try {
-      this._snap = await this.hass.callWS<CopilotSnapshot>({ type: "finance_hub/copilot_snapshot" });
+      const [snapRes, optsRes] = await Promise.allSettled([
+        this.hass.callWS<CopilotSnapshot>({ type: "finance_hub/copilot_snapshot" }),
+        this.hass.callWS<{ hub: any; entries: any[] }>({ type: "finance_hub/get_all_options" }),
+      ]);
+      if (snapRes.status === "fulfilled") {
+        this._snap = snapRes.value;
+      } else {
+        throw snapRes.reason;
+      }
+      if (optsRes.status === "fulfilled") {
+        this._allOptions = optsRes.value;
+      }
     } catch (err) {
       this._setToast(err instanceof Error ? err.message : String(err), true);
     } finally {
@@ -1345,6 +1360,8 @@ export class FinTSCopilotPanel extends LitElement {
           : html`<div class="empty">No bank or broker connections configured yet. Add one via Settings → Devices & Services → Finance & Banking Hub.</div>`}
       </div>
 
+      ${this._renderLiveConfigSection()}
+
       <div class="grid-2">
         <div class="card">
           <div class="card-head"><h3 class="card-title">Manual & External Accounts (${manual.length})</h3></div>
@@ -1598,6 +1615,216 @@ export class FinTSCopilotPanel extends LitElement {
             : ""}
           <button class="sm" @click=${() => (this._filterOpen = false)}>Done</button>
         </div>
+      </div>
+    `;
+  }
+
+  private async _saveEntryOptions(entryId: string, options: Record<string, unknown>, label: string) {
+    const ok = await this._callAction(
+      { type: "finance_hub/update_entry_options", entry_id: entryId, options },
+      `${label} synced 1:1 with HA Config Flow.`,
+    );
+    if (ok) this._hubMariaPw = "";
+  }
+
+  private _renderLiveConfigSection() {
+    const optsState = this._allOptions;
+    if (!optsState) return nothing;
+    const hub = optsState.hub;
+    const entries = optsState.entries ?? [];
+    const hubOpts = hub?.options ?? {};
+    const fintsChoices: Array<{ entry_id: string; title: string }> = hub?.available_fints_entries ?? [];
+    const includedSet = new Set<string>(hubOpts.included_fints_entries ?? []);
+
+    return html`
+      <div class="card">
+        <div class="card-head">
+          <h3 class="card-title">Live Settings &amp; MariaDB Storage (1:1 Config Flow Sync) ${infoTip("All changes sync live 1:1 with Home Assistant Config Flow options in both directions.")}</h3>
+          <button class="sm" ?disabled=${this._busy} @click=${() => this._load()}>Sync from HA</button>
+        </div>
+        ${hub
+          ? html`
+              <div class="banner ok" style="margin-bottom:12px;">
+                <strong>MariaDB Recommendation:</strong> For large transaction histories, many banks/brokers, and unlimited retention (<code>retention_days = 0</code>), enable MariaDB (<code>core_mariadb</code>) below. All caches, tokens, X-Ray, and history persist in MariaDB.
+              </div>
+              <div class="grid-2" style="margin-bottom:14px;">
+                <div class="form-stack">
+                  <label class="sub">Included Connections in Hub</label>
+                  <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                    ${fintsChoices.map((fc) => html`
+                      <label style="display:flex;align-items:center;gap:4px;font-size:12px;">
+                        <input type="checkbox" .checked=${includedSet.has(fc.entry_id)}
+                          @change=${(e: Event) => {
+                            const checked = (e.target as HTMLInputElement).checked;
+                            const next = new Set(includedSet);
+                            if (checked) next.add(fc.entry_id);
+                            else next.delete(fc.entry_id);
+                            hubOpts.included_fints_entries = Array.from(next);
+                          }} />
+                        <span>${fc.title}</span>
+                      </label>
+                    `)}
+                  </div>
+                  ${hub.has_tr_entries ? html`
+                    <label style="display:flex;align-items:center;gap:6px;font-size:12px;">
+                      <input type="checkbox" .checked=${Boolean(hubOpts.discover_traderepublic)}
+                        @change=${(e: Event) => (hubOpts.discover_traderepublic = (e.target as HTMLInputElement).checked)} />
+                      <span>Auto-discover Trade Republic</span>
+                    </label>
+                  ` : nothing}
+                  ${hub.has_t212_entries ? html`
+                    <label style="display:flex;align-items:center;gap:6px;font-size:12px;">
+                      <input type="checkbox" .checked=${Boolean(hubOpts.discover_trading212)}
+                        @change=${(e: Event) => (hubOpts.discover_trading212 = (e.target as HTMLInputElement).checked)} />
+                      <span>Auto-discover Trading 212</span>
+                    </label>
+                  ` : nothing}
+                  <div class="form-grid" style="margin-top:0;">
+                    <select .value=${String(hubOpts.inflation_mode ?? "auto")}
+                      @change=${(e: Event) => (hubOpts.inflation_mode = (e.target as HTMLSelectElement).value)}>
+                      <option value="auto">Inflation: Auto (ECB DE HICP)</option>
+                      <option value="manual">Inflation: Manual</option>
+                    </select>
+                    <input type="number" step="0.1" min="0" max="50" placeholder="Inflation %"
+                      .value=${String(hubOpts.inflation_rate ?? 2.2)}
+                      @input=${(e: Event) => (hubOpts.inflation_rate = Number((e.target as HTMLInputElement).value))} />
+                  </div>
+                  <label style="display:flex;align-items:center;gap:6px;font-size:12px;">
+                    <input type="checkbox" .checked=${Boolean(hubOpts.enable_granular_entities)}
+                      @change=${(e: Event) => (hubOpts.enable_granular_entities = (e.target as HTMLInputElement).checked)} />
+                    <span>Create per-position entities (granular)</span>
+                  </label>
+                </div>
+
+                <div class="form-stack">
+                  <label style="display:flex;align-items:center;gap:6px;font-weight:600;">
+                    <input type="checkbox" .checked=${Boolean(hubOpts.mariadb_enabled)}
+                      @change=${(e: Event) => (hubOpts.mariadb_enabled = (e.target as HTMLInputElement).checked)} />
+                    <span>Enable MariaDB Persistence &amp; Cache Store</span>
+                  </label>
+                  <div class="form-grid" style="margin-top:0;">
+                    <input placeholder="Host (core-mariadb)" .value=${String(hubOpts.mariadb_host ?? "core-mariadb")}
+                      @input=${(e: Event) => (hubOpts.mariadb_host = (e.target as HTMLInputElement).value)} />
+                    <input type="number" min="1" max="65535" placeholder="Port (3306)" .value=${String(hubOpts.mariadb_port ?? 3306)}
+                      @input=${(e: Event) => (hubOpts.mariadb_port = Number((e.target as HTMLInputElement).value))} />
+                  </div>
+                  <div class="form-grid" style="margin-top:0;">
+                    <input placeholder="Database (fints_wealth)" .value=${String(hubOpts.mariadb_database ?? "fints_wealth")}
+                      @input=${(e: Event) => (hubOpts.mariadb_database = (e.target as HTMLInputElement).value)} />
+                    <input placeholder="User (fints)" .value=${String(hubOpts.mariadb_user ?? "fints")}
+                      @input=${(e: Event) => (hubOpts.mariadb_user = (e.target as HTMLInputElement).value)} />
+                  </div>
+                  <div class="form-grid" style="margin-top:0;">
+                    <input type="password" placeholder=${hub.mariadb_password_set ? "Password (saved — leave blank to keep)" : "MariaDB Password"}
+                      .value=${this._hubMariaPw}
+                      @input=${(e: Event) => (this._hubMariaPw = (e.target as HTMLInputElement).value)} />
+                    <input type="number" min="0" max="36500" placeholder="Retention days (0 = unlimited)"
+                      .value=${String(hubOpts.retention_days ?? 0)}
+                      @input=${(e: Event) => (hubOpts.retention_days = Number((e.target as HTMLInputElement).value))} />
+                  </div>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                    <button class="sm" ?disabled=${this._busy} @click=${async () => {
+                      if (!this.hass) return;
+                      this._busy = true;
+                      try {
+                        const res = await this.hass.callWS<any>({
+                          type: "finance_hub/test_mariadb",
+                          host: hubOpts.mariadb_host,
+                          port: Number(hubOpts.mariadb_port ?? 3306),
+                          database: hubOpts.mariadb_database,
+                          user: hubOpts.mariadb_user,
+                          ...(this._hubMariaPw ? { password: this._hubMariaPw } : {}),
+                        });
+                        this._mariaTestMsg = res.ok
+                          ? `MariaDB OK (${(res.tables ?? []).length} tables)`
+                          : `MariaDB Error: ${res.error}`;
+                      } catch (e) {
+                        this._mariaTestMsg = `MariaDB Error: ${e instanceof Error ? e.message : String(e)}`;
+                      } finally {
+                        this._busy = false;
+                      }
+                    }}>Test MariaDB</button>
+                    <button class="primary sm" ?disabled=${this._busy}
+                      @click=${() => this._saveEntryOptions(hub.entry_id, {
+                        ...hubOpts,
+                        ...(this._hubMariaPw ? { mariadb_password: this._hubMariaPw } : {}),
+                      }, "Hub options")}>Save Hub Settings</button>
+                  </div>
+                  ${this._mariaTestMsg ? html`<div class="sub">${this._mariaTestMsg}</div>` : nothing}
+                </div>
+              </div>
+            `
+          : nothing}
+
+        ${entries.length
+          ? html`
+              <hr style="border:none;border-top:1px solid var(--border);margin:10px 0;" />
+              <h4 class="card-title" style="margin-bottom:8px;">Per-Connection Options (${entries.length})</h4>
+              ${entries.map((ce) => {
+                const isOpen = this._expandedEntryId === ce.entry_id;
+                const co = ce.options ?? {};
+                return html`
+                  <div class="row-item" style="flex-direction:column;align-items:stretch;gap:8px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                      <span><strong>${ce.title}</strong> <span class="pill">${ce.connection_type}</span> <span class="sub">(${co.scan_interval}s)</span></span>
+                      <button class="sm" @click=${() => (this._expandedEntryId = isOpen ? "" : ce.entry_id)}>${isOpen ? "Close" : "Configure"}</button>
+                    </div>
+                    ${isOpen
+                      ? html`
+                          <div class="form-grid" style="margin-top:0;">
+                            <label class="sub">Scan interval (min ${ce.min_interval}s)
+                              <input type="number" min=${ce.min_interval} .value=${String(co.scan_interval)}
+                                @input=${(e: Event) => (co.scan_interval = Number((e.target as HTMLInputElement).value))} />
+                            </label>
+                            ${ce.connection_type === "fints" || ce.connection_type === "enable_banking"
+                              ? html`
+                                  <label class="sub">Transaction days (1-365)
+                                    <input type="number" min="1" max="365" .value=${String(co.transaction_days)}
+                                      @input=${(e: Event) => (co.transaction_days = Number((e.target as HTMLInputElement).value))} />
+                                  </label>
+                                `
+                              : nothing}
+                          </div>
+                          ${ce.connection_type === "fints"
+                            ? html`
+                                <div class="form-grid" style="margin-top:0;">
+                                  <input placeholder="FinTS Product ID" .value=${String(co.product_id ?? "")}
+                                    @input=${(e: Event) => (co.product_id = (e.target as HTMLInputElement).value)} />
+                                  <input placeholder="TAN Medium" .value=${String(co.tan_medium ?? "")}
+                                    @input=${(e: Event) => (co.tan_medium = (e.target as HTMLInputElement).value)} />
+                                </div>
+                              `
+                            : nothing}
+                          <div style="display:flex;flex-wrap:wrap;gap:12px;font-size:12px;align-items:center;">
+                            ${ce.connection_type === "fints" || ce.connection_type === "enable_banking"
+                              ? html`
+                                  <label style="display:flex;align-items:center;gap:4px;">
+                                    <input type="checkbox" .checked=${Boolean(co.fetch_transactions)}
+                                      @change=${(e: Event) => (co.fetch_transactions = (e.target as HTMLInputElement).checked)} />
+                                    <span>Fetch transactions</span>
+                                  </label>
+                                `
+                              : nothing}
+                            <label style="display:flex;align-items:center;gap:4px;">
+                              <input type="checkbox" .checked=${Boolean(co.keep_cached_on_unavailable)}
+                                @change=${(e: Event) => (co.keep_cached_on_unavailable = (e.target as HTMLInputElement).checked)} />
+                              <span>Keep cache when unavailable</span>
+                            </label>
+                            <label style="display:flex;align-items:center;gap:4px;">
+                              <input type="checkbox" .checked=${Boolean(co.keep_cache_on_remove)}
+                                @change=${(e: Event) => (co.keep_cache_on_remove = (e.target as HTMLInputElement).checked)} />
+                              <span>Keep cache on remove</span>
+                            </label>
+                            <button class="primary sm" ?disabled=${this._busy}
+                              @click=${() => this._saveEntryOptions(ce.entry_id, co, ce.title)}>Save</button>
+                          </div>
+                        `
+                      : nothing}
+                  </div>
+                `;
+              })}
+            `
+          : nothing}
       </div>
     `;
   }

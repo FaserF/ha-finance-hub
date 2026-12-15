@@ -486,9 +486,9 @@ class MoneyManagerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             use_ssl=use_ssl,
             session=async_get_clientsession(hass),
         )
-        self._store = Store[dict[str, Any]](
-            hass, 1, f"{MM_STORAGE_PREFIX}_{entry.entry_id}"
-        )
+        from ..mariadb_kv import HubStore
+
+        self._store = HubStore(hass, 1, f"{MM_STORAGE_PREFIX}_{entry.entry_id}")
         self.server_available: bool = False
         self.last_sync: datetime | None = None
         self._cached_data: dict[str, Any] = {}

@@ -16,7 +16,6 @@ from homeassistant.components.sensor import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
-from homeassistant.helpers import storage
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import (
     CoordinatorEntity,
@@ -151,9 +150,9 @@ class Trading212Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             str(entry.data.get("api_secret") or ""),
             env=env,
         )
-        self._store: storage.Store[dict[str, Any]] = storage.Store(
-            hass, 1, f"{DOMAIN}_t212_cache_{entry.entry_id}"
-        )
+        from ..mariadb_kv import HubStore
+
+        self._store = HubStore(hass, 1, f"{DOMAIN}_t212_cache_{entry.entry_id}")
         super().__init__(
             hass,
             _LOGGER,

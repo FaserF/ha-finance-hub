@@ -177,7 +177,7 @@
     "step": {
       "init": {
         "title": "Finance & Banking Hub Optionen",
-        "description": "Einstellungen für {detected_integrations} konfigurieren.",
+        "description": "Einstellungen für {detected_integrations} konfigurieren. Tipp: MariaDB (core_mariadb) wird für große Datenmengen, viele Banken/Schnittstellen und unbegrenzte Historie empfohlen.",
         "data": {
           "scan_interval": "Abfrageintervall in Sekunden",
           "transaction_days": "Tage der abzurufenden Umsatzhistorie (Standard 30)",
@@ -192,12 +192,13 @@
           "inflation_mode": "Quelle der Inflationsrate",
           "inflation_rate": "Manuelle / Fallback-Inflationsrate (% p.a.)",
           "enable_granular_entities": "Einzel-Positions-Entitäten erstellen (standardmäßig deaktiviert)",
-          "mariadb_enabled": "MariaDB-Persistenz aktivieren (optional, core_mariadb)",
+          "mariadb_enabled": "MariaDB-Persistenz aktivieren (empfohlen bei großen Datenmengen & vielen Banken)",
           "mariadb_host": "MariaDB Host",
           "mariadb_port": "MariaDB Port",
           "mariadb_database": "MariaDB Datenbank",
           "mariadb_user": "MariaDB Benutzername",
-          "mariadb_password": "MariaDB Passwort (leer lassen um bestehendes zu behalten)"
+          "mariadb_password": "MariaDB Passwort (leer lassen um bestehendes zu behalten)",
+          "retention_days": "Aufbewahrungsdauer Historie in Tagen (0 = unbegrenzt mit MariaDB)"
         }
       }
     }
