@@ -10,7 +10,7 @@ import json
 import logging
 import re
 import xml.etree.ElementTree as ET
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import aiohttp
@@ -240,7 +240,9 @@ class MoneyManagerApiClient:
                 return any(k in data for k in ("initData", "multiBooks", "assetNames"))
             raise
 
-    async def fetch_all_data(self) -> dict[str, Any]:
+    async def fetch_all_data(
+        self, *, full_sync: bool = False, since_date: str | None = None
+    ) -> dict[str, Any]:
         """Fetch initData, dashboard, period summaries, asset chart, and transactions."""
         init_data = await self.request("moneyBook/getInitData")
         init_inner = init_data.get("initData") or {}
@@ -361,7 +363,9 @@ class MoneyManagerApiClient:
             try:
                 session = await self._get_session()
                 cookies = {"sessionid": self._session_id} if self._session_id else {}
-                hist_start = "2015-01-01"
+                hist_start = (
+                    "2015-01-01" if (full_sync or not since_date) else since_date
+                )
                 offset = 0
                 while offset < 25000:
                     async with asyncio.timeout(10):
@@ -515,6 +519,7 @@ class MoneyManagerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.server_available: bool = False
         self.last_sync: datetime | None = None
         self._cached_data: dict[str, Any] = {}
+        self._force_full_sync: bool = False
 
     async def async_load_cache(self) -> None:
         """Load cached MoneyManager snapshot from persistent storage (or legacy store)."""
@@ -550,11 +555,37 @@ class MoneyManagerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
 
     async def _async_update_data(self) -> dict[str, Any]:
-        """Fetch from local MoneyManager server or fall back to cached snapshot."""
+        """Fetch from local MoneyManager server (full once, then 3d delta) or fall back to cache."""
+        full_sync = self._force_full_sync or not bool(
+            self._cached_data.get("initial_full_sync_done")
+        )
+        since_date: str | None = None
+        if not full_sync:
+            last_raw = str(self._cached_data.get("last_tx_date") or "")[:10]
+            try:
+                since_date = (
+                    datetime.fromisoformat(last_raw).date() - timedelta(days=3)
+                ).isoformat()
+            except ValueError:
+                full_sync = True
         try:
-            data = await self.client.fetch_all_data()
+            data = await self.client.fetch_all_data(
+                full_sync=full_sync, since_date=since_date
+            )
             self.server_available = True
             self.last_sync = datetime.now(UTC)
+            max_dt = max(
+                (
+                    str(t.get("mbDate") or "")[:10]
+                    for t in (data.get("transactions") or [])
+                    if isinstance(t, dict) and t.get("mbDate")
+                ),
+                default=str(self._cached_data.get("last_tx_date") or ""),
+            )
+            data["initial_full_sync_done"] = True
+            if max_dt:
+                data["last_tx_date"] = max_dt
+            self._force_full_sync = False
             self._cached_data = data
             await self.async_save_cache()
             return data

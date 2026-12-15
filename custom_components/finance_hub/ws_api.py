@@ -275,7 +275,12 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
             },
         )
 
-    @websocket_api.websocket_command({"type": "finance_hub/sync_now"})
+    @websocket_api.websocket_command(
+        {
+            "type": "finance_hub/sync_now",
+            vol.Optional("full_sync", default=False): bool,
+        }
+    )
     @websocket_api.async_response
     async def ws_sync_now(
         hass: HomeAssistant,
@@ -286,6 +291,14 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
         if hub is None:
             connection.send_error(msg["id"], "not_ready", "Finance Hub is not loaded")
             return
+        if msg.get("full_sync"):
+            for eid, coord in list(hass.data.get(DOMAIN, {}).items()):
+                if str(eid).startswith("_") or coord is hub:
+                    continue
+                if hasattr(coord, "_force_full_sync"):
+                    coord._force_full_sync = True
+                if hasattr(coord, "async_refresh"):
+                    await coord.async_refresh()
         await hub.async_recompute()
         connection.send_result(msg["id"], {"ok": True})
 

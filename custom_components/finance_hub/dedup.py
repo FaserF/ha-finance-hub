@@ -163,28 +163,46 @@ def deduplicate_cash_accounts(
     return merged, dedup_labels
 
 
+def _tx_source_priority(source: str) -> int:
+    s = source.strip().lower()
+    if s == "moneymanager":
+        return 3
+    if s.startswith("import") or s == "finanzfluss":
+        return 2
+    if s in ("enable_banking", "psd2") or "psd2" in s:
+        return 1
+    return 0
+
+
 def deduplicate_transactions(
     transactions: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
-    """Deduplicate transactions across sources; FinTS/PSD2 always wins over MoneyManager."""
+    """Deduplicate transactions across sources (FinTS > PSD2 > Import > MoneyManager) and flag PayPal pass-throughs."""
     primary_sigs: list[tuple[str, float]] = []
+    primary_by_bank: list[tuple[str, str, float, str]] = []
     seen_ids: set[str] = set()
     kept: list[dict[str, Any]] = []
 
     ordered = sorted(
         transactions,
         key=lambda t: (
-            1 if str(t.get("source") or "").lower() == "moneymanager" else 0,
+            _tx_source_priority(str(t.get("source") or "")),
             str(t.get("date") or ""),
         ),
     )
-    for tx in ordered:
+    for raw_tx in ordered:
+        tx = dict(raw_tx)
         tx_id = str(tx.get("id") or "")
         if tx_id and tx_id in seen_ids:
             continue
         src = str(tx.get("source") or "").lower()
+        prio = _tx_source_priority(src)
         date_str = str(tx.get("date") or "")[:10]
         amt = round(float(tx.get("amount") or 0.0), 2)
+        bank_slug = normalize_institution_slug(
+            str(tx.get("bank_name") or tx.get("account_id") or "")
+        )
+
         if src == "moneymanager" and date_str:
             is_dup = any(
                 abs(p_amt - amt) <= 0.01 and abs(_date_diff_days(p_date, date_str)) <= 2
@@ -192,12 +210,55 @@ def deduplicate_transactions(
             )
             if is_dup:
                 continue
-        else:
-            if date_str:
-                primary_sigs.append((date_str, amt))
+        elif date_str:
+            # Cross-source same-bank deduplication (e.g. FinTS + PSD2 for same bank)
+            is_bank_dup = bool(bank_slug) and any(
+                p_slug == bank_slug
+                and p_src != src
+                and abs(p_amt - amt) <= 0.01
+                and abs(_date_diff_days(p_date, date_str)) <= 2
+                for p_slug, p_date, p_amt, p_src in primary_by_bank
+            )
+            if is_bank_dup and prio > 0:
+                continue
+            primary_sigs.append((date_str, amt))
+            if bank_slug:
+                primary_by_bank.append((bank_slug, date_str, amt, src))
+
         if tx_id:
             seen_ids.add(tx_id)
         kept.append(tx)
+
+    # Flag PayPal pass-through bank debits when matching PayPal transaction exists within +-3 days
+    paypal_debits: list[tuple[str, float]] = [
+        (str(t.get("date") or "")[:10], abs(round(float(t.get("amount") or 0.0), 2)))
+        for t in kept
+        if float(t.get("amount") or 0.0) < 0
+        and (
+            "paypal" in str(t.get("account_id") or "").lower()
+            or "paypal" in str(t.get("bank_name") or "").lower()
+        )
+    ]
+    if paypal_debits:
+        for tx in kept:
+            amt = round(float(tx.get("amount") or 0.0), 2)
+            if amt >= 0:
+                continue
+            acc_low = str(tx.get("account_id") or "").lower()
+            bank_low = str(tx.get("bank_name") or "").lower()
+            if "paypal" in acc_low or "paypal" in bank_low:
+                continue
+            txt = f"{tx.get('applicant_name', '')} {tx.get('purpose', '')}".lower()
+            dt = str(tx.get("date") or "")[:10]
+            if dt and ("paypal" in txt or "pp." in txt):
+                if any(
+                    abs(pp_amt - abs(amt)) <= 0.01
+                    and abs(_date_diff_days(pp_dt, dt)) <= 3
+                    for pp_dt, pp_amt in paypal_debits
+                ):
+                    tx["is_internal"] = True
+                    tx["dedup_reason"] = "paypal_passthrough"
+
     kept.sort(key=lambda t: str(t.get("date") or ""), reverse=True)
     return kept
 
