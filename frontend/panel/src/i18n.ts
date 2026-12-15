@@ -127,6 +127,17 @@ const STRINGS: Record<string, { de: string; en: string }> = {
   no_pos_data: { de: "Noch keine Positionsrenditen verfügbar.", en: "No position return data yet." },
   manual_accounts: { de: "Manuelle & Externe Konten", en: "Manual & External Accounts" },
   save_manual_acc: { de: "Konto speichern", en: "Save Manual Account" },
+  tab_banking: { de: "Banking App", en: "Banking App" },
+  all_banks_short: { de: "Alle Banken", en: "All Banks" },
+  liquid_cash: { de: "Liquide Mittel", en: "Liquid Cash" },
+  invested_depot: { de: "Depotwert", en: "Invested Depot" },
+  accounts_pockets: { de: "Konten & Pockets", en: "Accounts & Pockets" },
+  recent_transfers: { de: "Letzte Umsätze & Überweisungen", en: "Recent Transfers & Activity" },
+  holdings: { de: "Wertpapiere & Holdings", en: "Holdings & Securities" },
+  price_chart: { de: "Kursverlauf", en: "Price Chart" },
+  open_finanzfluss: { de: "Finanzfluss Informer ↗", en: "Finanzfluss Informer ↗" },
+  open_yahoo: { de: "Yahoo Finance ↗", en: "Yahoo Finance ↗" },
+  back_to_banking: { de: "← Zurück zur Übersicht", en: "← Back to Banking" },
 };
 
 export function tr(lang: Lang, key: string): string {

@@ -6,7 +6,7 @@ import { type Lang, resolveLang, tr } from "./i18n";
 import { type HaNavItem, renderHaNav, renderHaTopBar } from "./ha-panel-shell";
 import { panelStyles } from "./styles";
 
-type TabId = "overview" | "portfolio" | "cash" | "cashflow" | "accounts";
+type TabId = "overview" | "banking" | "portfolio" | "cash" | "cashflow" | "accounts";
 type RangeId = "7D" | "30D" | "90D" | "YTD" | "1Y" | "MAX";
 type XRayDim = "regions" | "countries" | "sectors" | "currencies" | "top_holdings";
 type SortKey = "value" | "pnl" | "pnl_pct" | "name";
@@ -126,6 +126,10 @@ export class FinTSCopilotPanel extends LitElement {
   @state() private _pwaModalOpen = false;
   @state() private _moreMenuOpen = false;
   @state() private _detailPos: PositionItem | null = null;
+  @state() private _bankingAcc: any = null;
+  @state() private _secChartRange: "1d" | "5d" | "1mo" | "3mo" | "1y" = "1mo";
+  @state() private _yahooDetail: Record<string, any> | null = null;
+  @state() private _secDetailBusy = false;
   @state() private _editingRateKey = "";
   @state() private _editingRateVal = "";
   @state() private _langOverride: "auto" | Lang = "auto";
@@ -373,10 +377,25 @@ export class FinTSCopilotPanel extends LitElement {
     `;
   }
 
-  private _openSecurityDetail(pos: PositionItem) {
+  private async _openSecurityDetail(pos: PositionItem, range?: "1d" | "5d" | "1mo" | "3mo" | "1y") {
     this._detailPos = pos;
-    if (pos.isin) {
-      void this._lookupInformer(pos.isin);
+    const rng = range ?? this._secChartRange;
+    this._secChartRange = rng;
+    if (!this.hass) return;
+    this._secDetailBusy = true;
+    try {
+      const res = await this.hass.callWS<{ informer?: Record<string, any> | null; yahoo?: Record<string, any> | null }>({
+        type: "finance_hub/security_detail",
+        query: pos.isin || pos.ticker || pos.name || "",
+        isin: pos.isin || "",
+        range: rng,
+      });
+      this._informerDetail = res?.informer?.detail ?? res?.informer ?? null;
+      this._yahooDetail = res?.yahoo ?? null;
+    } catch {
+      if (pos.isin) void this._lookupInformer(pos.isin);
+    } finally {
+      this._secDetailBusy = false;
     }
   }
 
@@ -2217,6 +2236,149 @@ export class FinTSCopilotPanel extends LitElement {
     this._pwaModalOpen = true;
   }
 
+  private _renderBankingApp() {
+    const lang = this._lang();
+    const p = this._snap?.portfolio;
+    const banks = this._allBanks();
+    const cashAccs = (p?.cash_accounts ?? []).filter((a) => this._matchesBank(a.broker || a.name));
+    const depots = (p?.depots_list ?? []).filter((d) => this._matchesBank(d.broker || d.name));
+    const positions = (p?.all_positions ?? []).filter((pos) => this._matchesBank(pos.broker));
+    const txs = (this._snap?.transactions ?? []).filter((t) => {
+      if (this._bankingAcc) {
+        const accKey = String(this._bankingAcc.iban || this._bankingAcc.name || "").toLowerCase();
+        const txAcc = String((t as any).account_id || "").toLowerCase();
+        const hay = `${t.applicant_name || ""} ${t.purpose || ""}`.toLowerCase();
+        return (accKey && txAcc.includes(accKey)) || (this._bankingAcc.broker && hay.includes(String(this._bankingAcc.broker).toLowerCase()));
+      }
+      const hay = `${t.applicant_name || ""} ${t.purpose || ""} ${(t as any).account_id || ""}`.toLowerCase();
+      return !this._globalBank || hay.includes(this._globalBank.toLowerCase());
+    });
+
+    if (this._bankingAcc) {
+      const acc = this._bankingAcc;
+      return html`
+        <div class="card">
+          <div class="card-head">
+            <button class="sm" @click=${() => (this._bankingAcc = null)}>${tr(lang, "back_to_banking")}</button>
+            <span class="pill accent">${acc.broker || acc.kind || "Account"}</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:12px;margin:8px 0 14px;">
+            ${this._renderLogo(acc.broker || acc.name)}
+            <div>
+              <div class="sub">${acc.iban || acc.account_category || ""}</div>
+              <div style="font-size:1.7rem;font-weight:700;">${fmtEur(acc.balance, 2)}</div>
+              ${acc.interest_rate != null ? html`<span class="pill accent">${Number(acc.interest_rate).toFixed(2)}% p.a.</span>` : nothing}
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3 class="card-title">${tr(lang, "recent_transfers")} (${txs.length})</h3></div>
+          ${txs.slice(0, 40).map((t) => html`
+            <div class="row-item">
+              <span>
+                <strong>${(t as any).display_name || t.applicant_name || t.purpose || "—"}</strong>
+                <div class="sub">${fmtDate(t.date, this.hass?.locale?.language || "de-DE")} · <span class="pill">${t.category || "Other"}</span></div>
+              </span>
+              <strong class="${Number(t.amount || 0) >= 0 ? "pos" : "neg"}">${fmtEur(t.amount, 2)}</strong>
+            </div>
+          `)}
+          ${!txs.length ? html`<div class="empty">No transactions mapped to this account yet.</div>` : nothing}
+        </div>
+      `;
+    }
+
+    const totalCash = cashAccs.reduce((s, a) => s + Number(a.balance || 0), 0);
+    const totalDepot = positions.reduce((s, x) => s + Number(x.market_value ?? x.value ?? 0), 0) || depots.reduce((s, d) => s + Number(d.balance || 0), 0);
+    const totalAll = totalCash + totalDepot;
+
+    return html`
+      <div class="pills" style="margin-bottom:12px;overflow-x:auto;flex-wrap:nowrap;padding-bottom:4px;">
+        <button class="sm ${!this._globalBank ? "active" : ""}" @click=${() => (this._globalBank = "")}>${tr(lang, "all_banks_short")}</button>
+        ${banks.map((b) => html`
+          <button class="sm ${this._globalBank === b ? "active" : ""}" @click=${() => (this._globalBank = this._globalBank === b ? "" : b)}>${b}</button>
+        `)}
+      </div>
+
+      <div class="card" style="background:linear-gradient(135deg, color-mix(in srgb, var(--accent) 18%, var(--surface)), var(--surface));">
+        <div class="sub">${this._globalBank || tr(lang, "all_banks_short")}</div>
+        <div style="font-size:2rem;font-weight:800;letter-spacing:-0.02em;margin:4px 0 10px;">${fmtEur(totalAll, 2)}</div>
+        <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:12px;">
+          <div><span class="sub">${tr(lang, "liquid_cash")}:</span> <strong>${fmtEur(totalCash, 2)}</strong></div>
+          <div><span class="sub">${tr(lang, "invested_depot")}:</span> <strong>${fmtEur(totalDepot, 2)}</strong></div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="primary sm" @click=${() => (this._tab = "cashflow")}>+ Buchung</button>
+          <button class="sm" @click=${() => this._callAction({ type: "finance_hub/sync_now" }, "Sync triggered.")}>↻ Sync</button>
+          <button class="sm" @click=${() => (this._tab = "cash")}>% Zinsen</button>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head"><h3 class="card-title">${tr(lang, "accounts_pockets")} (${cashAccs.length + depots.length})</h3></div>
+          ${cashAccs.map((a) => html`
+            <div class="row-item clickable-row" @click=${() => (this._bankingAcc = a)}>
+              <span style="display:flex;align-items:center;gap:8px;">
+                ${this._renderLogo(a.broker || a.name)}
+                <span>
+                  <strong>${a.name}</strong>
+                  <div class="sub">${a.broker || "Bank"} · ${(a as any).account_category || "girokonto"}${a.interest_rate ? ` · ${Number(a.interest_rate).toFixed(2)}% p.a.` : ""}</div>
+                </span>
+              </span>
+              <strong>${fmtEur(a.balance, 2)} ›</strong>
+            </div>
+          `)}
+          ${depots.map((d) => html`
+            <div class="row-item clickable-row" @click=${() => (this._bankingAcc = d)}>
+              <span style="display:flex;align-items:center;gap:8px;">
+                ${this._renderLogo(d.broker || d.name)}
+                <span><strong>${d.name}</strong><div class="sub">${d.broker || "Depot"} · Depot</div></span>
+              </span>
+              <strong>${fmtEur(d.balance, 2)} ›</strong>
+            </div>
+          `)}
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3 class="card-title">${tr(lang, "holdings")} (${positions.length})</h3></div>
+          ${positions.slice(0, 15).map((pos) => {
+            const val = Number(pos.market_value ?? pos.value ?? 0);
+            const pnlPct = Number(pos.profit_loss_percent ?? pos.gain_pct ?? 0);
+            return html`
+              <div class="row-item clickable-row" @click=${() => this._openSecurityDetail(pos)}>
+                <span style="display:flex;align-items:center;gap:8px;min-width:0;">
+                  ${this._renderLogo(pos.name || pos.isin, pos.logo_url)}
+                  <span style="min-width:0;">
+                    <strong>${pos.name || pos.isin}</strong>
+                    <div class="sub">${pos.broker || "—"} · ${pos.isin || ""}</div>
+                  </span>
+                </span>
+                <div class="num">
+                  <strong>${fmtEur(val, 2)}</strong>
+                  <div class="${pnlPct >= 0 ? "pos" : "neg"}" style="font-size:0.75rem;">${fmtPct(pnlPct)}</div>
+                </div>
+              </div>
+            `;
+          })}
+          ${!positions.length ? html`<div class="empty">${tr(lang, "no_pos_data")}</div>` : nothing}
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3 class="card-title">${tr(lang, "recent_transfers")}</h3></div>
+        ${txs.slice(0, 20).map((t) => html`
+          <div class="row-item">
+            <span>
+              <strong>${(t as any).display_name || t.applicant_name || t.purpose || "—"}</strong>
+              <div class="sub">${fmtDate(t.date, this.hass?.locale?.language || "de-DE")} · <span class="pill">${t.category || "Other"}</span></div>
+            </span>
+            <strong class="${Number(t.amount || 0) >= 0 ? "pos" : "neg"}">${fmtEur(t.amount, 2)}</strong>
+          </div>
+        `)}
+      </div>
+    `;
+  }
+
   private _renderDetailModal() {
     const pos = this._detailPos;
     if (!pos) return nothing;
@@ -2230,6 +2392,29 @@ export class FinTSCopilotPanel extends LitElement {
       return (isin && hay.includes(isin)) || (pos.name && hay.includes(pos.name.toUpperCase().slice(0, 14)));
     }).slice(0, 8);
     const detail = this._informerDetail;
+    const yah = this._yahooDetail;
+    const pts = (yah?.chart_points ?? []) as Array<{ ts: number; close: number }>;
+    const renderSparkline = () => {
+      if (pts.length < 2) return nothing;
+      const minP = Math.min(...pts.map((x) => x.close));
+      const maxP = Math.max(...pts.map((x) => x.close));
+      const span = maxP - minP || 1;
+      const w = 560;
+      const h = 110;
+      const d = pts
+        .map((pt, i) => {
+          const x = (i / (pts.length - 1)) * w;
+          const y = h - 8 - ((pt.close - minP) / span) * (h - 16);
+          return `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
+        })
+        .join(" ");
+      const up = pts[pts.length - 1].close >= pts[0].close;
+      return svg`
+        <svg viewBox="0 0 ${w} ${h}" style="width:100%;height:110px;display:block;margin:6px 0;">
+          <path d="${d}" fill="none" stroke="${up ? "var(--pos)" : "var(--neg)"}" stroke-width="2.2" />
+        </svg>
+      `;
+    };
 
     return html`
       <div class="pwa-modal-backdrop" @click=${() => (this._detailPos = null)}>
@@ -2248,19 +2433,24 @@ export class FinTSCopilotPanel extends LitElement {
           <div class="grid" style="margin-bottom:12px;">
             <div class="kpi"><div class="k">${tr(lang, "value")}</div><div class="v">${fmtEur(val, 2)}</div><div class="v-sub">${pos.quantity != null ? `${Number(pos.quantity).toFixed(4)} ${tr(lang, "qty")}` : ""}</div></div>
             <div class="kpi"><div class="k">PnL</div><div class="v ${pnl >= 0 ? "pos" : "neg"}">${fmtEur(pnl, 2)}</div><div class="v-sub">${fmtPct(pnlPct)}</div></div>
-            ${pos.invested != null ? html`<div class="kpi"><div class="k">${tr(lang, "invested_capital")}</div><div class="v">${fmtEur(pos.invested, 2)}</div></div>` : nothing}
+            ${yah?.price != null ? html`<div class="kpi"><div class="k">Live (${yah.symbol})</div><div class="v">${yah.price} ${yah.currency || ""}</div><div class="v-sub ${Number(yah.change_pct || 0) >= 0 ? "pos" : "neg"}">${yah.change_pct != null ? fmtPct(yah.change_pct) : ""}</div></div>` : nothing}
           </div>
 
-          ${this._informerBusy
-            ? html`<div class="sub" style="margin-bottom:10px;">Loading Informer & X-Ray metadata...</div>`
-            : detail
-              ? html`
-                  <div class="card" style="padding:10px;margin-bottom:12px;background:var(--surface-2);">
-                    <div class="sub" style="margin-bottom:4px;"><strong>Informer / X-Ray</strong> ${detail.ter != null ? `· TER: ${detail.ter}%` : ""} ${detail.distribution ? `· ${detail.distribution}` : ""}</div>
-                    ${detail.url ? html`<a href=${detail.url} target="_blank" rel="noopener" class="sub">Open Informer Profile ↗</a>` : nothing}
-                  </div>
-                `
-              : nothing}
+          <div class="card" style="padding:10px;margin-bottom:12px;background:var(--surface-2);">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <strong class="sub">${tr(lang, "price_chart")}</strong>
+              <div class="pills">
+                ${(["1d", "5d", "1mo", "3mo", "1y"] as const).map((r) => html`
+                  <button class="sm ${this._secChartRange === r ? "active" : ""}" @click=${() => this._openSecurityDetail(pos, r)}>${r.toUpperCase()}</button>
+                `)}
+              </div>
+            </div>
+            ${this._secDetailBusy ? html`<div class="sub">Loading Yahoo Finance & Informer...</div>` : renderSparkline()}
+            <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:6px;">
+              ${detail?.url ? html`<a href=${detail.url} target="_blank" rel="noopener" class="sub">${tr(lang, "open_finanzfluss")}</a>` : isin ? html`<a href=${`https://www.finanzfluss.de/informer/suche/?q=${isin}`} target="_blank" rel="noopener" class="sub">${tr(lang, "open_finanzfluss")}</a>` : nothing}
+              ${yah?.yahoo_url ? html`<a href=${yah.yahoo_url} target="_blank" rel="noopener" class="sub">${tr(lang, "open_yahoo")}</a>` : nothing}
+            </div>
+          </div>
 
           ${bookings.length
             ? html`
@@ -2368,6 +2558,7 @@ export class FinTSCopilotPanel extends LitElement {
     const lang = this._lang();
     const tabs: Array<HaNavItem<TabId>> = [
       { id: "overview", label: tr(lang, "tab_overview"), icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>` },
+      { id: "banking", label: tr(lang, "tab_banking"), shortLabel: "Banking", icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M20 4H4c-1.11 0-1.99.89-1.99 2L2 18c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V6c0-1.11-.89-2-2-2zm0 14H4v-6h16v6zm0-10H4V6h16v2z"/></svg>` },
       { id: "portfolio", label: tr(lang, "tab_portfolio"), shortLabel: "Portfolio", icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M11 2v20c-5.07-.5-9-4.79-9-10s3.93-9.5 9-10zm2.03 0v8.99H22c-.47-4.74-4.24-8.52-8.97-8.99zm0 11.01V22c4.74-.47 8.5-4.25 8.97-8.99h-8.97z"/></svg>` },
       { id: "cash", label: tr(lang, "tab_cash"), shortLabel: "Cash", icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M21 18v1c0 1.1-.9 2-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14c1.1 0 2 .9 2 2v1h-9a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h9zm-9-2h10V8H12v8zm4-2.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/></svg>` },
       { id: "cashflow", label: tr(lang, "tab_cashflow"), shortLabel: "Cashflow", icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M16 6l2.29 2.29-4.88 4.88-4-4L2 16.59 3.41 18l6-6 4 4 6.3-6.29L22 12V6z"/></svg>` },
@@ -2466,7 +2657,9 @@ export class FinTSCopilotPanel extends LitElement {
             : html`<div class="card"><div class="empty">Waiting for Home Assistant Finance Hub...</div></div>`
           : this._tab === "overview"
             ? this._renderOverview()
-            : this._tab === "portfolio"
+            : this._tab === "banking"
+              ? this._renderBankingApp()
+              : this._tab === "portfolio"
               ? this._renderPortfolio()
               : this._tab === "cash"
                 ? this._renderCashHub()

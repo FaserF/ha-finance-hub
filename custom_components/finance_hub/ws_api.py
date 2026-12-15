@@ -31,6 +31,8 @@ from .providers import (
     CONNECTION_TYPE_MONEYMANAGER,
     CONNECTION_TYPE_TRADING212,
 )
+from .providers.informer import async_resolve_informer
+from .providers.yahoo import async_fetch_yahoo_quote_and_chart
 from .traderepublic_api import CannotConnectError, InvalidAuthError, OTPRequiredError
 from .traderepublic_auth import async_web_login_init, async_web_login_verify
 from .ws_moneymanager import async_register_moneymanager_ws
@@ -576,6 +578,41 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
         await hub.async_recompute()
         connection.send_result(msg["id"], {"ok": True})
 
+    security_detail_schema: dict[Any, Any] = {
+        "type": "finance_hub/security_detail",
+        vol.Required("query"): str,
+        vol.Optional("isin", default=""): str,
+        vol.Optional("range", default="1mo"): vol.In(["1d", "5d", "1mo", "3mo", "1y"]),
+    }
+
+    @websocket_api.websocket_command(security_detail_schema)
+    @websocket_api.async_response
+    async def ws_security_detail(
+        hass: HomeAssistant,
+        connection: websocket_api.ActiveConnection,
+        msg: dict[str, Any],
+    ) -> None:
+        import asyncio
+
+        from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+        session = async_get_clientsession(hass)
+        q = str(msg["query"]).strip()
+        isin = str(msg.get("isin") or "").strip().upper()
+        rng = str(msg.get("range") or "1mo")
+        inf_task = async_resolve_informer(session, isin or q)
+        yah_task = async_fetch_yahoo_quote_and_chart(session, isin or q, range_str=rng)
+        inf_res, yah_res = await asyncio.gather(
+            inf_task, yah_task, return_exceptions=True
+        )
+        connection.send_result(
+            msg["id"],
+            {
+                "informer": inf_res if isinstance(inf_res, dict) else None,
+                "yahoo": yah_res if isinstance(yah_res, dict) else None,
+            },
+        )
+
     import_transactions_schema: dict[Any, Any] = {
         "type": "finance_hub/import_transactions",
         vol.Required("account_id"): str,
@@ -627,6 +664,7 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_set_category_rule)
     websocket_api.async_register_command(hass, ws_set_asset_override)
     websocket_api.async_register_command(hass, ws_set_account_interest_rate)
+    websocket_api.async_register_command(hass, ws_security_detail)
     websocket_api.async_register_command(hass, ws_import_transactions)
     async_register_moneymanager_ws(hass, websocket_api)
     async_register_options_ws(hass, websocket_api)
