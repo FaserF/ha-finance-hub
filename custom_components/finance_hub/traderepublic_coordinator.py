@@ -12,7 +12,6 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
-from homeassistant.helpers import storage
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .const import (
@@ -26,6 +25,7 @@ from .const import (
     DOMAIN,
     MIN_TR_SCAN_INTERVAL,
 )
+from .mariadb_kv import HubStore
 from .traderepublic_api import (
     CannotConnectError,
     InvalidAuthError,
@@ -48,7 +48,7 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._last_success: datetime | None = None
         self._force_update: bool = False
         self._has_fetched_live: bool = False
-        self.store: storage.Store[Any] = storage.Store(
+        self.store: HubStore = HubStore(
             hass, 1, f"{DOMAIN}_tr_{self.phone_number.replace('+', '')}"
         )
         configured = entry.options.get(
@@ -101,9 +101,15 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         fetch_lock: asyncio.Lock = domain_data.setdefault(
             "tr_fetch_lock", asyncio.Lock()
         )
-        session_token = self.config_entry.data.get(
-            CONF_TR_SESSION_TOKEN
-        ) or self.config_entry.data.get("session_token")
+        keeper = domain_data.get(f"{self.config_entry.entry_id}_tr_keeper")
+        session_token = (
+            keeper.session_token
+            if keeper is not None and keeper.session_token
+            else (
+                self.config_entry.data.get(CONF_TR_SESSION_TOKEN)
+                or self.config_entry.data.get("session_token")
+            )
+        )
 
         async with fetch_lock:
             is_first = self._last_success is None
@@ -112,13 +118,10 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             else:
                 self._force_update = False
 
-            keeper = domain_data.get(f"{self.config_entry.entry_id}_tr_keeper")
             if keeper is not None and is_jwt_expired(session_token, leeway_seconds=60):
                 with contextlib.suppress(Exception):
                     if await keeper.async_rotate_now():
-                        session_token = self.config_entry.data.get(
-                            CONF_TR_SESSION_TOKEN
-                        )
+                        session_token = keeper.session_token
 
             pin = str(self.config_entry.data.get(CONF_PIN, ""))
             client = TradeRepublicAPIClient(
@@ -130,6 +133,8 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     raise InvalidAuthError(
                         "Trade Republic session could not be verified"
                     )
+                if keeper is not None:
+                    keeper.last_ok = True
                 interest = float(
                     self.config_entry.options.get(
                         CONF_TR_INTEREST_RATE,
@@ -153,13 +158,17 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             except InvalidAuthError as err:
                 if keeper is not None:
                     with contextlib.suppress(Exception):
-                        if await keeper.async_rotate_now():
+                        if await keeper.async_rotate_now(force=True):
                             await client.close()
                             client = TradeRepublicAPIClient(
-                                self.phone_number, pin, session_token=keeper._token
+                                self.phone_number,
+                                pin,
+                                session_token=keeper.session_token,
                             )
                             await client.connect()
                             if await client.verify_session():
+                                if keeper is not None:
+                                    keeper.last_ok = True
                                 interest = float(
                                     self.config_entry.options.get(
                                         CONF_TR_INTEREST_RATE,
@@ -181,20 +190,34 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                                 data["last_success"] = self._last_success.isoformat()
                                 await self.store.async_save(data)
                                 return data
-                _LOGGER.error(
+                _LOGGER.warning(
                     "Trade Republic authentication failed (%s). Re-authentication required.",
                     err,
                 )
                 self.config_entry.async_start_reauth(self.hass)
+                if (
+                    self.config_entry.options.get("keep_cached_on_unavailable", True)
+                    and self.data
+                ):
+                    cached = dict(self.data)
+                    cached["stale"] = True
+                    return cached
                 raise ConfigEntryAuthFailed(
                     "Trade Republic authentication failed. Please re-authenticate."
                 ) from err
             except OTPRequiredError as err:
-                _LOGGER.error(
+                _LOGGER.warning(
                     "Trade Republic authentication failed (%s). Re-authentication required.",
                     err,
                 )
                 self.config_entry.async_start_reauth(self.hass)
+                if (
+                    self.config_entry.options.get("keep_cached_on_unavailable", True)
+                    and self.data
+                ):
+                    cached = dict(self.data)
+                    cached["stale"] = True
+                    return cached
                 raise ConfigEntryAuthFailed(
                     "Trade Republic authentication failed. Please re-authenticate."
                 ) from err

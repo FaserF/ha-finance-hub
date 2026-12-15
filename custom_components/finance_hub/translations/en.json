@@ -176,26 +176,33 @@
   "options": {
     "step": {
       "init": {
-        "title": "FinTS Banking Options",
-        "description": "Configure polling interval, FinTS parameters, and auto-discovered external integrations ({detected_integrations}).",
+        "title": "Finance & Banking Hub Options",
+        "description": "Configure options for {detected_integrations}. Tip: Enable MariaDB (core_mariadb) for large datasets, many banks/brokers, and unlimited historical retention.",
         "data": {
-          "scan_interval": "Update Interval in seconds (minimum 1800s / 30m)",
+          "scan_interval": "Update Interval in seconds",
           "transaction_days": "Days of transaction history to fetch (default 30)",
-          "fetch_transactions": "Fetch account transactions (disabled by default)",
+          "fetch_transactions": "Fetch account transactions",
           "product_id": "Custom FinTS Product ID",
           "tan_medium": "Selected TAN Medium / Mobile phone name",
-          "included_fints_entries": "FinTS accounts included in Wealth & Portfolio Hub",
+          "keep_cached_on_unavailable": "Keep cached data when provider is temporarily unavailable",
+          "keep_cache_on_remove": "Keep cached data when removing this integration entry",
+          "included_fints_entries": "Connections included in Finance & Banking Hub",
           "discover_traderepublic": "Include auto-discovered Trade Republic integration",
           "discover_trading212": "Include auto-discovered Trading 212 integration",
           "inflation_mode": "Inflation rate source",
           "inflation_rate": "Manual / fallback annual inflation rate (%)",
           "enable_granular_entities": "Create per-position entities (disabled by default)",
-          "mariadb_enabled": "Enable MariaDB persistence sync (optional, core_mariadb)",
+          "mariadb_enabled": "Enable MariaDB persistence (recommended for large datasets & many banks)",
           "mariadb_host": "MariaDB host",
           "mariadb_port": "MariaDB port",
           "mariadb_database": "MariaDB database",
           "mariadb_user": "MariaDB username",
-          "mariadb_password": "MariaDB password (leave blank to keep existing)"
+          "mariadb_password": "MariaDB password (leave blank to keep existing)",
+          "retention_days": "History retention in days (0 = unlimited with MariaDB)",
+          "macro_scan_interval_days": "Macro & interest rate refresh interval in days (default 7)",
+          "destatis_api_token": "Destatis GENESIS API token or user:password (optional)",
+          "ff_backfill_enabled": "Enable 42-month Finanzfluss cashflow history backfill (opt-in, deduplicated)",
+          "amortize_annual_in_stats": "Amortize annual recurring payments monthly in statistics"
         }
       }
     }
@@ -298,8 +305,15 @@
       "description": "Your Trade Republic account ({phone}) was automatically migrated into **Finance & Banking Hub (`fints`)** and the standalone `traderepublic` entry was disabled to avoid duplicate polling. You can now uninstall the old `ha-traderepublic` integration."
     },
     "legacy_migrated": {
-      "title": "Migrated into Finance & Banking Hub",
-      "description": "`{source}` was automatically migrated into **Finance & Banking Hub** and its legacy entry was disabled to avoid duplicate polling. You may now uninstall the legacy standalone integration."
+      "title": "Migrated {legacy_domain}: {source}",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Confirm migration cleanup ({source})",
+            "description": "`{source}` from `{legacy_domain}` (entry `{entry_id}`) was automatically migrated into **Finance & Banking Hub**.\n\nSubmit to dismiss this notice and remove the disabled legacy config entry."
+          }
+        }
+      }
     }
   },
   "services": {

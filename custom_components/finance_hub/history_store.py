@@ -7,7 +7,7 @@ import hashlib
 import io
 import json
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -164,12 +164,15 @@ class FinTSHistoryStore:
             f"fints.history_{entry_id}",
         )
         self._loaded = False
+        self.unlimited = False
+        self.retention_days = 0
         self.data: dict[str, Any] = {
             "transactions": {},
             "snapshots": {},
             "manual_accounts": {},
             "category_rules": [],
             "asset_overrides": {},
+            "interest_rate_overrides": {},
             "budgets": {},
         }
 
@@ -215,7 +218,14 @@ class FinTSHistoryStore:
                 added += 1
             tx_map[tx_id] = tx
 
-        if len(tx_map) > MAX_TRANSACTIONS:
+        if self.retention_days > 0:
+            cutoff = (
+                datetime.now(UTC) - timedelta(days=int(self.retention_days))
+            ).strftime("%Y-%m-%d")
+            self.data["transactions"] = {
+                k: v for k, v in tx_map.items() if str(v.get("date") or "") >= cutoff
+            }
+        elif not self.unlimited and len(tx_map) > MAX_TRANSACTIONS:
             sorted_items = sorted(
                 tx_map.items(),
                 key=lambda item: item[1].get("date", ""),
@@ -229,7 +239,12 @@ class FinTSHistoryStore:
         today = datetime.now(UTC).strftime("%Y-%m-%d")
         snapshots: dict[str, dict[str, Any]] = self.data["snapshots"]
         snapshots[today] = {"date": today, **snapshot}
-        if len(snapshots) > MAX_SNAPSHOTS:
+        if self.retention_days > 0:
+            cutoff = (
+                datetime.now(UTC) - timedelta(days=int(self.retention_days))
+            ).strftime("%Y-%m-%d")
+            self.data["snapshots"] = {k: v for k, v in snapshots.items() if k >= cutoff}
+        elif not self.unlimited and len(snapshots) > MAX_SNAPSHOTS:
             keys = sorted(snapshots.keys(), reverse=True)[:MAX_SNAPSHOTS]
             self.data["snapshots"] = {k: snapshots[k] for k in keys}
 
@@ -276,6 +291,19 @@ class FinTSHistoryStore:
         self.data["asset_overrides"][identifier.strip().upper()] = (
             asset_class.strip().lower()
         )
+
+    def set_account_interest_rate(
+        self, account_key: str, interest_rate: float | None
+    ) -> None:
+        """Set or clear a per-account interest rate override (% p.a.)."""
+        overrides = self.data.setdefault("interest_rate_overrides", {})
+        clean_key = account_key.strip()
+        if not clean_key:
+            return
+        if interest_rate is None:
+            overrides.pop(clean_key, None)
+        else:
+            overrides[clean_key] = round(float(interest_rate), 4)
 
     def get_all_transactions(self) -> list[dict[str, Any]]:
         """Return all stored transactions sorted newest first."""

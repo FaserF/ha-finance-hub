@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any
 import voluptuous as vol
 from homeassistant.core import callback
 
+from .analytics import enrich_transactions
 from .const import (
     CONF_CONNECTION_TYPE,
     CONF_PIN,
@@ -27,10 +28,13 @@ from .hub_coordinator import HUB_COORDINATOR_KEY
 from .providers import (
     CONNECTION_TYPE_ALPACA,
     CONNECTION_TYPE_FINANZFLUSS,
+    CONNECTION_TYPE_MONEYMANAGER,
     CONNECTION_TYPE_TRADING212,
 )
 from .traderepublic_api import CannotConnectError, InvalidAuthError, OTPRequiredError
 from .traderepublic_auth import async_web_login_init, async_web_login_verify
+from .ws_moneymanager import async_register_moneymanager_ws
+from .ws_options import async_register_options_ws
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -192,6 +196,23 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
                         }
                     )
                 continue
+            if ctype == CONNECTION_TYPE_MONEYMANAGER:
+                for item in (cdata.get("dashboard_data") or {}).get("assetRatio") or []:
+                    if not isinstance(item, dict) or not item.get("assetName"):
+                        continue
+                    accounts.append(
+                        {
+                            "name": str(item["assetName"]),
+                            "bank": "MoneyManager",
+                            "type": ctype,
+                            "balance": float(
+                                str(item.get("assetMoney") or 0).replace(",", "") or 0
+                            ),
+                            "currency": "EUR",
+                            "online": bool(getattr(coord, "server_available", False)),
+                        }
+                    )
+                continue
             bank = str(cdata.get("bank_name") or entry.title or "FinTS")
             for acc in (coord.data.get("accounts") or {}).values():
                 acc_label = str(
@@ -211,8 +232,16 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
                     }
                 )
 
-        snapshots = hub.history_store.get_recent_snapshots(365)
-        txs = hub.history_store.get_all_transactions()[:200]
+        snapshots = hub.history_store.get_recent_snapshots(3650)
+        raw_txs = (
+            data.get("transactions") or hub.history_store.get_all_transactions()
+        )[:200]
+        txs = enrich_transactions(
+            raw_txs,
+            own_ibans=set(data.get("own_ibans") or []),
+            own_names=set(data.get("own_names") or []),
+            custom_rules=list(hub.history_store.data.get("category_rules") or []),
+        )
         manual_accounts = [
             {
                 **acc,
@@ -227,7 +256,9 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
                 "portfolio": data.get("portfolio", {}),
                 "analytics": data.get("analytics", {}),
                 "xray": data.get("xray", {}),
+                "plus": data.get("plus", {}),
                 "inflation_source": data.get("inflation_source", ""),
+                "macro": data.get("macro", {}),
                 "snapshots": snapshots,
                 "accounts": accounts,
                 "manual_accounts": manual_accounts,
@@ -238,10 +269,18 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
                 "connections": connections,
                 "traderepublic": tr_status,
                 "transactions": txs,
+                "reviewed_tx_ids": list(
+                    hub.history_store.data.get("reviewed_tx_ids") or []
+                ),
             },
         )
 
-    @websocket_api.websocket_command({"type": "finance_hub/sync_now"})
+    sync_now_schema: dict[Any, Any] = {
+        "type": "finance_hub/sync_now",
+        vol.Optional("full_sync", default=False): bool,
+    }
+
+    @websocket_api.websocket_command(sync_now_schema)
     @websocket_api.async_response
     async def ws_sync_now(
         hass: HomeAssistant,
@@ -252,6 +291,14 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
         if hub is None:
             connection.send_error(msg["id"], "not_ready", "Finance Hub is not loaded")
             return
+        if msg.get("full_sync"):
+            for eid, coord in list(hass.data.get(DOMAIN, {}).items()):
+                if str(eid).startswith("_") or coord is hub:
+                    continue
+                if hasattr(coord, "_force_full_sync"):
+                    coord._force_full_sync = True
+                if hasattr(coord, "async_refresh"):
+                    await coord.async_refresh()
         await hub.async_recompute()
         connection.send_result(msg["id"], {"ok": True})
 
@@ -503,6 +550,32 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
         await hub.async_recompute()
         connection.send_result(msg["id"], {"ok": True})
 
+    set_account_interest_schema: dict[Any, Any] = {
+        "type": "finance_hub/set_account_interest_rate",
+        vol.Required("account_key"): str,
+        vol.Required("interest_rate"): vol.Any(vol.Coerce(float), None),
+    }
+
+    @websocket_api.websocket_command(set_account_interest_schema)
+    @websocket_api.require_admin
+    @websocket_api.async_response
+    async def ws_set_account_interest_rate(
+        hass: HomeAssistant,
+        connection: websocket_api.ActiveConnection,
+        msg: dict[str, Any],
+    ) -> None:
+        hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
+        if hub is None:
+            connection.send_error(msg["id"], "not_ready", "Finance Hub is not loaded")
+            return
+        await hub.history_store.async_load()
+        hub.history_store.set_account_interest_rate(
+            msg["account_key"],
+            float(msg["interest_rate"]) if msg["interest_rate"] is not None else None,
+        )
+        await hub.async_recompute()
+        connection.send_result(msg["id"], {"ok": True})
+
     import_transactions_schema: dict[Any, Any] = {
         "type": "finance_hub/import_transactions",
         vol.Required("account_id"): str,
@@ -553,5 +626,8 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_set_budget)
     websocket_api.async_register_command(hass, ws_set_category_rule)
     websocket_api.async_register_command(hass, ws_set_asset_override)
+    websocket_api.async_register_command(hass, ws_set_account_interest_rate)
     websocket_api.async_register_command(hass, ws_import_transactions)
+    async_register_moneymanager_ws(hass, websocket_api)
+    async_register_options_ws(hass, websocket_api)
     hass.data[DATA_WS_REGISTERED] = True

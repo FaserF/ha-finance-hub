@@ -13,28 +13,58 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .analytics import compute_cashflow_analytics
 from .const import (
+    CONF_AMORTIZE_ANNUAL_IN_STATS,
+    CONF_CONNECTION_TYPE,
+    CONF_DESTATIS_API_TOKEN,
     CONF_DISCOVER_TRADEREPUBLIC,
     CONF_DISCOVER_TRADING212,
+    CONF_FF_BACKFILL_ENABLED,
     CONF_INFLATION_MODE,
     CONF_INFLATION_RATE,
+    CONF_MACRO_SCAN_INTERVAL_DAYS,
     CONF_MARIADB_DATABASE,
     CONF_MARIADB_ENABLED,
     CONF_MARIADB_HOST,
     CONF_MARIADB_PASSWORD,
     CONF_MARIADB_PORT,
     CONF_MARIADB_USER,
+    CONF_RETENTION_DAYS,
+    CONNECTION_TYPE_HUB,
     DEFAULT_INFLATION_MODE,
     DEFAULT_INFLATION_RATE,
+    DEFAULT_MACRO_SCAN_INTERVAL_DAYS,
     DEFAULT_MARIADB_DATABASE,
     DEFAULT_MARIADB_HOST,
     DEFAULT_MARIADB_PORT,
     DEFAULT_MARIADB_USER,
+    DEFAULT_RETENTION_DAYS,
     DOMAIN,
 )
+from .dedup import deduplicate_transactions
 from .discovery import discover_external_brokers
+from .history_backfill import (
+    backfill_historical_snapshots,
+    merge_backfill_monthly_series,
+)
 from .history_store import FinTSHistoryStore
-from .mariadb_sync import async_sync_mariadb
+from .local_db import async_load_history_from_local_db, async_sync_local_db
+from .macro_client import MacroDataClient
+from .mariadb_sync import async_load_history_from_mariadb, async_sync_mariadb
+from .moneymanager_sync import (
+    compute_multi_year_summary,
+    materialize_recurring_transactions,
+)
+from .plus_features import (
+    compute_plus_analytics,
+    compute_portfolio_breakdown,
+    compute_yield_and_tax_summary,
+)
 from .portfolio import compute_portfolio_analytics
+from .providers import CONNECTION_TYPE_MONEYMANAGER
+from .providers.moneymanager import (
+    extract_moneymanager_accounts,
+    extract_moneymanager_transactions,
+)
 from .xray import FinTSXRayEngine
 
 _LOGGER = logging.getLogger(__name__)
@@ -83,6 +113,8 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         self.history_store = FinTSHistoryStore(hass, "portfolio_hub")
         self.xray_engine = FinTSXRayEngine(hass)
+        self.macro_client = MacroDataClient(hass)
+        self._mariadb_hydrated = False
 
     def _get_bank_coordinators(self) -> list[tuple[str, Any]]:
         """Return all active per-bank FinTSDataUpdateCoordinator instances."""
@@ -94,7 +126,13 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         ]
 
     def _get_hub_options(self) -> dict[str, Any]:
-        """Read hub aggregation options from the first configured FinTS entry."""
+        """Read hub aggregation options from the Hub config entry (with fallback)."""
+        for entry in self.hass.config_entries.async_entries(DOMAIN):
+            if (
+                entry.disabled_by is None
+                and entry.data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_HUB
+            ):
+                return dict(entry.options or {})
         for _, coord in self._get_bank_coordinators():
             if hasattr(coord, "entry") and coord.entry.options:
                 return dict(coord.entry.options)
@@ -148,6 +186,20 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "inflation_cache", ECB_DE_HICP_URL, "ECB (DE HICP)", manual_rate
         )
 
+    async def async_refresh_macro(self, *, force: bool = False) -> dict[str, Any]:
+        """Fetch or return cached macroeconomic indicators from ECB/Bundesbank/Eurostat/Destatis."""
+        options = self._get_hub_options()
+        refresh_days = int(
+            options.get(CONF_MACRO_SCAN_INTERVAL_DAYS, DEFAULT_MACRO_SCAN_INTERVAL_DAYS)
+            or DEFAULT_MACRO_SCAN_INTERVAL_DAYS
+        )
+        destatis_token = str(options.get(CONF_DESTATIS_API_TOKEN, "") or "")
+        return await self.macro_client.async_get_macro_data(
+            refresh_days=refresh_days,
+            destatis_token=destatis_token,
+            force_refresh=force,
+        )
+
     async def _async_get_ecb_deposit_rate(self) -> float:
         """Resolve current ECB Deposit Facility Rate (used e.g. for Trade Republic)."""
         rate, _ = await self._async_get_cached_ecb_rate(
@@ -159,6 +211,45 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Aggregate all FinTS entries, external brokers, and stored history."""
         await self.history_store.async_load()
         options = self._get_hub_options()
+        mariadb_on = bool(options.get(CONF_MARIADB_ENABLED, False))
+        retention_days = int(
+            options.get(CONF_RETENTION_DAYS, DEFAULT_RETENTION_DAYS) or 0
+        )
+        self.history_store.unlimited = True
+        self.history_store.retention_days = retention_days
+        if not self._mariadb_hydrated:
+            self._mariadb_hydrated = True
+            loaded = (
+                await async_load_history_from_mariadb(
+                    self.hass,
+                    host=str(options.get(CONF_MARIADB_HOST, DEFAULT_MARIADB_HOST)),
+                    port=int(options.get(CONF_MARIADB_PORT, DEFAULT_MARIADB_PORT)),
+                    database=str(
+                        options.get(CONF_MARIADB_DATABASE, DEFAULT_MARIADB_DATABASE)
+                    ),
+                    user=str(options.get(CONF_MARIADB_USER, DEFAULT_MARIADB_USER)),
+                    password=str(options.get(CONF_MARIADB_PASSWORD, "")),
+                )
+                if mariadb_on
+                else await async_load_history_from_local_db(self.hass)
+            )
+            if isinstance(loaded, dict):
+                for tx_id, tx_val in (loaded.get("transactions") or {}).items():
+                    self.history_store.data["transactions"].setdefault(tx_id, tx_val)
+                for snap_dt, snap_val in (loaded.get("snapshots") or {}).items():
+                    self.history_store.data["snapshots"].setdefault(snap_dt, snap_val)
+                for aid, acc_val in (loaded.get("manual_accounts") or {}).items():
+                    self.history_store.data["manual_accounts"].setdefault(aid, acc_val)
+                for k, v in (loaded.get("budgets") or {}).items():
+                    self.history_store.data["budgets"].setdefault(k, v)
+                for k, v in (loaded.get("asset_overrides") or {}).items():
+                    self.history_store.data["asset_overrides"].setdefault(k, v)
+                existing_pats = {
+                    r.get("pattern") for r in self.history_store.data["category_rules"]
+                }
+                for r in loaded.get("category_rules") or []:
+                    if r.get("pattern") not in existing_pats:
+                        self.history_store.data["category_rules"].append(r)
 
         bank_coords = self._get_bank_coordinators()
         excluded_ids: set[str] = set(options.get("excluded_fints_entries") or [])
@@ -167,6 +258,27 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         merged_holdings: dict[str, dict[str, Any]] = {}
         own_ibans: set[str] = set()
         own_names: set[str] = set()
+        mm_transactions: list[dict[str, Any]] = []
+
+        # Collect supplemental MoneyManager coordinators separately (lowest priority)
+        domain_data = self.hass.data.get(DOMAIN, {})
+        for entry_id, coord in domain_data.items():
+            if entry_id.startswith("_") or entry_id in excluded_ids:
+                continue
+            if getattr(coord, "connection_type", None) != CONNECTION_TYPE_MONEYMANAGER:
+                continue
+            mm_data = getattr(coord, "data", None) or {}
+            if not mm_data:
+                continue
+            mm_transactions.extend(extract_moneymanager_transactions(mm_data))
+            for mm_acc in extract_moneymanager_accounts(mm_data):
+                acc_name_low = mm_acc["name"].lower()
+                # Only include non-bank supplemental accounts (cash/wallet/credit card)
+                if any(
+                    kw in acc_name_low
+                    for kw in ("bargeld", "cash", "wallet", "kreditkarte", "credit")
+                ):
+                    merged_accounts[f"{entry_id}_{mm_acc['name']}"] = mm_acc
 
         for entry_id, coord in bank_coords:
             if entry_id in excluded_ids:
@@ -252,25 +364,73 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             include_trading212=bool(options.get(CONF_DISCOVER_TRADING212, True)),
         )
 
-        inflation_rate, inflation_source = await self._async_get_inflation_rate(options)
-        ecb_deposit_rate = await self._async_get_ecb_deposit_rate()
+        macro_data = await self.async_refresh_macro(force=False)
+        macro_vals = macro_data.get("values") or {}
+        macro_sources = macro_data.get("sources") or {}
+
+        if (
+            options.get(CONF_INFLATION_MODE, DEFAULT_INFLATION_MODE) == "auto"
+            and macro_vals.get("de_inflation_rate") is not None
+        ):
+            inflation_rate = float(macro_vals["de_inflation_rate"])
+            inflation_source = str(
+                macro_sources.get("de_inflation_rate") or "Eurostat/ECB (DE HICP)"
+            )
+        else:
+            inflation_rate, inflation_source = await self._async_get_inflation_rate(
+                options
+            )
+
+        ecb_deposit_rate = (
+            float(macro_vals["ecb_deposit_rate"])
+            if macro_vals.get("ecb_deposit_rate") is not None
+            else await self._async_get_ecb_deposit_rate()
+        )
         portfolio = compute_portfolio_analytics(
             fints_accounts=merged_accounts,
             fints_holdings_accounts=merged_holdings,
             external_data=external_data,
             manual_accounts=self.history_store.data.get("manual_accounts", {}),
             asset_overrides=self.history_store.data.get("asset_overrides", {}),
+            interest_rate_overrides=self.history_store.data.get(
+                "interest_rate_overrides", {}
+            ),
             inflation_rate=inflation_rate,
             ecb_deposit_rate=ecb_deposit_rate,
         )
+        if macro_vals.get("bundesbank_tagesgeld_rate") is not None:
+            bbk_tg = round(float(macro_vals["bundesbank_tagesgeld_rate"]), 2)
+            portfolio["bundesbank_tagesgeld_rate"] = bbk_tg
+            portfolio["tagesgeld_spread_vs_bundesbank"] = round(
+                float(portfolio.get("weighted_cash_interest_rate") or 0.0) - bbk_tg, 2
+            )
 
-        all_txs = self.history_store.get_all_transactions()
+        materialize_recurring_transactions(self.history_store, dry_run=False)
+        all_txs = deduplicate_transactions(
+            self.history_store.get_all_transactions() + mm_transactions
+        )
         analytics = compute_cashflow_analytics(
             all_txs,
             own_ibans=own_ibans,
             own_names=own_names,
             custom_rules=self.history_store.data.get("category_rules", []),
             budgets=self.history_store.data.get("budgets", {}),
+            amortize_annual_in_stats=bool(
+                options.get(CONF_AMORTIZE_ANNUAL_IN_STATS, False)
+            ),
+        )
+        analytics["multi_year_summary"] = compute_multi_year_summary(
+            all_txs, own_ibans, own_names
+        )
+        analytics["recurring_rules"] = list(
+            self.history_store.data.get("recurring_rules") or []
+        )
+
+        ff_backfill = bool(options.get(CONF_FF_BACKFILL_ENABLED, False))
+        merge_backfill_monthly_series(
+            analytics,
+            self.hass,
+            ff_backfill_enabled=ff_backfill,
         )
 
         self.history_store.record_daily_snapshot(
@@ -283,18 +443,36 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "crypto_total": portfolio["crypto_total"],
             }
         )
+        backfill_historical_snapshots(
+            self.hass,
+            self.history_store,
+            all_txs=all_txs,
+            own_ibans=own_ibans,
+            own_names=own_names,
+            portfolio=portfolio,
+            ff_backfill_enabled=ff_backfill,
+        )
         await self.history_store.async_save()
 
         dev_reg = dr.async_get(self.hass)
         devices = dev_reg.async_get_devices(identifiers={(DOMAIN, "portfolio_hub")})
         for device in devices:
-            if device.configuration_url is not None or device.sw_version is not None:
+            if (
+                device.name != "Finance & Banking Hub"
+                or device.manufacturer != "FaserF"
+                or device.model != "Finance & Banking Hub"
+                or device.configuration_url != "homeassistant://navigate/finance-hub"
+            ):
                 try:
                     dev_reg.async_update_device(
-                        device.id, configuration_url=None, sw_version=None
+                        device.id,
+                        name="Finance & Banking Hub",
+                        manufacturer="FaserF",
+                        model="Finance & Banking Hub",
+                        configuration_url="homeassistant://navigate/finance-hub",
                     )
                 except Exception as err:
-                    _LOGGER.debug("Could not clear Hub device metadata: %s", err)
+                    _LOGGER.debug("Could not update Hub device metadata: %s", err)
 
         if options.get(CONF_MARIADB_ENABLED, False):
             await async_sync_mariadb(
@@ -313,6 +491,23 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 manual_accounts=self.history_store.data.get("manual_accounts", {}),
                 category_rules=self.history_store.data.get("category_rules", []),
                 budgets=self.history_store.data.get("budgets", {}),
+                asset_overrides=self.history_store.data.get("asset_overrides", {}),
+                inflation_cache=self.history_store.data.get("inflation_cache"),
+                retention_days=retention_days,
+            )
+        else:
+            await async_sync_local_db(
+                self.hass,
+                portfolio=portfolio,
+                transactions=all_txs,
+                own_ibans=own_ibans,
+                own_names=own_names,
+                manual_accounts=self.history_store.data.get("manual_accounts", {}),
+                category_rules=self.history_store.data.get("category_rules", []),
+                budgets=self.history_store.data.get("budgets", {}),
+                asset_overrides=self.history_store.data.get("asset_overrides", {}),
+                inflation_cache=self.history_store.data.get("inflation_cache"),
+                retention_days=retention_days,
             )
 
         snapshots_365d = self.history_store.get_recent_snapshots(365)
@@ -322,13 +517,52 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ecb_deposit_rate=ecb_deposit_rate,
         )
 
+        now_utc = datetime.now(UTC)
+        range_cutoffs = {
+            "1D": (now_utc - timedelta(days=1)).strftime("%Y-%m-%d"),
+            "7D": (now_utc - timedelta(days=7)).strftime("%Y-%m-%d"),
+            "30D": (now_utc - timedelta(days=30)).strftime("%Y-%m-%d"),
+            "90D": (now_utc - timedelta(days=90)).strftime("%Y-%m-%d"),
+            "YTD": f"{now_utc.year}-01-01",
+            "1Y": (now_utc - timedelta(days=365)).strftime("%Y-%m-%d"),
+            "MAX": None,
+        }
+        yield_by_range = {
+            r_key: compute_yield_and_tax_summary(all_txs, since_date=cutoff)
+            for r_key, cutoff in range_cutoffs.items()
+        }
+        portfolio["yield_by_range"] = yield_by_range
+
+        plus_payload = compute_plus_analytics(
+            portfolio=portfolio,
+            analytics=analytics,
+            xray=xray_payload,
+            transactions=all_txs,
+            manual_accounts=self.history_store.data.get("manual_accounts", {}),
+            goals=list(self.history_store.data.get("financial_goals") or []),
+            snapshots=snapshots_365d,
+        )
+        await self.xray_engine._ensure_loaded()
+        plus_payload["breakdown"] = compute_portfolio_breakdown(
+            portfolio.get("all_positions", []),
+            self.xray_engine._cache,
+        )
+        plus_payload["position_tags"] = dict(
+            self.history_store.data.get("position_tags") or {}
+        )
+
         payload = {
             "portfolio": portfolio,
             "analytics": analytics,
             "xray": xray_payload,
+            "plus": plus_payload,
             "manual_accounts": dict(self.history_store.data.get("manual_accounts", {})),
             "snapshots_30d": self.history_store.get_recent_snapshots(30),
             "inflation_source": inflation_source,
+            "macro": macro_data,
+            "transactions": all_txs,
+            "own_ibans": sorted(own_ibans),
+            "own_names": sorted(own_names),
         }
         self.async_set_updated_data(payload)
         return payload

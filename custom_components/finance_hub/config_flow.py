@@ -53,14 +53,17 @@ from .options_flow import FinTSOptionsFlowHandler  # noqa: F401
 from .providers import (
     CONNECTION_TYPE_ALPACA,
     CONNECTION_TYPE_FINANZFLUSS,
+    CONNECTION_TYPE_MONEYMANAGER,
     CONNECTION_TYPE_TRADING212,
 )
 from .providers.flows import ProvidersFlowMixin
 from .traderepublic_flow import TradeRepublicFlowMixin
 
-_flow_section: Any
+_flow_section: Any = None
 try:
-    from homeassistant.data_entry_flow import section as _flow_section
+    from homeassistant.data_entry_flow import section as _ha_section
+
+    _flow_section = _ha_section
 except ImportError:  # pragma: no cover - older HA fallback
     _flow_section = None
 
@@ -130,6 +133,10 @@ class FinTSConfigFlow(
                 value="native_finanzfluss",
                 label="⭐ Finanzfluss Copilot (Multi-Bank Aggregator)",
             ),
+            SelectOptionDict(
+                value="native_moneymanager",
+                label="⭐ MoneyManager (PC Manager / Cash & Ledger)",
+            ),
         ]
         popular_keys = (
             "ing",
@@ -194,6 +201,11 @@ class FinTSConfigFlow(
                 "finanzfluss copilot",
             ):
                 return await self.async_step_finanzfluss()
+            if key == "native_moneymanager" or q_low in (
+                "moneymanager",
+                "money manager",
+            ):
+                return await self.async_step_moneymanager()
             if key == "psd2_traderepublic" or q_low in (
                 "trade republic",
                 "traderepublic",
@@ -427,11 +439,14 @@ class FinTSConfigFlow(
     ) -> config_entries.ConfigFlowResult:
         """Import legacy configuration from YAML or migrated traderepublic entries."""
         if "__migrated_uid" in import_data:
-            uid = str(import_data.pop("__migrated_uid"))
-            title = str(import_data.pop("__migrated_title", uid))
+            data_copy = dict(import_data)
+            uid = str(data_copy.pop("__migrated_uid"))
+            title = str(data_copy.pop("__migrated_title", uid))
+            raw_opts = data_copy.pop("__migrated_options", None)
+            opts = dict(raw_opts) if isinstance(raw_opts, dict) else {}
             await self.async_set_unique_id(uid)
             self._abort_if_unique_id_configured()
-            return self.async_create_entry(title=title, data=dict(import_data))
+            return self.async_create_entry(title=title, data=data_copy, options=opts)
         if import_data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_TR_NATIVE:
             phone = str(import_data.get(CONF_TR_PHONE_NUMBER) or "").strip()
             if not phone:
@@ -548,6 +563,8 @@ class FinTSConfigFlow(
             if r_ctype == CONNECTION_TYPE_FINANZFLUSS:
                 self._ff_email = str(self._reauth_entry.data.get("email") or "")
                 return await self.async_step_finanzfluss()
+            if r_ctype == CONNECTION_TYPE_MONEYMANAGER:
+                return await self.async_step_moneymanager()
         return await self.async_step_reauth_confirm()
 
     async def async_step_reauth_confirm(

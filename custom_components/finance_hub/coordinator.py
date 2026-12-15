@@ -3,14 +3,13 @@
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import issue_registry as ir
-from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .client import FinTSClient
@@ -45,6 +44,7 @@ from .const import (
     MIN_SCAN_INTERVAL,
 )
 from .enable_banking import EnableBankingClient, normalize_psd2_product_name
+from .mariadb_kv import HubStore
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -68,10 +68,15 @@ class FinTSDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             entry.data.get(CONF_SCAN_INTERVAL, default_interval),
         )
         scan_interval = timedelta(seconds=max(interval_seconds, min_interval))
-        self._psd2_store: Store[dict[str, Any]] | None = (
-            Store(hass, 1, f"{DOMAIN}.psd2_cache.{entry.entry_id}") if is_psd2 else None
+        self._psd2_store: HubStore | None = (
+            HubStore(hass, 1, f"{DOMAIN}.psd2_cache.{entry.entry_id}")
+            if is_psd2
+            else None
         )
         self._psd2_cached_at: datetime | None = None
+        self._delta_store = HubStore(hass, 1, f"{DOMAIN}.delta.{entry.entry_id}")
+        self._delta_meta: dict[str, Any] | None = None
+        self._force_full_sync = False
 
         super().__init__(
             hass,
@@ -84,6 +89,7 @@ class FinTSDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             CONF_TRANSACTION_DAYS,
             entry.data.get(CONF_TRANSACTION_DAYS, DEFAULT_TRANSACTION_DAYS),
         )
+        self._configured_tx_days = max(1, int(tx_days))
         default_fetch_tx = (
             DEFAULT_PSD2_FETCH_TRANSACTIONS if is_psd2 else DEFAULT_FETCH_TRANSACTIONS
         )
@@ -239,31 +245,41 @@ class FinTSDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _async_update_data(self) -> dict[str, Any]:
         """Fetch the latest banking data from FinTS or PSD2/Enable Banking."""
+        if self._delta_meta is None:
+            loaded_meta = await self._delta_store.async_load()
+            self._delta_meta = loaded_meta if isinstance(loaded_meta, dict) else {}
+
+        if self._force_full_sync or not self._delta_meta.get("initial_full_sync_done"):
+            self.client.transaction_days = self._configured_tx_days
+        else:
+            last_dt_raw = str(self._delta_meta.get("last_tx_date") or "")[:10]
+            try:
+                last_dt = date.fromisoformat(last_dt_raw)
+                delta_days = max(3, (datetime.now(UTC).date() - last_dt).days + 3)
+                self.client.transaction_days = min(self._configured_tx_days, delta_days)
+            except ValueError:
+                self.client.transaction_days = self._configured_tx_days
+
         try:
             new_data = await self.client.async_fetch_all_data()
         except ConfigEntryAuthFailed:
             self._create_auth_repair_issue()
             raise
         except UpdateFailed as err:
-            if self.connection_type == CONNECTION_TYPE_ENABLE_BANKING and isinstance(
-                self.data, dict
+            if (
+                self.entry.options.get("keep_cached_on_unavailable", True)
+                and isinstance(self.data, dict)
+                and self.data
             ):
                 _LOGGER.warning(
-                    "PSD2 poll failed for %s (%s); serving cached balances to avoid unavailable state",
+                    "Poll failed for %s (%s); serving cached balances to avoid unavailable state",
                     self.entry.title,
                     err,
                 )
                 fallback = dict(self.data)
                 fallback["last_error"] = str(err)
                 fallback["last_update_success"] = False
-                age = (
-                    (datetime.now(UTC) - self._psd2_cached_at).total_seconds()
-                    if self._psd2_cached_at
-                    else 999999.0
-                )
-                fallback["stale"] = (
-                    age > 57600 or "429" in str(err) or "rate limit" in str(err).lower()
-                )
+                fallback["stale"] = True
                 return fallback
             raise
 
@@ -282,6 +298,21 @@ class FinTSDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         if not new_data.get("tan_required"):
             self._clear_auth_repair_issue()
+            max_tx_dt = ""
+            for acc in (new_data.get("accounts") or {}).values():
+                if not isinstance(acc, dict):
+                    continue
+                for tx in acc.get("transactions") or []:
+                    if isinstance(tx, dict):
+                        dt = str(tx.get("date") or "")[:10]
+                        if len(dt) == 10 and dt > max_tx_dt:
+                            max_tx_dt = dt
+            self._delta_meta = {
+                "initial_full_sync_done": True,
+                "last_tx_date": max_tx_dt or now.strftime("%Y-%m-%d"),
+            }
+            self._force_full_sync = False
+            await self._delta_store.async_save(self._delta_meta)
 
         if self._psd2_store is not None:
             new_data["stale"] = False

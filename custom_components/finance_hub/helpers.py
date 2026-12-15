@@ -77,6 +77,7 @@ def mask_sensitive_data(data: Any) -> Any:
         "password",
         "passwd",
         "mariadb_password",
+        "destatis_api_token",
         "redacted_secret_13436",
         "token",
         "secret",
@@ -168,7 +169,7 @@ def get_bank_device_info(
             identifiers={
                 (DOMAIN, (entry.entry_id if entry is not None else bank_code or "hub"))
             },
-            name=f"PSD2 Bank ({aspsp})",
+            name=f"{aspsp} (PSD2)",
             manufacturer="Enable Banking (PSD2)",
             model="Open Banking Gateway",
             configuration_url=website_url,
@@ -176,7 +177,6 @@ def get_bank_device_info(
     bank_code = bank_code or str(
         (entry.data if entry is not None else {}).get(CONF_BANK_CODE, "Unknown")
     )
-    login = str((entry.data if entry is not None else {}).get("login") or "").strip()
     bank_name = (
         bank_name
         or str((entry.data if entry is not None else {}).get("bank_name") or "")
@@ -188,10 +188,13 @@ def get_bank_device_info(
                 bank_name = preset.label.split(" (", 1)[0].strip()
                 break
     if bank_name:
-        masked_login = mask_login(login)
-        display_name = f"{bank_name} ({masked_login})" if masked_login else bank_name
+        display_name = (
+            f"{bank_name} (FinTS)"
+            if entry is not None and conn_type == "fints"
+            else bank_name
+        )
     else:
-        display_name = f"FinTS Bank ({bank_code})"
+        display_name = f"FinTS ({bank_code})"
     website_url = resolve_bank_website_url(
         bank_code="" if bank_code == "Unknown" else bank_code,
         bank_name=bank_name,
@@ -231,12 +234,16 @@ def get_bank_device_id(
         model=_di_val("model"),
         configuration_url=config_url,
     )
-    if (
-        config_url
-        and getattr(device, "configuration_url", None) != config_url
-        and hasattr(dev_reg, "async_update_device")
+    target_name = _di_val("name")
+    if hasattr(dev_reg, "async_update_device") and (
+        (config_url and getattr(device, "configuration_url", None) != config_url)
+        or (target_name and getattr(device, "name", None) != target_name)
     ):
-        dev_reg.async_update_device(device.id, configuration_url=config_url)
+        dev_reg.async_update_device(
+            device.id,
+            **({"configuration_url": config_url} if config_url else {}),
+            **({"name": target_name} if target_name else {}),
+        )
     return device.id
 
 
@@ -258,7 +265,7 @@ def get_account_device_info(
                     f"{(entry.entry_id if entry is not None else bank_code or 'hub')}_{iban}",
                 )
             },
-            name=f"Account {masked}",
+            name=masked,
             parent_device_id=via_device_id,
         )
     manufacturer = bic or f"BLZ {bank_code}" if bank_code else "FinTS Banking"
@@ -269,7 +276,7 @@ def get_account_device_info(
                 f"{(entry.entry_id if entry is not None else bank_code or 'hub')}_{iban}",
             )
         },
-        name=f"Account {masked}",
+        name=masked,
         manufacturer=manufacturer,
         model="Bank Account",
     )

@@ -16,7 +16,6 @@ from homeassistant.components.sensor import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
-from homeassistant.helpers import storage
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import (
     CoordinatorEntity,
@@ -103,8 +102,42 @@ class FinanzflussClient:
     async def fetch_all(self, ff_tok: str, wapi_tok: str) -> dict[str, Any]:
         acc_raw = await self._get("/v4/accounts", ff_tok, wapi_tok)
         inv_raw = await self._get("/v3/investments/breakdown", ff_tok, wapi_tok)
-        cf_raw = await self._get("/v1/cashFlowAnalytics/summary", ff_tok, wapi_tok)
+        cf_raw = await self._get(
+            "/v1/cashFlowAnalytics/summary?granularity=month", ff_tok, wapi_tok
+        )
         ex_raw = await self._get("/v3/exemptionOrders", ff_tok, wapi_tok)
+        perf_raw = await self._get(
+            "/v3/investments/performance?timeframe=max", ff_tok, wapi_tok
+        )
+        wealth_raw = await self._get("/v1/wealth/history", ff_tok, wapi_tok)
+
+        history_points: list[dict[str, Any]] = []
+        for raw_hist in (wealth_raw, perf_raw):
+            if not isinstance(raw_hist, (dict, list)):
+                continue
+            pts = (
+                raw_hist
+                if isinstance(raw_hist, list)
+                else (
+                    raw_hist.get("history")
+                    or raw_hist.get("data")
+                    or raw_hist.get("points")
+                    or raw_hist.get("values")
+                    or []
+                )
+            )
+            if isinstance(pts, list) and pts:
+                for pt in pts:
+                    if not isinstance(pt, dict):
+                        continue
+                    dt = str(pt.get("date") or pt.get("timestamp") or "")[:10]
+                    val = pt.get("netWorth") or pt.get("totalValue") or pt.get("value")
+                    if dt and val is not None:
+                        history_points.append(
+                            {"date": dt, "net_worth": round(float(val), 2)}
+                        )
+                if history_points:
+                    break
 
         raw_accounts = (
             acc_raw
@@ -115,7 +148,7 @@ class FinanzflussClient:
         cash_total = 0.0
         depot_total = 0.0
         for item in raw_accounts:
-            if not isinstance(item, dict):
+            if not isinstance(item, dict) or item.get("isHidden"):
                 continue
             bal = float(
                 item.get("balance")
@@ -125,7 +158,12 @@ class FinanzflussClient:
             atype = str(
                 item.get("type") or item.get("accountType") or "checking"
             ).lower()
-            is_depot = atype in ("depot", "securities", "investment", "brokerage")
+            type_from_bank = str(item.get("typeFromBank") or "").lower()
+            is_depot = (
+                "depot" in atype
+                or type_from_bank == "depot"
+                or atype in ("securities", "investment", "brokerage")
+            )
             if is_depot:
                 depot_total += bal
             else:
@@ -151,33 +189,81 @@ class FinanzflussClient:
 
         positions: list[dict[str, Any]] = []
         if isinstance(inv_raw, dict):
-            for pos in inv_raw.get("positions") or inv_raw.get("assets") or []:
-                if isinstance(pos, dict):
-                    positions.append(pos)
+            if inv_raw.get("totalMarketValue") is not None:
+                depot_total = float(inv_raw.get("totalMarketValue") or 0.0)
+            raw_pos = (
+                inv_raw.get("breakdown")
+                or inv_raw.get("positions")
+                or inv_raw.get("assets")
+                or []
+            )
+            for pos in raw_pos:
+                if not isinstance(pos, dict):
+                    continue
+                val = float(
+                    pos.get("amount")
+                    or pos.get("marketValue")
+                    or pos.get("value")
+                    or 0.0
+                )
+                positions.append(
+                    {
+                        **pos,
+                        "market_value": round(val, 2),
+                        "ticker": pos.get("tickerSymbol") or pos.get("ticker") or "",
+                    }
+                )
 
         ex_list = (
             ex_raw.get("exemptionOrders", [])
             if isinstance(ex_raw, dict)
             else (ex_raw if isinstance(ex_raw, list) else [])
         )
-        ex_total = sum(
-            float(x.get("amount") or 0.0) for x in ex_list if isinstance(x, dict)
-        )
-        ex_used = sum(
-            float(x.get("usedAmount") or 0.0) for x in ex_list if isinstance(x, dict)
-        )
+        ex_total = 0.0
+        ex_used = 0.0
+        for x in ex_list:
+            if not isinstance(x, dict):
+                continue
+            ta = (
+                x.get("taxAllowance") if isinstance(x.get("taxAllowance"), dict) else {}
+            )
+            amt = float(x.get("amount") or ta.get("taxAllowanceTotal") or 0.0)
+            used = float(
+                x.get("used")
+                if x.get("used") is not None
+                else (x.get("usedAmount") or ta.get("taxAllowanceUsed") or 0.0)
+            )
+            ex_total += amt
+            ex_used += used
+
         cf = cf_raw if isinstance(cf_raw, dict) else {}
+        periods = cf.get("periods") if isinstance(cf.get("periods"), list) else []
+        latest_cf = periods[-1] if periods and isinstance(periods[-1], dict) else cf
+        monthly_income = float(latest_cf.get("income") or 0.0)
+        monthly_expenses = abs(float(latest_cf.get("expenses") or 0.0))
+        cashflow_periods = [
+            {
+                "month": str(p.get("date") or "")[:7],
+                "income": round(float(p.get("income") or 0.0), 2),
+                "expenses": round(abs(float(p.get("expenses") or 0.0)), 2),
+                "savings": round(float(p.get("savings") or 0.0), 2),
+            }
+            for p in periods
+            if isinstance(p, dict) and len(str(p.get("date") or "")) >= 7
+        ]
 
         return {
             "net_worth": round(cash_total + depot_total, 2),
             "cash_total": round(cash_total, 2),
             "depot_total": round(depot_total, 2),
-            "monthly_income": round(float(cf.get("income") or 0.0), 2),
-            "monthly_expenses": round(float(cf.get("expenses") or 0.0), 2),
+            "monthly_income": round(monthly_income, 2),
+            "monthly_expenses": round(monthly_expenses, 2),
             "exemption_total": round(ex_total, 2),
             "exemption_used": round(ex_used, 2),
             "accounts": accounts,
             "positions": positions,
+            "history_points": history_points,
+            "cashflow_periods": cashflow_periods,
         }
 
 
@@ -188,9 +274,10 @@ class FinanzflussCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.config_entry = entry
         self.connection_type = "native_finanzfluss"
         self.client = FinanzflussClient(async_get_clientsession(hass))
-        self._token_store: storage.Store[dict[str, str]] = storage.Store(
-            hass, 1, f"{DOMAIN}_ff_tokens_{entry.entry_id}"
-        )
+        from ..mariadb_kv import HubStore
+
+        self._token_store = HubStore(hass, 1, f"{DOMAIN}_ff_tokens_{entry.entry_id}")
+        self._data_store = HubStore(hass, 1, f"{DOMAIN}_ff_cache_{entry.entry_id}")
         interval = max(
             600,
             int(
@@ -206,6 +293,12 @@ class FinanzflussCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             name=f"Finanzfluss ({entry.data.get('email', 'Account')})",
             update_interval=timedelta(seconds=interval),
         )
+
+    async def async_load_cache(self) -> None:
+        """Load cached Finanzfluss snapshot from HA storage."""
+        cached = await self._data_store.async_load()
+        if isinstance(cached, dict) and cached:
+            self.data = cached
 
     async def _async_update_data(self) -> dict[str, Any]:
         saved = await self._token_store.async_load()
@@ -225,7 +318,10 @@ class FinanzflussCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             or ""
         )
         try:
-            return await self.client.fetch_all(ff_tok, wapi_tok)
+            data = await self.client.fetch_all(ff_tok, wapi_tok)
+            data["stale"] = False
+            await self._data_store.async_save(data)
+            return data
         except FinanzflussAuthError as err:
             if ref_tok:
                 try:
@@ -254,11 +350,30 @@ class FinanzflussCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                             "refresh_token": new_ref,
                         },
                     )
-                    return await self.client.fetch_all(new_ff, new_wapi)
+                    data = await self.client.fetch_all(new_ff, new_wapi)
+                    data["stale"] = False
+                    await self._data_store.async_save(data)
+                    return data
                 except FinanzflussAuthError:
                     pass
             self.config_entry.async_start_reauth(self.hass)
+            if (
+                self.config_entry.options.get("keep_cached_on_unavailable", True)
+                and self.data
+            ):
+                cached = dict(self.data)
+                cached["stale"] = True
+                return cached
             raise ConfigEntryAuthFailed(str(err)) from err
+        except UpdateFailed:
+            if (
+                self.config_entry.options.get("keep_cached_on_unavailable", True)
+                and self.data
+            ):
+                cached = dict(self.data)
+                cached["stale"] = True
+                return cached
+            raise
 
 
 FF_SENSOR_SPECS: tuple[

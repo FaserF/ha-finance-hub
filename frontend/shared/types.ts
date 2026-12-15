@@ -1,7 +1,14 @@
 export interface HassLike {
   callWS<T = unknown>(msg: Record<string, unknown>): Promise<T>;
+  callService?(
+    domain: string,
+    service: string,
+    data?: Record<string, unknown>,
+    target?: Record<string, unknown>,
+  ): Promise<unknown>;
   states?: Record<string, { state: string; attributes: Record<string, unknown> }>;
   user?: { is_admin?: boolean; name?: string };
+  locale?: { language?: string };
 }
 
 export interface SnapshotPoint {
@@ -41,8 +48,11 @@ export interface PositionItem {
   invested?: number;
   profit_loss?: number;
   profit_loss_percent?: number;
+  daily_pnl?: number;
+  daily_pnl_percent?: number;
   gain_pct?: number;
   currency?: string;
+  logo_url?: string;
 }
 
 export interface XRayDimensionItem {
@@ -60,6 +70,16 @@ export interface XRayData {
   currencies?: XRayDimensionItem[];
   top_holdings?: Array<{ name: string; weight_pct: number; value?: number }>;
   weighted_ter?: number | null;
+  by_depot?: Record<string, XRayData>;
+  performance?: {
+    cagr_pct?: number | null;
+    twror_pct?: number | null;
+    izf_pct?: number | null;
+    volatility_pct?: number | null;
+    volatility_1y_pct?: number | null;
+    sharpe_ratio?: number | null;
+    max_drawdown_pct?: number | null;
+  };
   performance_risk?: {
     cagr_pct?: number | null;
     twror_pct?: number | null;
@@ -123,6 +143,11 @@ export interface CopilotSnapshot {
     inflation_rate?: number;
     inflation_adjusted_net_worth?: number;
     cash_accounts?: CashAccountItem[];
+    depots_list?: Array<{ name: string; broker?: string; balance: number; kind?: string }>;
+    konten_list?: Array<{ name: string; broker?: string; balance: number; category?: string; kind?: string }>;
+    depots_group_total?: number;
+    konten_group_total?: number;
+    yield_by_range?: Record<string, { dividends_eur: number; interest_eur: number; realized_gains_eur: number; taxes_fees_eur: number }>;
     top_movers?: PositionItem[];
     flop_movers?: PositionItem[];
     all_positions?: PositionItem[];
@@ -139,6 +164,15 @@ export interface CopilotSnapshot {
     by_category?: Record<string, number>;
     categories?: Record<string, number>;
     excluded_internal_transfers?: number;
+    monthly_series?: Array<{ month: string; income: number; expenses: number }>;
+    multi_year_summary?: Array<{ year: string; income: number; expenses: number; balance: number; savings_rate: number; tx_count: number }>;
+    recurring_rules?: Array<{ id: string; name: string; tx_type: string; amount: number; cadence: string; start_date: string; category: string; account: string }>;
+    bookings?: {
+      buys_count: number;
+      sells_count: number;
+      dividends_count: number;
+      items: Array<{ id: string; date: string; name: string; purpose: string; kind: string; amount: number }>;
+    };
     budget_buckets?: Record<string, BudgetBucket>;
     budgets?: Record<string, BudgetBucket>;
     subscriptions?: Array<{
@@ -151,7 +185,61 @@ export interface CopilotSnapshot {
     }>;
   };
   xray: XRayData;
+  plus?: {
+    available_income?: {
+      income_month: number;
+      expenses_month: number;
+      available_to_month_end: number;
+      days_remaining: number;
+      daily_budget: number;
+    };
+    benchmarks?: Array<{ name: string; annual_pct: number; period_pct: number; alpha_pct: number }>;
+    dividend_interest_calendar?: {
+      received_dividends_total: number;
+      received_interest_total: number;
+      dividend_yield_pct: number;
+      expected_annual_interest: number;
+      expected_monthly_interest: number;
+      dividends_by_month: Record<string, number>;
+      interest_by_month: Record<string, number>;
+    };
+    real_estate?: Array<{
+      id: string;
+      name: string;
+      current_value: number;
+      purchase_price: number;
+      mortgage: number;
+      equity: number;
+      pnl: number;
+      pnl_pct: number;
+    }>;
+    goals?: Array<{
+      id: string;
+      name: string;
+      target_amount: number;
+      target_date?: string;
+      current_amount: number;
+      progress_pct: number;
+      remaining: number;
+    }>;
+    breakdown?: Array<{
+      name: string;
+      direct_value: number;
+      indirect_value: number;
+      total_value: number;
+      weight_pct: number;
+      sources: Array<{ via: string; kind: string; value: number; weight_pct: number }>;
+    }>;
+    position_tags?: Record<string, string>;
+  };
   inflation_source?: string;
+  macro?: {
+    fetched_at?: string;
+    refresh_days?: number;
+    values?: Record<string, number>;
+    periods?: Record<string, string>;
+    sources?: Record<string, string>;
+  };
   snapshots: SnapshotPoint[];
   accounts: Array<{ name: string; bank: string; type: string; balance: number; currency: string; online: boolean }>;
   manual_accounts?: ManualAccountItem[];
@@ -159,6 +247,7 @@ export interface CopilotSnapshot {
   budgets?: Record<string, number>;
   connections?: Array<{ entry_id: string; title: string; type: string; online: boolean }>;
   traderepublic?: TRStatus | null;
+  reviewed_tx_ids?: string[];
   transactions: Array<{
     id?: string;
     date?: string;

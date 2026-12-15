@@ -19,13 +19,17 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import (
+    CONF_AMORTIZE_ANNUAL_IN_STATS,
     CONF_CONNECTION_TYPE,
+    CONF_DESTATIS_API_TOKEN,
     CONF_DISCOVER_TRADEREPUBLIC,
     CONF_DISCOVER_TRADING212,
     CONF_ENABLE_GRANULAR_ENTITIES,
     CONF_FETCH_TRANSACTIONS,
+    CONF_FF_BACKFILL_ENABLED,
     CONF_INFLATION_MODE,
     CONF_INFLATION_RATE,
+    CONF_MACRO_SCAN_INTERVAL_DAYS,
     CONF_MARIADB_DATABASE,
     CONF_MARIADB_ENABLED,
     CONF_MARIADB_HOST,
@@ -33,6 +37,7 @@ from .const import (
     CONF_MARIADB_PORT,
     CONF_MARIADB_USER,
     CONF_PRODUCT_ID,
+    CONF_RETENTION_DAYS,
     CONF_SCAN_INTERVAL,
     CONF_TAN_MEDIUM,
     CONF_TRANSACTION_DAYS,
@@ -41,12 +46,14 @@ from .const import (
     DEFAULT_FETCH_TRANSACTIONS,
     DEFAULT_INFLATION_MODE,
     DEFAULT_INFLATION_RATE,
+    DEFAULT_MACRO_SCAN_INTERVAL_DAYS,
     DEFAULT_MARIADB_DATABASE,
     DEFAULT_MARIADB_HOST,
     DEFAULT_MARIADB_PORT,
     DEFAULT_MARIADB_USER,
     DEFAULT_PRODUCT_ID,
     DEFAULT_PSD2_SCAN_INTERVAL,
+    DEFAULT_RETENTION_DAYS,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_TR_SCAN_INTERVAL,
     DEFAULT_TRANSACTION_DAYS,
@@ -86,6 +93,12 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
                 ) or self._config_entry.options.get("REDACTED_SECRET_13436", "")
                 if existing_pw:
                     updated[CONF_MARIADB_PASSWORD] = existing_pw
+            if not updated.get(CONF_DESTATIS_API_TOKEN):
+                existing_destatis = self._config_entry.options.get(
+                    CONF_DESTATIS_API_TOKEN, ""
+                )
+                if existing_destatis:
+                    updated[CONF_DESTATIS_API_TOKEN] = existing_destatis
             if updated.get(CONF_INFLATION_MODE, DEFAULT_INFLATION_MODE) == "auto":
                 live_rate = await async_fetch_ecb_rate(self.hass, ECB_DE_HICP_URL)
                 if live_rate is not None:
@@ -161,6 +174,13 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
             detected_labels.extend(e.title or "Trade Republic" for e in tr_entries)
         if t212_entries:
             detected_labels.extend(e.title or "Trading 212" for e in t212_entries)
+        from .mariadb_kv import async_detect_mariadb
+
+        maria_probe = await async_detect_mariadb()
+        if maria_probe.get("detected"):
+            detected_labels.append(
+                f"MariaDB ({maria_probe['host']}:{maria_probe['port']})"
+            )
         detected_summary = (
             ", ".join(detected_labels) if detected_labels else "None detected"
         )
@@ -177,31 +197,59 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
             [e.entry_id for e in fints_entries],
         )
 
-        schema_dict: dict[Any, Any] = {
-            vol.Optional(
-                CONF_SCAN_INTERVAL,
-                default=max(current_interval, min_interval),
-            ): vol.All(vol.Coerce(int), vol.Range(min=min_interval)),
-            vol.Optional(
-                CONF_TRANSACTION_DAYS,
-                default=max(current_days, 1),
-            ): vol.All(vol.Coerce(int), vol.Range(min=1, max=365)),
-            vol.Optional(
-                CONF_FETCH_TRANSACTIONS,
-                default=self._config_entry.options.get(
-                    CONF_FETCH_TRANSACTIONS, DEFAULT_FETCH_TRANSACTIONS
-                ),
-            ): bool,
-            vol.Optional(
-                CONF_PRODUCT_ID,
-                default=current_product_id,
-            ): str,
-            vol.Optional(
-                CONF_TAN_MEDIUM,
-                default=current_tan_medium,
-            ): str,
-        }
         opts = self._config_entry.options
+        conn_type = str(self._config_entry.data.get(CONF_CONNECTION_TYPE) or "fints")
+        schema_dict: dict[Any, Any] = {}
+
+        if conn_type != "hub":
+            schema_dict[
+                vol.Optional(
+                    CONF_SCAN_INTERVAL,
+                    default=max(current_interval, min_interval),
+                )
+            ] = vol.All(vol.Coerce(int), vol.Range(min=min_interval))
+            if conn_type in ("fints", CONNECTION_TYPE_ENABLE_BANKING):
+                schema_dict[
+                    vol.Optional(
+                        CONF_TRANSACTION_DAYS,
+                        default=max(current_days, 1),
+                    )
+                ] = vol.All(vol.Coerce(int), vol.Range(min=1, max=365))
+                schema_dict[
+                    vol.Optional(
+                        CONF_FETCH_TRANSACTIONS,
+                        default=opts.get(
+                            CONF_FETCH_TRANSACTIONS, DEFAULT_FETCH_TRANSACTIONS
+                        ),
+                    )
+                ] = bool
+            if conn_type == "fints":
+                schema_dict[
+                    vol.Optional(CONF_PRODUCT_ID, default=current_product_id)
+                ] = str
+                schema_dict[
+                    vol.Optional(CONF_TAN_MEDIUM, default=current_tan_medium)
+                ] = str
+            schema_dict[
+                vol.Optional(
+                    "keep_cached_on_unavailable",
+                    default=opts.get("keep_cached_on_unavailable", True),
+                )
+            ] = bool
+            schema_dict[
+                vol.Optional(
+                    "keep_cache_on_remove",
+                    default=opts.get("keep_cache_on_remove", False),
+                )
+            ] = bool
+            return self.async_show_form(
+                step_id="init",
+                data_schema=vol.Schema(schema_dict),
+                description_placeholders={
+                    "detected_integrations": self._config_entry.title or conn_type
+                },
+            )
+
         if fints_options:
             schema_dict[
                 vol.Optional(CONF_INCLUDED_FINTS_ENTRIES, default=default_included)
@@ -301,6 +349,46 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
                 default="",
             )
         ] = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
+        schema_dict[
+            vol.Optional(
+                CONF_RETENTION_DAYS,
+                default=int(
+                    self._config_entry.options.get(
+                        CONF_RETENTION_DAYS, DEFAULT_RETENTION_DAYS
+                    )
+                    or 0
+                ),
+            )
+        ] = vol.All(vol.Coerce(int), vol.Range(min=0, max=36500))
+        schema_dict[
+            vol.Optional(
+                CONF_MACRO_SCAN_INTERVAL_DAYS,
+                default=int(
+                    self._config_entry.options.get(
+                        CONF_MACRO_SCAN_INTERVAL_DAYS, DEFAULT_MACRO_SCAN_INTERVAL_DAYS
+                    )
+                    or DEFAULT_MACRO_SCAN_INTERVAL_DAYS
+                ),
+            )
+        ] = vol.All(vol.Coerce(int), vol.Range(min=1, max=30))
+        schema_dict[
+            vol.Optional(
+                CONF_DESTATIS_API_TOKEN,
+                default="",
+            )
+        ] = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
+        schema_dict[
+            vol.Optional(
+                CONF_FF_BACKFILL_ENABLED,
+                default=bool(opts.get(CONF_FF_BACKFILL_ENABLED, False)),
+            )
+        ] = bool
+        schema_dict[
+            vol.Optional(
+                CONF_AMORTIZE_ANNUAL_IN_STATS,
+                default=bool(opts.get(CONF_AMORTIZE_ANNUAL_IN_STATS, False)),
+            )
+        ] = bool
 
         return self.async_show_form(
             step_id="init",

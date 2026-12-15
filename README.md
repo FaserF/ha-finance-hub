@@ -15,7 +15,7 @@
 A unified, privacy-focused Home Assistant **Finance & Banking Hub** (`finance_hub`) combining German/Austrian **FinTS 3.0 / HBCI**, European **PSD2 / Open Banking** (Enable Banking — including **PayPal**, **Klarna**, Revolut, N26, C24, Wise, bunq, Tomorrow, Qonto, SumUp & 2,500+ EU institutions), **Trade Republic** (Native v2 API + WebSocket keep-alive), **Trading 212**, **Alpaca Markets** (Paper & Live with `confirm_live` guard), and **Finanzfluss Copilot** — powered by a 5-tier dynamic cross-source deduplication engine and the **Finance Copilot** embedded UI.
 
 > [!NOTE]
-> **Unified Finance & Banking Hub:** `FaserF/ha-finance-hub` (formerly `FaserF/ha-fints`) consolidates and replaces the official [Home Assistant Core `fints`](https://www.home-assistant.io/integrations/fints/) integration, [`SurfHost/ha-enablebanking`](https://github.com/SurfHost/ha-enablebanking) (PSD2 / Enable Banking basis), [`FaserF/ha-traderepublic`](https://github.com/FaserF/ha-traderepublic), [`FaserF/ha-trading212`](https://github.com/FaserF/ha-trading212), [`FaserF/ha-alpaca-markets`](https://github.com/FaserF/ha-alpaca-markets), and [`FaserF/ha-finanzfluss`](https://github.com/FaserF/ha-finanzfluss) into one maintained integration. Active entries from all 5 legacy domains (`fints`, `traderepublic`, `trading212`, `alpaca_markets`, `finanzfluss`) are **automatically migrated & deduplicated** on startup.
+> **Unified Finance & Banking Hub:** `FaserF/ha-finance-hub` (formerly `FaserF/ha-fints`) consolidates and replaces the official [Home Assistant Core `fints`](https://www.home-assistant.io/integrations/fints/) integration, [`SurfHost/ha-enablebanking`](https://github.com/SurfHost/ha-enablebanking) (PSD2 / Enable Banking basis), [`FaserF/ha-traderepublic`](https://github.com/FaserF/ha-traderepublic), [`FaserF/ha-trading212`](https://github.com/FaserF/ha-trading212), [`FaserF/ha-alpaca-markets`](https://github.com/FaserF/ha-alpaca-markets), [`FaserF/ha-finanzfluss`](https://github.com/FaserF/ha-finanzfluss), and [`FaserF/ha-moneymanager`](https://github.com/FaserF/ha-moneymanager) into one maintained integration. Active entries from all legacy domains (`fints`, `traderepublic`, `trading212`, `alpaca_markets`, `finanzfluss`, `moneymanager`) are **automatically migrated & deduplicated** on startup.
 
 ---
 
@@ -38,6 +38,7 @@ A unified, privacy-focused Home Assistant **Finance & Banking Hub** (`finance_hu
 | **Trade Republic (Native v2)** | Dedicated Broker | ✅ + ECB Interest | ✅ (ISIN, PnL, Qty) | ✅ (Timeline) | App Push / 2FA, `tr_refresh` persistent keeper, Savings Plans, Tax Exemption |
 | **Trading 212** | Dedicated Broker | ✅ | ✅ (Invest, ISA, Pies) | ✅ (Orders/Divs) | Pie breakdown, pending orders, live/demo environment |
 | **Alpaca Markets** | US Stocks & Crypto | ✅ (Buying Power) | ✅ | ✅ (Orders) | Market clock, Paper & Live trading services (`confirm_live` safety guard) |
+| **MoneyManager (Local)** | Local PC Manager | ✅ (Supplemental) | ❌ | ✅ (Supplemental) | Lowest-priority cash/ledger fallback, persistent offline cache, 10s retry sync button |
 | **Finanzfluss Copilot** | Multi-Bank Aggregator | ✅ | ✅ | ❌ | Tracks external banks, depots, crypto, and real estate |
 | **Manual & CSV Accounts** | Any Bank / Cash / Loan | ✅ | ✅ *(Overrides)* | ✅ *(CSV/JSON)* | `ing_csv`, `revolut_csv`, `generic_csv`, `json` import |
 
@@ -50,7 +51,9 @@ A unified, privacy-focused Home Assistant **Finance & Banking Hub** (`finance_hu
 - **Persistent Trade Republic Keeper**: Background `TradeRepublicWSKeeper` rotates `tr_session` via `tr_refresh` before expiration and restores persisted tokens across Home Assistant restarts.
 - **Smart Analytics & Cashflow**: Computes monthly income/expenses, savings rate, automatic internal-transfer deduplication, recurring subscription detection, monthly category budgets, Top/Flop movers, and ECB HICP inflation-adjusted net worth.
 - **Privacy & Security**: IBANs are masked (`DE89 **** **** **** **12 34`), credentials scrubbed from diagnostics/logs, and live Alpaca orders gated by an explicit `confirm_live: true` guard.
-- **Optional MariaDB Persistence**: Automatic sync to Home Assistant `core_mariadb` (`fints_wealth` database) for long-term snapshots, positions, and transactions.
+- **Local SQLite DB (Default) & Optional MariaDB Persistence (`core_mariadb`)**: By default, all transactions, snapshots, positions, rules, budgets, X-Ray, MoneyManager data, macro cache, and provider offline caches/tokens are stored locally in `.storage/finance_hub.db` (SQLite) with full feature parity and configurable retention (`retention_days = 0` for unlimited). When `core_mariadb` or an external MariaDB server is detected/enabled, all tables and `fints_kv_store` sync seamlessly to MariaDB (recommended for large datasets and many banks/brokers).
+- **Live 1:1 Config Flow ↔ Web UI Sync**: Every Hub and per-connection setting can be viewed and edited live in both Home Assistant's Options Flow and the Web UI (`Accounts & Import` → `Live Settings`).
+- **Official Macroeconomic & Interest Rate Benchmarks**: Curated 7-day cached (configurable `1`–`30` days) indicators from **ECB Data Portal (SDMX 2.1)**, **Deutsche Bundesbank SDMX API**, **Eurostat Dissemination API**, and optional **Destatis GENESIS** (ECB Leitzins, EURIBOR 3M/12M, €STR, DE Tagesgeld/Festgeld Ø, 10Y AAA Yield, DE/EA Inflation & Core, EUR/USD & EUR/CHF).
 
 ---
 
@@ -175,7 +178,7 @@ Connect **PayPal**, **Klarna**, **Revolut**, **N26**, **C24 Bank**, **Wise**, **
 - **TAN Medium**: Device name for multi-device push TAN setups.
 - **Inflation Rate**: `auto` (ECB Germany HICP API) or `manual` custom annual percentage.
 - **Fetch Account Transactions**: Enable/disable automatic transaction polling.
-- **MariaDB Persistence**: Optional sync to `core_mariadb` (`fints_wealth`).
+- **MariaDB Persistence (Recommended for Large Datasets)**: Enable `mariadb_enabled` (e.g. `core-mariadb` / `fints_wealth`) when using many banks/brokers or multi-year transaction histories. Set `retention_days` to `0` (default) for **unlimited** retention; without MariaDB, local JSON `.storage` caps at 10,000 transactions and 1,825 snapshots.
 - **Granular Position Sensors**: Opt-in per-ISIN/ticker sensors (`enable_granular_entities`).
 
 </details>
@@ -245,6 +248,12 @@ Connect **PayPal**, **Klarna**, **Revolut**, **N26**, **C24 Bank**, **Wise**, **
 
 ## 🤖 Automation Examples
 
+Ready-to-use, configurable Home Assistant Blueprints (supporting **HA Companion App** and **Telegram** notifications) are included in [`blueprints/automation/finance_hub/`](blueprints/automation/finance_hub/):
+
+- [`transaction_notify.yaml`](blueprints/automation/finance_hub/transaction_notify.yaml): Instant notifications on new ING, Trade Republic, Revolut, or PayPal transactions (with configurable min amount).
+- [`reauth_2fa_notify.yaml`](blueprints/automation/finance_hub/reauth_2fa_notify.yaml): Alerts when a bank/broker needs 2FA/TAN approval, PSD2 consent renewal, or goes offline.
+- [`budget_alert_notify.yaml`](blueprints/automation/finance_hub/budget_alert_notify.yaml): Alerts when remaining monthly budget drops below a threshold.
+
 <details>
 <summary>🔔 <strong>Notify on TAN/2FA Challenge or Large Expense</strong></summary>
 
@@ -282,3 +291,7 @@ action:
 
 - **[Home Assistant Core `fints`](https://www.home-assistant.io/integrations/fints/)** — Original Home Assistant FinTS 3.0 / HBCI integration concept.
 - **[SurfHost/ha-enablebanking](https://github.com/SurfHost/ha-enablebanking)** — Basis and inspiration for the PSD2 / Open Banking (Enable Banking) integration, RS256 JWT authentication, ASPSP consent flow, and `ITAV > CLBD` balance priority logic.
+- **[ECB Data Portal (SDMX 2.1 REST API)](https://data.ecb.europa.eu/)** — Official ECB key policy interest rates (`DFR`, `MRR`, `MLF`), EURIBOR, €STR, Eurozone AAA 10Y yields, HICP, and daily reference exchange rates (`EXR`).
+- **[Deutsche Bundesbank SDMX API](https://api.statistiken.bundesbank.de/)** — Official German household MFI deposit interest rate statistics (`BBIM1`: *Tagesgeld Ø* & *Festgeld ≤1J Ø*).
+- **[Eurostat Dissemination API](https://ec.europa.eu/eurostat/web/main/data/web-services)** — Official European & German HICP and Core HICP inflation series (`prc_hicp_minr`).
+- **[Statistisches Bundesamt (Destatis / GENESIS)](https://genesis.destatis.de/)** — Optional official German national Consumer Price Index (*Verbraucherpreisindex*, `61111-0001`).

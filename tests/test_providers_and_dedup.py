@@ -138,6 +138,7 @@ async def test_migrate_legacy_integrations_all_domains() -> None:
     hass.config_entries.flow = MagicMock()
     hass.config_entries.flow.async_init = AsyncMock()
     hass.config_entries.async_set_disabled_by = AsyncMock()
+    hass.config_entries.async_remove = AsyncMock()
 
     def _entry(
         eid: str,
@@ -184,7 +185,7 @@ async def test_migrate_legacy_integrations_all_domains() -> None:
 
     assert migrated == 4
     assert hass.config_entries.flow.async_init.await_count == 4
-    assert hass.config_entries.async_set_disabled_by.await_count == 4
+    assert hass.config_entries.async_remove.await_count >= 4
 
     calls = [
         c.kwargs["data"] for c in hass.config_entries.flow.async_init.call_args_list

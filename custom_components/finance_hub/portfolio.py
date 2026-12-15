@@ -88,7 +88,9 @@ def _normalize_fints_holdings(
     """Normalize FinTS depot holdings into the unified position format."""
     positions: list[dict[str, Any]] = []
     for depot in holdings_accounts.values():
-        broker = str(depot.get("product_name") or "FinTS Depot")
+        broker = str(
+            depot.get("bank_name") or depot.get("product_name") or "FinTS Depot"
+        )
         for h in depot.get("holdings", []):
             isin = str(h.get("isin") or "").strip()
             name = str(h.get("name") or isin or "Unknown").strip()
@@ -111,6 +113,7 @@ def _normalize_fints_holdings(
                     "ticker": "",
                     "name": name,
                     "broker": broker,
+                    "provider": "fints",
                     "quantity": round(pieces, 6),
                     "current_price": round(unit_price, 4),
                     "market_value": round(market_val, 2),
@@ -180,8 +183,17 @@ def resolve_account_interest_rate(
     bank_name: str = "",
     explicit_rate: float | str | None = None,
     ecb_deposit_rate: float = 0.0,
+    *,
+    iban: str = "",
+    rate_overrides: dict[str, float] | None = None,
 ) -> tuple[float, str]:
     """Resolve annual interest rate (%) and source for an account."""
+    overrides = rate_overrides or {}
+    clean_iban = iban.replace(" ", "").upper()
+    if clean_iban and clean_iban in overrides:
+        return round(float(overrides[clean_iban]), 2), "configured"
+    if name and name in overrides:
+        return round(float(overrides[name]), 2), "configured"
     if isinstance(explicit_rate, str) and explicit_rate.strip().lower() == "ecb":
         return round(float(ecb_deposit_rate), 2), "ECB Deposit Rate"
     if explicit_rate is not None and str(explicit_rate).strip() != "":
@@ -192,6 +204,8 @@ def resolve_account_interest_rate(
     haystack = f"{name} {bank_name}".lower()
     if "trade republic" in haystack:
         return round(float(ecb_deposit_rate), 2), "ECB Deposit Rate (Trade Republic)"
+    if "extra-konto" in haystack or "extra konto" in haystack:
+        return 1.0, "ING Extra-Konto default"
     return 0.0, "none"
 
 
@@ -233,13 +247,11 @@ def compute_portfolio_analytics(
     asset_overrides: dict[str, str] | None = None,
     inflation_rate: float = 2.2,
     ecb_deposit_rate: float = 0.0,
+    interest_rate_overrides: dict[str, float] | None = None,
 ) -> dict[str, Any]:
     """Aggregate cash, depots, asset classes, interest, and Top/Flop movers across all sources."""
-    fints_depot = sum(
-        float(d.get("total_value") or 0.0) for d in fints_holdings_accounts.values()
-    )
-
     tr_broker = (external_data.get("brokers") or {}).get("trade_republic") or {}
+    tr_stale = bool(tr_broker.get("stale", False))
     tr_primary_available = bool(
         tr_broker.get(
             "available",
@@ -248,6 +260,7 @@ def compute_portfolio_analytics(
             or tr_broker.get("positions_count", 0) > 0,
         )
     )
+    tr_primary_fresh = tr_primary_available and not tr_stale
     tr_fallback_available = False
     deduplicated_accounts: list[str] = []
     fints_cash = 0.0
@@ -261,15 +274,21 @@ def compute_portfolio_analytics(
         bal = round(float(a.get("balance") or 0.0), 2)
         if _is_traderepublic_account(acc_name, bank_name):
             tr_fallback_available = True
-            if tr_primary_available:
+            if tr_primary_fresh and not a.get("stale"):
                 deduplicated_accounts.append(f"{bank_name}: {acc_name} ({bal:.2f} EUR)")
                 continue
         fints_cash += bal
         cat = classify_cash_account_type(
             acc_name, bank_name, str(a.get("account_type") or "")
         )
+        acc_iban = str(a.get("iban") or "")
         rate, rate_src = resolve_account_interest_rate(
-            acc_name, bank_name, a.get("interest_rate"), ecb_deposit_rate
+            acc_name,
+            bank_name,
+            a.get("interest_rate"),
+            ecb_deposit_rate,
+            iban=acc_iban,
+            rate_overrides=interest_rate_overrides,
         )
         provider = (
             "psd2_fallback"
@@ -279,6 +298,7 @@ def compute_portfolio_analytics(
         cash_accounts.append(
             {
                 "name": acc_name,
+                "iban": acc_iban,
                 "broker": bank_name,
                 "account_category": cat,
                 "balance": bal,
@@ -287,6 +307,7 @@ def compute_portfolio_analytics(
                 "annual_interest": round(bal * (rate / 100.0), 2),
                 "currency": str(a.get("currency") or "EUR"),
                 "provider": provider,
+                "stale": bool(a.get("stale", False)),
             }
         )
 
@@ -299,7 +320,12 @@ def compute_portfolio_analytics(
                 acc_name, broker, str(ext_acc.get("account_category") or "")
             )
             rate, rate_src = resolve_account_interest_rate(
-                acc_name, broker, ext_acc.get("interest_rate"), ecb_deposit_rate
+                acc_name,
+                broker,
+                ext_acc.get("interest_rate"),
+                ecb_deposit_rate,
+                iban=str(ext_acc.get("iban") or ""),
+                rate_overrides=interest_rate_overrides,
             )
             cash_accounts.append(
                 {
@@ -311,6 +337,10 @@ def compute_portfolio_analytics(
                     "interest_source": rate_src,
                     "annual_interest": round(bal * (rate / 100.0), 2),
                     "currency": str(ext_acc.get("currency") or "EUR"),
+                    "provider": str(
+                        ext_acc.get("provider") or broker.lower().replace(" ", "_")
+                    ),
+                    "stale": bool(ext_acc.get("stale", False)),
                 }
             )
 
@@ -328,7 +358,12 @@ def compute_portfolio_analytics(
             acc_name = str(acc.get("name") or acc.get("id") or "Manual")
             cat = classify_cash_account_type(acc_name, "Manual", acc_type)
             rate, rate_src = resolve_account_interest_rate(
-                acc_name, "Manual", acc.get("interest_rate"), ecb_deposit_rate
+                acc_name,
+                "Manual",
+                acc.get("interest_rate"),
+                ecb_deposit_rate,
+                iban=str(acc.get("iban") or ""),
+                rate_overrides=interest_rate_overrides,
             )
             cash_accounts.append(
                 {
@@ -361,6 +396,10 @@ def compute_portfolio_analytics(
     for pos in positions:
         asset_cls = classify_asset(pos, asset_overrides)
         pos["asset_class"] = asset_cls
+        if not pos.get("logo_url"):
+            isin = str(pos.get("isin") or "").strip().upper()
+            if len(isin) == 12 and isin[:2].isalpha():
+                pos["logo_url"] = f"https://assets.parqet.com/logos/isin/{isin}"
         by_class[asset_cls].append(pos)
         by_broker[pos["broker"]] += float(pos.get("market_value") or 0.0)
         total_invested += float(pos.get("invested") or 0.0)
@@ -371,25 +410,20 @@ def compute_portfolio_analytics(
     crypto_total = sum(float(p["market_value"]) for p in by_class["crypto"])
     other_total = sum(float(p["market_value"]) for p in by_class["other"])
 
-    has_ext_cash_accounts = any(
-        a.get("type") == "cash" for a in external_data.get("accounts", [])
-    )
-    if has_ext_cash_accounts:
+    if cash_accounts:
         total_cash = sum(float(ca.get("balance") or 0.0) for ca in cash_accounts)
     else:
         total_cash = fints_cash + ext_cash + manual_cash
 
-    ext_positions_val = sum(
-        float(p.get("market_value") or 0.0)
-        for p in positions
-        if str(p.get("broker") or "") not in ("FinTS",)
-        and str(p.get("provider") or "") != "fints"
+    positions_total = etfs_total + stocks_total + crypto_total + other_total
+    fints_unitemized = sum(
+        float(d.get("total_value") or 0.0)
+        for d in fints_holdings_accounts.values()
+        if not d.get("holdings")
     )
     raw_ext_depot = float(external_data.get("total_depot") or 0.0)
-    effective_ext_depot = (
-        ext_positions_val if positions and raw_ext_depot > 0 else raw_ext_depot
-    )
-    total_depot = fints_depot + effective_ext_depot + manual_depot
+    ext_unitemized = raw_ext_depot if not external_data.get("positions") else 0.0
+    total_depot = positions_total + fints_unitemized + ext_unitemized + manual_depot
     net_worth = total_cash + total_depot + manual_other
     inflation_adj = net_worth / (1.0 + max(inflation_rate, 0.0) / 100.0)
 
@@ -400,6 +434,9 @@ def compute_portfolio_analytics(
             ca.get("balance") or 0.0
         )
         expected_annual_interest += float(ca.get("annual_interest") or 0.0)
+        broker_name = str(ca.get("broker") or "").strip()
+        if broker_name:
+            by_broker[broker_name] += float(ca.get("balance") or 0.0)
 
     expected_monthly_interest = expected_annual_interest / 12.0
     weighted_cash_rate = (
@@ -418,6 +455,59 @@ def compute_portfolio_analytics(
     ex_limit = float(external_data.get("exemption_limit") or 0.0)
     ex_used = float(external_data.get("exemption_used") or 0.0)
 
+    # Group individual depots + clearing accounts vs non-depot cash/manual accounts
+    depots_list: list[dict[str, Any]] = []
+    konten_list: list[dict[str, Any]] = []
+    for d_key, dep in fints_holdings_accounts.items():
+        if not isinstance(dep, dict):
+            continue
+        dep_val = sum(
+            float(
+                h.get("total_value")
+                or (float(h.get("pieces") or 0) * float(h.get("market_value") or 0))
+            )
+            for h in (dep.get("holdings") or [])
+            if isinstance(h, dict)
+        ) or float(dep.get("total_value") or 0.0)
+        depots_list.append(
+            {
+                "name": str(dep.get("product_name") or dep.get("account_id") or d_key),
+                "broker": str(dep.get("bank_name") or "FinTS Depot"),
+                "balance": round(dep_val, 2),
+                "kind": "depot",
+            }
+        )
+    for b_key, b_label in (
+        ("trade_republic", "Trade Republic"),
+        ("trading212", "Trading 212"),
+        ("alpaca", "Alpaca"),
+    ):
+        b_info = (external_data.get("brokers") or {}).get(b_key) or {}
+        if float(b_info.get("depot_value") or 0.0) > 0:
+            depots_list.append(
+                {
+                    "name": f"{b_label} Depot",
+                    "broker": b_label,
+                    "balance": round(float(b_info["depot_value"]), 2),
+                    "kind": "depot",
+                }
+            )
+    for ca in cash_accounts:
+        cat = str(ca.get("account_category") or "girokonto")
+        item = {
+            "name": str(ca.get("name") or "Account"),
+            "broker": str(ca.get("broker") or ""),
+            "balance": round(float(ca.get("balance") or 0.0), 2),
+            "category": cat,
+            "kind": "clearing" if cat in ("verrechnungskonto", "tagesgeld") else "cash",
+        }
+        if cat == "verrechnungskonto" or "extra-konto" in str(item["name"]).lower():
+            depots_list.append(item)
+        else:
+            konten_list.append(item)
+    depots_list.sort(key=lambda x: float(x["balance"]), reverse=True)
+    konten_list.sort(key=lambda x: float(x["balance"]), reverse=True)
+
     return {
         "total_net_worth": round(net_worth, 2),
         "inflation_adjusted_net_worth": round(inflation_adj, 2),
@@ -433,6 +523,10 @@ def compute_portfolio_analytics(
         "weighted_cash_interest_rate": round(weighted_cash_rate, 2),
         "real_cash_yield_percent": round(real_cash_yield, 2),
         "cash_accounts": cash_accounts,
+        "depots_list": depots_list,
+        "konten_list": konten_list,
+        "depots_group_total": round(sum(float(x["balance"]) for x in depots_list), 2),
+        "konten_group_total": round(sum(float(x["balance"]) for x in konten_list), 2),
         "total_depot": round(total_depot, 2),
         "total_invested": round(total_invested, 2),
         "unrealized_pnl": round(total_pnl, 2),

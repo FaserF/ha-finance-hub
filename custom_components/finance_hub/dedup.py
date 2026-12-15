@@ -19,6 +19,8 @@ SOURCE_PRIORITY: dict[str, int] = {
     "native_finanzfluss": 4,
     "finanzfluss": 4,
     "manual": 5,
+    "native_moneymanager": 6,
+    "moneymanager": 6,
 }
 
 _INSTITUTION_ALIASES: tuple[tuple[str, str], ...] = (
@@ -30,6 +32,8 @@ _INSTITUTION_ALIASES: tuple[tuple[str, str], ...] = (
     ("ing-diba", "ing"),
     ("ing diba", "ing"),
     ("ing ", "ing"),
+    ("direkt-depot", "ing"),
+    ("direktdepot", "ing"),
     ("revolut", "revolut"),
     ("dkb", "dkb"),
     ("c24", "c24"),
@@ -69,7 +73,7 @@ def _priority_of(record: dict[str, Any]) -> int:
 
 
 def _is_healthy(record: dict[str, Any]) -> bool:
-    if record.get("online") is False:
+    if record.get("online") is False or record.get("stale") is True:
         return False
     return (
         record.get("balance") is not None
@@ -156,17 +160,179 @@ def deduplicate_cash_accounts(
                 f"{primary.get('broker', 'Bank')}: {secondary.get('name', 'Account')} [{sec_prov}] ({sec_bal:.2f} EUR)"
             )
         merged.append(primary)
-
     return merged, dedup_labels
+
+
+def _tx_source_priority(source: str) -> int:
+    s = source.strip().lower()
+    if s == "moneymanager":
+        return 3
+    if s.startswith("import") or s == "finanzfluss":
+        return 2
+    if s in ("enable_banking", "psd2") or "psd2" in s:
+        return 1
+    return 0
+
+
+def deduplicate_transactions(
+    transactions: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Deduplicate transactions across sources (FinTS > PSD2 > Import > MoneyManager) and flag PayPal pass-throughs."""
+    primary_sigs: list[tuple[str, float]] = []
+    primary_by_bank: list[tuple[str, str, float, str]] = []
+    seen_ids: set[str] = set()
+    kept: list[dict[str, Any]] = []
+
+    ordered = sorted(
+        transactions,
+        key=lambda t: (
+            _tx_source_priority(str(t.get("source") or "")),
+            str(t.get("date") or ""),
+        ),
+    )
+    for raw_tx in ordered:
+        tx = dict(raw_tx)
+        tx_id = str(tx.get("id") or "")
+        if tx_id and tx_id in seen_ids:
+            continue
+        src = str(tx.get("source") or "").lower()
+        prio = _tx_source_priority(src)
+        date_str = str(tx.get("date") or "")[:10]
+        amt = round(float(tx.get("amount") or 0.0), 2)
+        bank_slug = normalize_institution_slug(
+            str(tx.get("bank_name") or tx.get("account_id") or "")
+        )
+
+        if src == "moneymanager" and date_str:
+            mm_name = str(tx.get("applicant_name") or "").strip()
+            mm_cat = str(tx.get("mm_category") or "").strip()
+            mm_note = str(tx.get("purpose") or "").strip()
+            mm_tokens = set(re.findall(r"[a-z0-9]{4,}", f"{mm_name} {mm_note}".lower()))
+            mm_pay = str(tx.get("payment_method") or tx.get("account_id") or "").lower()
+            is_mm_paypal = "paypal" in mm_pay
+            matched_primary: dict[str, Any] | None = None
+            ordered_cands = sorted(
+                kept,
+                key=lambda c: (
+                    0
+                    if is_mm_paypal
+                    and (
+                        "paypal" in str(c.get("account_id") or "").lower()
+                        or "paypal" in str(c.get("bank_name") or "").lower()
+                    )
+                    else 1
+                ),
+            )
+            for cand in ordered_cands:
+                if str(cand.get("source") or "").lower() == "moneymanager":
+                    continue
+                c_dt = str(cand.get("date") or "")[:10]
+                c_amt = round(float(cand.get("amount") or 0.0), 2)
+                if not c_dt:
+                    continue
+                dd = abs(_date_diff_days(c_dt, date_str))
+                if abs(c_amt - amt) <= 0.01 and dd <= 2:
+                    matched_primary = cand
+                    break
+                if abs(c_amt - amt) <= 0.50 and dd <= 4 and mm_tokens:
+                    c_txt = f"{cand.get('applicant_name', '')} {cand.get('purpose', '')}".lower()
+                    if any(tok in c_txt for tok in mm_tokens):
+                        matched_primary = cand
+                        break
+            if matched_primary is not None:
+                c_app = str(matched_primary.get("applicant_name") or "").strip()
+                if mm_name and (not c_app or c_app.upper().startswith(("DE", "VISA"))):
+                    matched_primary["display_name"] = mm_name
+                if mm_cat and not matched_primary.get("mm_category"):
+                    matched_primary["mm_category"] = mm_cat
+                if mm_note and not matched_primary.get("mm_note"):
+                    matched_primary["mm_note"] = mm_note
+                if tx.get("payment_method") and not matched_primary.get(
+                    "payment_method"
+                ):
+                    matched_primary["payment_method"] = str(tx["payment_method"])
+                if tx.get("detail") and not matched_primary.get("detail"):
+                    matched_primary["detail"] = str(tx["detail"])
+                if tx.get("book") and not matched_primary.get("book"):
+                    matched_primary["book"] = str(tx["book"])
+                matched_primary["enriched_from"] = "moneymanager"
+                continue
+        elif date_str:
+            # Cross-source same-bank deduplication (e.g. FinTS + PSD2 for same bank)
+            is_bank_dup = bool(bank_slug) and any(
+                p_slug == bank_slug
+                and p_src != src
+                and abs(p_amt - amt) <= 0.01
+                and abs(_date_diff_days(p_date, date_str)) <= 2
+                for p_slug, p_date, p_amt, p_src in primary_by_bank
+            )
+            if is_bank_dup and prio > 0:
+                continue
+            primary_sigs.append((date_str, amt))
+            if bank_slug:
+                primary_by_bank.append((bank_slug, date_str, amt, src))
+
+        if tx_id:
+            seen_ids.add(tx_id)
+        kept.append(tx)
+
+    # Flag PayPal pass-through bank debits when matching PayPal transaction exists within +-3 days
+    paypal_debits: list[tuple[str, float]] = [
+        (str(t.get("date") or "")[:10], abs(round(float(t.get("amount") or 0.0), 2)))
+        for t in kept
+        if float(t.get("amount") or 0.0) < 0
+        and (
+            "paypal" in str(t.get("account_id") or "").lower()
+            or "paypal" in str(t.get("bank_name") or "").lower()
+        )
+    ]
+    if paypal_debits:
+        for tx in kept:
+            amt = round(float(tx.get("amount") or 0.0), 2)
+            if amt >= 0:
+                continue
+            acc_low = str(tx.get("account_id") or "").lower()
+            bank_low = str(tx.get("bank_name") or "").lower()
+            if "paypal" in acc_low or "paypal" in bank_low:
+                continue
+            txt = f"{tx.get('applicant_name', '')} {tx.get('purpose', '')}".lower()
+            dt = str(tx.get("date") or "")[:10]
+            if dt and ("paypal" in txt or "pp." in txt):
+                if any(
+                    abs(pp_amt - abs(amt)) <= 0.01
+                    and abs(_date_diff_days(pp_dt, dt)) <= 3
+                    for pp_dt, pp_amt in paypal_debits
+                ):
+                    tx["is_internal"] = True
+                    tx["dedup_reason"] = "paypal_passthrough"
+
+    kept.sort(key=lambda t: str(t.get("date") or ""), reverse=True)
+    return kept
+
+
+def _date_diff_days(a: str, b: str) -> int:
+    try:
+        from datetime import date
+
+        return (date.fromisoformat(a) - date.fromisoformat(b)).days
+    except ValueError:
+        return 999
 
 
 def deduplicate_positions(positions: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Merge duplicate depot positions dynamically by (broker_slug, ISIN/ticker)."""
+    primary_isins = {
+        str(p.get("isin") or "").strip().upper()
+        for p in positions
+        if _priority_of(p) <= 3 and p.get("isin")
+    }
     groups: dict[str, list[dict[str, Any]]] = {}
     ticker_to_isin: dict[str, str] = {}
     for pos in positions:
-        broker = normalize_institution_slug(str(pos.get("broker") or "unknown"))
         isin = str(pos.get("isin") or "").strip().upper()
+        if _priority_of(pos) >= 4 and isin and isin in primary_isins:
+            continue
+        broker = normalize_institution_slug(str(pos.get("broker") or "unknown"))
         ticker = str(pos.get("ticker") or pos.get("symbol") or "").strip().upper()
         tkey = f"{broker}:T:{ticker}" if ticker else ""
         if isin:

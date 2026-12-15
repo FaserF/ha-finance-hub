@@ -1,7 +1,9 @@
-import { LitElement, html, svg } from "lit";
+import { LitElement, html, nothing, svg } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import type { CopilotSnapshot, HassLike, PositionItem, XRayDimensionItem } from "../../shared/types";
-import { fmtEur, fmtPct, renderDonutChart, renderHorizontalBars, renderNetWorthChart, sliceSnapshots } from "./charts";
+import { fmtDate, fmtEur, fmtPct, infoTip, renderDonutChart, renderHorizontalBars, renderIncomeExpenseBars, renderNetWorthChart, renderTwrorChart, sliceSnapshots } from "./charts";
+import { type Lang, resolveLang, tr } from "./i18n";
+import { type HaNavItem, renderHaNav, renderHaTopBar } from "./ha-panel-shell";
 import { panelStyles } from "./styles";
 
 type TabId = "overview" | "portfolio" | "cash" | "cashflow" | "accounts";
@@ -17,6 +19,7 @@ interface SavedDefaults {
   range?: RangeId;
   tab?: TabId;
   showInternal?: boolean;
+  lang?: "auto" | Lang;
 }
 
 @customElement("finance-hub-panel")
@@ -24,13 +27,16 @@ export class FinTSCopilotPanel extends LitElement {
   static styles = panelStyles;
 
   @property({ attribute: false }) public hass?: HassLike;
+  @property({ type: Boolean }) public narrow = false;
   @state() private _tab: TabId = "overview";
   @state() private _range: RangeId = "90D";
   @state() private _hoverIdx: number | null = null;
   @state() private _snap?: CopilotSnapshot;
   @state() private _busy = false;
+  @state() private _filterOpen = false;
   @state() private _error = "";
   @state() private _msg = "";
+  private _toastTimer?: number;
 
   // Global persistent filters (apply across all tabs)
   @state() private _globalBank = "";
@@ -50,6 +56,44 @@ export class FinTSCopilotPanel extends LitElement {
   @state() private _budgetLimit = "";
   @state() private _rulePat = "";
   @state() private _ruleCat = "";
+  @state() private _kpiRange: "1D" | "7D" | "30D" | "90D" | "YTD" | "1Y" | "MAX" = "1Y";
+  @state() private _moversRange: "1D" | "MAX" = "MAX";
+  @state() private _bookingSearch = "";
+  @state() private _onlyUnreviewed = false;
+  @state() private _informerQuery = "";
+  @state() private _informerDetail: Record<string, any> | null = null;
+  @state() private _informerResults: Array<Record<string, any>> = [];
+  @state() private _informerBusy = false;
+  @state() private _goalName = "";
+  @state() private _goalTarget = "";
+  @state() private _simMonthly = "0";
+  @state() private _simMonthlyEdited = false;
+  @state() private _simAutoMonths = 0;
+  @state() private _simReturn = "7";
+  @state() private _simYears = "15";
+  @state() private _breakdownEnabled = true;
+  @state() private _tagId = "";
+  @state() private _tagVal = "";
+  @state() private _txType: "expense" | "income" | "transfer" = "expense";
+  @state() private _txAmt = "";
+  @state() private _txDate = new Date().toISOString().slice(0, 10);
+  @state() private _txCat = "Groceries";
+  @state() private _txAcc = "Bargeld";
+  @state() private _txPaymentMethod = "";
+  @state() private _txNote = "";
+  @state() private _txEditId = "";
+  @state() private _txPayFilter = "all";
+  @state() private _recName = "";
+  @state() private _recAmt = "";
+  @state() private _recCadence: "monthly" | "quarterly" | "yearly" | "weekly" | "daily" = "monthly";
+  @state() private _recStart = new Date().toISOString().slice(0, 10);
+  @state() private _mmImportPrompt: { imported: number; skipped: number; years: string[]; dryRun: boolean; hasEntry: boolean } | null = null;
+  @state() private _statsMode: "expense" | "income" = "expense";
+  @state() private _statsScope: "annually" | "ytd" | "monthly" = "annually";
+  @state() private _statsYear = new Date().getFullYear().toString();
+  @state() private _ledgerMonth = new Date().toISOString().slice(0, 7);
+  @state() private _ledgerDailyView = true;
+  @state() private _txSourceFilter: "all" | "bank" | "manual" | "cash" = "all";
 
   // Manual account & CSV import
   @state() private _maId = "";
@@ -61,6 +105,11 @@ export class FinTSCopilotPanel extends LitElement {
   @state() private _impAcc = "";
   @state() private _impSrc = "ing_csv";
   @state() private _impContent = "";
+  @state() private _allOptions: { hub: any; entries: any[] } | null = null;
+  @state() private _expandedEntryId = "";
+  @state() private _hubMariaPw = "";
+  @state() private _hubDestatisTok = "";
+  @state() private _mariaTestMsg = "";
 
   // Trade Republic inline re-auth
   @state() private _trPhone = "";
@@ -70,10 +119,52 @@ export class FinTSCopilotPanel extends LitElement {
   @state() private _trAction = "DEVICE_CONFIRMATION";
   @state() private _trCookie = "";
   @state() private _trRefresh = "";
+  @state() private _allocDonutIdx: number | null = null;
+  @state() private _catDonutIdx: number | null = null;
+  @state() private _twrorHoverIdx: number | null = null;
+  @state() private _barMonthIdx: number | null = null;
+  @state() private _pwaModalOpen = false;
+  @state() private _moreMenuOpen = false;
+  @state() private _detailPos: PositionItem | null = null;
+  @state() private _editingRateKey = "";
+  @state() private _editingRateVal = "";
+  @state() private _langOverride: "auto" | Lang = "auto";
+  private _installPrompt: any = null;
+  private _onBeforeInstall = (e: Event) => {
+    e.preventDefault();
+    this._installPrompt = e;
+  };
 
   connectedCallback(): void {
     super.connectedCallback();
     this._loadDefaults();
+    try {
+      window.addEventListener("beforeinstallprompt", this._onBeforeInstall);
+      if (!document.querySelector('link[data-fh-manifest="1"]')) {
+        const link = document.createElement("link");
+        link.rel = "manifest";
+        link.href = "/api/finance_hub/manifest.webmanifest";
+        link.setAttribute("data-fh-manifest", "1");
+        document.head.appendChild(link);
+      }
+      if (!document.querySelector('meta[name="apple-mobile-web-app-title"]')) {
+        const meta = document.createElement("meta");
+        meta.name = "apple-mobile-web-app-title";
+        meta.content = "Finance Hub";
+        document.head.appendChild(meta);
+      }
+    } catch {
+      // Ignore DOM restrictions in headless test environments
+    }
+  }
+
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    try {
+      window.removeEventListener("beforeinstallprompt", this._onBeforeInstall);
+    } catch {
+      // Ignore
+    }
   }
 
   private _loadDefaults(): void {
@@ -86,6 +177,7 @@ export class FinTSCopilotPanel extends LitElement {
         if (d.range) this._range = d.range;
         if (d.tab) this._tab = d.tab;
         if (typeof d.showInternal === "boolean") this._showInternal = d.showInternal;
+        if (d.lang === "auto" || d.lang === "de" || d.lang === "en") this._langOverride = d.lang;
         this._hasSavedDefaults = true;
       }
       const params = new URLSearchParams(window.location.search);
@@ -108,6 +200,7 @@ export class FinTSCopilotPanel extends LitElement {
         range: this._range,
         tab: this._tab,
         showInternal: this._showInternal,
+        lang: this._langOverride,
       };
       localStorage.setItem(STORAGE_DEFAULTS_KEY, JSON.stringify(payload));
       this._hasSavedDefaults = true;
@@ -159,14 +252,62 @@ export class FinTSCopilotPanel extends LitElement {
     if (changed.has("hass") && this.hass && !this._snap && !this._busy) void this._load();
   }
 
+  private _setToast(msg: string, isError = false): void {
+    if (this._toastTimer) window.clearTimeout(this._toastTimer);
+    if (isError) {
+      this._error = msg;
+      this._msg = "";
+    } else {
+      this._msg = msg;
+      this._error = "";
+    }
+    this._toastTimer = window.setTimeout(() => {
+      this._msg = "";
+      this._error = "";
+    }, 4500);
+  }
+
+  private _renderSkeleton() {
+    return html`
+      <div class="card">
+        <div class="ha-skeleton" style="width:120px;height:14px;margin-bottom:10px"></div>
+        <div class="ha-skeleton" style="width:220px;height:36px;margin-bottom:12px"></div>
+        <div class="ha-skeleton" style="width:100%;height:180px"></div>
+      </div>
+      <div class="grid">
+        ${[0, 1, 2, 3].map(() => html`<div class="kpi"><div class="ha-skeleton" style="width:60%;height:12px;margin-bottom:8px"></div><div class="ha-skeleton" style="width:80%;height:22px"></div></div>`)}
+      </div>
+    `;
+  }
+
   private async _load(): Promise<void> {
     if (!this.hass) return;
     this._busy = true;
     this._error = "";
     try {
-      this._snap = await this.hass.callWS<CopilotSnapshot>({ type: "finance_hub/copilot_snapshot" });
+      const [snapRes, optsRes] = await Promise.allSettled([
+        this.hass.callWS<CopilotSnapshot>({ type: "finance_hub/copilot_snapshot" }),
+        this.hass.callWS<{ hub: any; entries: any[] }>({ type: "finance_hub/get_all_options" }),
+      ]);
+      if (snapRes.status === "fulfilled") {
+        this._snap = snapRes.value;
+        if (!this._simMonthlyEdited) {
+          const series = this._snap?.analytics?.monthly_series ?? [];
+          if (series.length) {
+            const recent = series.slice(-12);
+            const avg = recent.reduce((acc, m) => acc + (Number(m.income || 0) - Number(m.expenses || 0)), 0) / recent.length;
+            this._simMonthly = String(Math.max(0, Math.round(avg)));
+            this._simAutoMonths = recent.length;
+          }
+        }
+      } else {
+        throw snapRes.reason;
+      }
+      if (optsRes.status === "fulfilled") {
+        this._allOptions = optsRes.value;
+      }
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._setToast(err instanceof Error ? err.message : String(err), true);
     } finally {
       this._busy = false;
     }
@@ -188,6 +329,89 @@ export class FinTSCopilotPanel extends LitElement {
     } finally {
       this._busy = false;
     }
+  }
+
+  private async _lookupInformer(query: string) {
+    const q = query.trim();
+    if (!q || !this.hass) return;
+    this._informerQuery = q;
+    this._informerBusy = true;
+    try {
+      const res = await this.hass.callWS<{
+        results?: Array<Record<string, any>>;
+        detail?: Record<string, any> | null;
+      }>({ type: "finance_hub/informer_lookup", query: q });
+      this._informerDetail = res?.detail ?? null;
+      this._informerResults = res?.results ?? [];
+    } catch (err) {
+      this._error = err instanceof Error ? err.message : String(err);
+    } finally {
+      this._informerBusy = false;
+    }
+  }
+
+  private _lang(): Lang {
+    return resolveLang(this.hass?.locale?.language, this._langOverride);
+  }
+
+  private _renderLogo(name?: string, logoUrl?: string) {
+    const label = (name || "?").trim();
+    const initials = label
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((w) => w[0] || "")
+      .join("")
+      .toUpperCase() || "?";
+    return html`
+      <span class="asset-logo-wrap">
+        <span>${initials}</span>
+        ${logoUrl
+          ? html`<img src=${logoUrl} alt="" loading="lazy" style="position:absolute;inset:0;"
+              @error=${(e: Event) => { (e.target as HTMLImageElement).style.display = "none"; }} />`
+          : nothing}
+      </span>
+    `;
+  }
+
+  private _openSecurityDetail(pos: PositionItem) {
+    this._detailPos = pos;
+    if (pos.isin) {
+      void this._lookupInformer(pos.isin);
+    }
+  }
+
+  private _locale(): string {
+    return this._lang() === "de" ? "de-DE" : "en-US";
+  }
+
+  private _toggleLang(): void {
+    const next: Lang = this._lang() === "de" ? "en" : "de";
+    this._langOverride = next;
+    this._saveDefaults();
+  }
+
+  private _availableHistoryDays(): number {
+    const dates: string[] = [];
+    for (const s of this._snap?.snapshots ?? []) {
+      if (s.date) dates.push(String(s.date).slice(0, 10));
+    }
+    for (const t of this._snap?.transactions ?? []) {
+      if (t.date) dates.push(String(t.date).slice(0, 10));
+    }
+    if (!dates.length) return 0;
+    dates.sort();
+    const first = new Date(dates[0]).getTime();
+    if (Number.isNaN(first)) return 0;
+    return Math.max(1, Math.round((Date.now() - first) / 86400000));
+  }
+
+  private _isRangeAvailable(r: string, availDays: number): boolean {
+    if (r === "1D" || r === "7D" || r === "MAX") return true;
+    if (r === "30D") return availDays >= 8;
+    if (r === "90D") return availDays >= 31;
+    if (r === "1Y") return availDays >= 91;
+    if (r === "YTD") return availDays >= 2;
+    return true;
   }
 
   private _renderOverview() {
@@ -232,7 +456,29 @@ export class FinTSCopilotPanel extends LitElement {
     const lastVal = slice.length >= 2 ? Number(slice[slice.length - 1].net_worth || 0) : Number(p?.total_net_worth || 0);
     const delta = slice.length >= 2 ? lastVal - firstVal : 0;
     const deltaPct = firstVal > 0 ? (delta / firstVal) * 100 : 0;
-    const risk = this._snap?.xray?.performance_risk;
+    const spanDays = slice.length >= 2 && slice[0].date && slice[slice.length - 1].date
+      ? Math.max(1, Math.round((new Date(slice[slice.length - 1].date).getTime() - new Date(slice[0].date).getTime()) / 86400000))
+      : 0;
+    const rangeTargetDays: Record<RangeId, number> = { "7D": 7, "30D": 30, "90D": 90, YTD: 365, "1Y": 365, MAX: 0 };
+    const cutoffIso = (() => {
+      if (this._range === "MAX") return "";
+      const now = new Date();
+      if (this._range === "YTD") return `${now.getFullYear()}-01-01`;
+      const days = rangeTargetDays[this._range] || 90;
+      return new Date(now.getTime() - days * 86400000).toISOString().slice(0, 10);
+    })();
+    const rangeTxs = (this._snap?.transactions ?? []).filter(
+      (t) => !t.is_internal && (!cutoffIso || String(t.date || "") >= cutoffIso),
+    );
+    const rangeInc = rangeTxs.filter((t) => Number(t.amount || 0) > 0).reduce((s, t) => s + Number(t.amount || 0), 0);
+    const rangeExp = rangeTxs.filter((t) => Number(t.amount || 0) < 0).reduce((s, t) => s + Math.abs(Number(t.amount || 0)), 0);
+    const rangeSavingsPct = rangeInc > 0 ? ((rangeInc - rangeExp) / rangeInc) * 100 : 0;
+    const locale = this._locale();
+    const lang = this._lang();
+    const rangeLabel = spanDays > 0 && rangeTargetDays[this._range] > spanDays
+      ? `${spanDays}D (${tr(lang, "since")} ${fmtDate(slice[0].date, locale)})`
+      : this._range;
+    const risk = this._snap?.xray?.performance ?? this._snap?.xray?.performance_risk;
     const byBroker = Object.entries(p?.by_broker || {})
       .filter(([name]) => this._matchesBank(name))
       .sort((a, b) => b[1] - a[1]);
@@ -241,18 +487,22 @@ export class FinTSCopilotPanel extends LitElement {
       <div class="card">
         <div class="card-head">
           <div>
-            <div class="k">${isFiltered ? `Filtered Net Worth (${[this._globalBank, this._globalClass.toUpperCase()].filter(Boolean).join(" · ")})` : "Total Net Worth"}</div>
+            <div class="k">${isFiltered ? `Filtered (${[this._globalBank, this._globalClass.toUpperCase()].filter(Boolean).join(" · ")})` : tr(resolveLang(this.hass?.locale?.language), "total_net_worth")} ${infoTip("Sum of all deduplicated cash accounts, securities depots, and supplemental manual accounts.")}</div>
             <div class="hero">${fmtEur(netWorthVal, 2)}</div>
             <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
-              <span class="pill ${delta < 0 ? "neg" : "pos"}">${delta >= 0 ? "+" : ""}${fmtEur(delta, 2)} (${fmtPct(deltaPct)}) · ${this._range}</span>
+              <span class="pill ${delta < 0 ? "neg" : "pos"}">${delta >= 0 ? "+" : ""}${fmtEur(delta, 2)} (${fmtPct(deltaPct)}) · ${rangeLabel}</span>
               ${!isFiltered && p?.inflation_adjusted_net_worth
-                ? html`<span class="pill">Real (inflation-adj.): ${fmtEur(p.inflation_adjusted_net_worth)}</span>`
+                ? html`<span class="pill">${tr(lang, "real_adj")}: ${fmtEur(p.inflation_adjusted_net_worth)} ${infoTip(tr(lang, "real_adj_tip"))}</span>`
                 : ""}
             </div>
           </div>
           <div class="pills">
             ${(["7D", "30D", "90D", "YTD", "1Y", "MAX"] as RangeId[]).map(
-              (r) => html`<button class="sm ${this._range === r ? "active" : ""}" @click=${() => { this._range = r; this._hoverIdx = null; }}>${r}</button>`,
+              (r) => {
+                const availDays = this._availableHistoryDays();
+                const isAvail = this._isRangeAvailable(r, availDays);
+                return html`<button class="sm ${this._range === r ? "active" : ""}" ?disabled=${!isAvail} style=${!isAvail ? "opacity:0.38;cursor:not-allowed;" : ""} title=${!isAvail ? `Nur ${availDays} Tage Historie vorhanden` : r} @click=${() => { if (!isAvail) return; this._range = r; this._kpiRange = r; this._hoverIdx = null; }}>${r}</button>`;
+              },
             )}
           </div>
         </div>
@@ -261,24 +511,24 @@ export class FinTSCopilotPanel extends LitElement {
 
       <div class="grid">
         <div class="kpi">
-          <div class="k">Depot Value</div>
+          <div class="k">${tr(lang, "depot_value")} ${infoTip("Current market value of all deduplicated ETF, stock, and crypto positions across brokers.")}</div>
           <div class="v">${fmtEur(depotVal, 2)}</div>
           <div class="v-sub ${pnlVal < 0 ? "neg" : "pos"}">
-            PnL: ${fmtEur(pnlVal, 2)} (${fmtPct(pnlPctVal)})
+            PnL: ${fmtEur(pnlVal, 2)} (${fmtPct(pnlPctVal)}) ${infoTip(tr(lang, "pnl_tip"))}
           </div>
         </div>
         <div class="kpi">
-          <div class="k">Cash & Liquidity</div>
-          <div class="v">${fmtEur(cashVal, 2)}</div>
-          <div class="v-sub">Est. Interest: ${fmtEur(p?.expected_annual_interest, 2)}/yr</div>
+          <div class="k">Cashflow (${this._range}) ${infoTip("Net external cashflow and savings rate calculated across transactions in the selected time range.")}</div>
+          <div class="v ${rangeInc - rangeExp < 0 ? "neg" : "pos"}">${fmtEur(rangeInc - rangeExp, 0)}</div>
+          <div class="v-sub">In: ${fmtEur(rangeInc, 0)} · Out: ${fmtEur(rangeExp, 0)} (${rangeSavingsPct.toFixed(1)}% saved)</div>
         </div>
         <div class="kpi">
-          <div class="k">CAGR / TWROR</div>
-          <div class="v">${risk?.cagr_pct != null ? fmtPct(risk.cagr_pct) : risk?.twror_pct != null ? fmtPct(risk.twror_pct) : "—"}</div>
-          <div class="v-sub">1Y Vol: ${risk?.volatility_1y_pct != null ? `${risk.volatility_1y_pct.toFixed(1)}%` : "—"}</div>
+          <div class="k">CAGR / ${this._range} Return ${infoTip("Annualized growth rate (CAGR) or period return in the selected range. 1Y Vol is annualized daily return volatility.")}</div>
+          <div class="v">${slice.length >= 2 ? fmtPct(deltaPct) : risk?.cagr_pct != null ? fmtPct(risk.cagr_pct) : risk?.twror_pct != null ? fmtPct(risk.twror_pct) : "—"}</div>
+          <div class="v-sub">${risk?.cagr_pct != null ? `CAGR: ${fmtPct(risk.cagr_pct)} · ` : ""}1Y Vol: ${risk?.volatility_1y_pct != null ? `${risk.volatility_1y_pct.toFixed(1)}%` : "—"}</div>
         </div>
         <div class="kpi">
-          <div class="k">Sharpe / Max DD</div>
+          <div class="k">Sharpe / Max DD ${infoTip("Sharpe Ratio = (Return - ECB Deposit Rate) / Volatility. Max Drawdown is the largest peak-to-trough depot drop in stored snapshots.")}</div>
           <div class="v">${risk?.sharpe_ratio != null ? risk.sharpe_ratio.toFixed(2) : "—"}</div>
           <div class="v-sub">Max Drawdown: ${risk?.max_drawdown_pct != null ? `${risk.max_drawdown_pct.toFixed(1)}%` : "—"}</div>
         </div>
@@ -286,7 +536,7 @@ export class FinTSCopilotPanel extends LitElement {
 
       <div class="grid-2">
         <div class="card">
-          <div class="card-head"><h3 class="card-title">Asset Allocation</h3></div>
+          <div class="card-head"><h3 class="card-title">${tr(resolveLang(this.hass?.locale?.language), "asset_allocation")} ${infoTip("Breakdown of total net worth across ETFs, Stocks, Crypto, and Cash.")}</h3></div>
           ${renderDonutChart(
             [
               { label: "ETFs", value: etfsVal, color: "#6366f1" },
@@ -296,10 +546,12 @@ export class FinTSCopilotPanel extends LitElement {
             ],
             isFiltered ? "Filtered" : "Total",
             fmtEur(netWorthVal),
+            this._allocDonutIdx,
+            (idx) => (this._allocDonutIdx = idx),
           )}
         </div>
         <div class="card">
-          <div class="card-head"><h3 class="card-title">Wealth by Institution</h3></div>
+          <div class="card-head"><h3 class="card-title">${tr(resolveLang(this.hass?.locale?.language), "wealth_by_inst")} ${infoTip("Total depot + cash balance per bank or broker after cross-source deduplication. Click a row to filter.")}</h3></div>
           ${byBroker.length
             ? byBroker.map(
                 ([name, val]) => html`
@@ -310,6 +562,191 @@ export class FinTSCopilotPanel extends LitElement {
                 `,
               )
             : html`<div class="empty">No institution breakdown available yet.</div>`}
+        </div>
+      </div>
+
+      ${this._renderSmartInsightsCard()}
+      ${this._renderKennzahlen(investedVal, pnlVal, pnlPctVal, risk, p?.inflation_rate ?? 2.2, p?.yield_by_range)}
+      ${this._renderPortfoliosAndKonten(p)}
+      ${this._renderPlusOverviewCards(netWorthVal, p?.inflation_rate ?? 2.2)}
+    `;
+  }
+
+  private _renderPlusOverviewCards(netWorthVal: number, inflationRate: number) {
+    const plus = this._snap?.plus;
+    const benchmarks = plus?.benchmarks ?? [];
+    const goals = plus?.goals ?? [];
+    const realEstate = plus?.real_estate ?? [];
+    const m = Math.max(0, Number(this._simMonthly || 0));
+    const r = Number(this._simReturn || 0) / 100 / 12;
+    const yrs = Math.max(1, Math.min(50, Number(this._simYears || 15)));
+    const months = yrs * 12;
+    const projected = r > 0
+      ? netWorthVal * Math.pow(1 + r, months) + m * ((Math.pow(1 + r, months) - 1) / r)
+      : netWorthVal + m * months;
+    const projectedReal = projected / Math.pow(1 + Math.max(0, inflationRate) / 100, yrs);
+
+    return html`
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head"><h3 class="card-title">Portfolio vs. Benchmark Vergleich ${infoTip("Compares your portfolio TWROR against major market indices scaled to the same snapshot period.")}</h3></div>
+          ${benchmarks.length
+            ? benchmarks.map((b) => html`
+                <div class="row-item">
+                  <span><strong>${b.name}</strong><div class="sub">Period Benchmark: ${fmtPct(b.period_pct)}</div></span>
+                  <strong class="${b.alpha_pct >= 0 ? "pos" : "neg"}">Alpha: ${fmtPct(b.alpha_pct)}</strong>
+                </div>
+              `)
+            : html`<div class="empty">No benchmark comparison available yet.</div>`}
+        </div>
+        <div class="card">
+          <div class="card-head"><h3 class="card-title">Dividenden- &amp; Zinskalender ${infoTip("Received dividends & interest from transactions plus projected annual interest.")}</h3></div>
+          <div class="grid" style="margin-bottom:8px;">
+            <div class="kpi"><div class="k">Erhaltene Dividenden</div><div class="v pos">${fmtEur(plus?.dividend_interest_calendar?.received_dividends_total, 2)}</div><div class="v-sub">Yield: ${Number(plus?.dividend_interest_calendar?.dividend_yield_pct || 0).toFixed(2)}%</div></div>
+            <div class="kpi"><div class="k">Erhaltene Zinsen</div><div class="v pos">${fmtEur(plus?.dividend_interest_calendar?.received_interest_total, 2)}</div><div class="v-sub">Est./mo: ${fmtEur(plus?.dividend_interest_calendar?.expected_monthly_interest, 2)}</div></div>
+          </div>
+          ${Object.entries(plus?.dividend_interest_calendar?.dividends_by_month ?? {}).slice(-4).map(([ym, v]) => html`
+            <div class="row-item"><span>${ym} (Dividende)</span><strong class="pos">${fmtEur(v, 2)}</strong></div>
+          `)}
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head"><h3 class="card-title">Finanzziele (${goals.length}) ${infoTip("Track custom wealth milestones against your current net worth.")}</h3></div>
+          ${goals.length
+            ? goals.map((g) => html`
+                <div class="bar-row">
+                  <div class="bar-head"><span><strong>${g.name}</strong></span><span>${fmtEur(g.current_amount)} / ${fmtEur(g.target_amount)} (${g.progress_pct}%) <button class="sm" title="Löschen" @click=${() => this._callAction({ type: "finance_hub/delete_goal", id: g.id }, "Ziel entfernt.")}>✕</button></span></div>
+                  <div class="bar-track"><div class="bar-fill" style="width:${g.progress_pct}%"></div></div>
+                </div>
+              `)
+            : html`<div class="empty">No financial goals set yet.</div>`}
+          <div class="form-grid">
+            <input placeholder="Ziel (z.B. 500k Depot)" .value=${this._goalName} @input=${(e: Event) => (this._goalName = (e.target as HTMLInputElement).value)} />
+            <input type="number" placeholder="Zielbetrag €" .value=${this._goalTarget} @input=${(e: Event) => (this._goalTarget = (e.target as HTMLInputElement).value)} />
+            <button class="primary" ?disabled=${this._busy || !this._goalName || !this._goalTarget}
+              @click=${async () => {
+                const id = this._goalName.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+                if (await this._callAction({ type: "finance_hub/set_goal", id, name: this._goalName, target_amount: Number(this._goalTarget) }, "Finanzziel gespeichert.")) {
+                  this._goalName = ""; this._goalTarget = "";
+                }
+              }}>Ziel speichern</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title">${tr(this._lang(), "wealth_sim")} ${infoTip("Compound growth projection starting from your current net worth, including inflation-adjusted purchasing power.")}</h3>
+            ${!this._simMonthlyEdited && this._simAutoMonths > 0
+              ? html`<span class="pill accent">${tr(this._lang(), "avg_savings_hint")} (${this._simAutoMonths}M)</span>`
+              : nothing}
+          </div>
+          <div class="form-grid" style="margin-top:0;margin-bottom:10px;">
+            <input type="number" placeholder="Sparrate €/Mo" .value=${this._simMonthly}
+              @input=${(e: Event) => { this._simMonthlyEdited = true; this._simMonthly = (e.target as HTMLInputElement).value; }} />
+            <input type="number" step="0.5" placeholder="Rendite % p.a." .value=${this._simReturn} @input=${(e: Event) => (this._simReturn = (e.target as HTMLInputElement).value)} />
+            <input type="number" placeholder="Jahre" .value=${this._simYears} @input=${(e: Event) => (this._simYears = (e.target as HTMLInputElement).value)} />
+          </div>
+          <div class="kpi">
+            <div class="k">Prognose in ${yrs} Jahren (Nominal)</div>
+            <div class="v pos">${fmtEur(projected)}</div>
+            <div class="v-sub">Real (kaufkraftbereinigt): ${fmtEur(projectedReal)}</div>
+          </div>
+        </div>
+      </div>
+
+      ${realEstate.length ? html`
+        <div class="card">
+          <div class="card-head"><h3 class="card-title">Immobilien (${realEstate.length}) ${infoTip("Real estate valuation, equity, and gain/loss per property.")}</h3></div>
+          ${realEstate.map((re) => html`
+            <div class="row-item">
+              <span><strong>${re.name}</strong><div class="sub">Kaufpreis: ${fmtEur(re.purchase_price)} · Kredit: ${fmtEur(re.mortgage)} · Eigenkapital: ${fmtEur(re.equity)}</div></span>
+              <div class="num"><strong>${fmtEur(re.current_value)}</strong><div class="sub ${re.pnl >= 0 ? "pos" : "neg"}">${fmtEur(re.pnl)} (${fmtPct(re.pnl_pct)})</div></div>
+            </div>
+          `)}
+        </div>
+      ` : ""}
+    `;
+  }
+
+  private _renderKennzahlen(
+    invested: number,
+    kursgewinnEur: number,
+    kursgewinnPct: number,
+    risk: Record<string, any> | undefined,
+    inflationRate: number,
+    yieldByRange?: Record<string, { dividends_eur: number; interest_eur: number; realized_gains_eur: number; taxes_fees_eur: number }>,
+  ) {
+    const y = yieldByRange?.[this._kpiRange] ?? { dividends_eur: 0, interest_eur: 0, realized_gains_eur: 0, taxes_fees_eur: 0 };
+    const realizedPct = invested > 0 ? (y.realized_gains_eur / invested) * 100 : 0;
+    const gesamtertrag = kursgewinnEur + y.realized_gains_eur + y.dividends_eur + y.interest_eur + y.taxes_fees_eur;
+    const twror = risk?.twror_pct != null ? Number(risk.twror_pct) : null;
+    const izf = risk?.izf_pct != null ? Number(risk.izf_pct) : null;
+    const realReturn = twror != null ? twror - inflationRate : null;
+
+    return html`
+      <div class="card">
+        <div class="card-head">
+          <h3 class="card-title">Kennzahlen ${infoTip("Automatically computed portfolio performance, yield, tax, and real return metrics.")}</h3>
+          <div class="pills">
+            ${(["1D", "7D", "30D", "90D", "YTD", "1Y", "MAX"] as const).map(
+              (r) => {
+                const availDays = this._availableHistoryDays();
+                const isAvail = this._isRangeAvailable(r, availDays);
+                return html`<button class="sm ${this._kpiRange === r ? "active" : ""}" ?disabled=${!isAvail} style=${!isAvail ? "opacity:0.38;cursor:not-allowed;" : ""} @click=${() => { if (isAvail) this._kpiRange = r; }}>${r}</button>`;
+              },
+            )}
+          </div>
+        </div>
+        <div class="grid">
+          <div class="kpi"><div class="k">Investiertes Kapital ${infoTip("Cost basis of active positions.")}</div><div class="v">${fmtEur(invested, 2)}</div></div>
+          <div class="kpi"><div class="k">Kursgewinn ${infoTip("Unrealized price gain/loss of active holdings.")}</div><div class="v ${kursgewinnEur >= 0 ? "pos" : "neg"}">${fmtPct(kursgewinnPct)}</div><div class="v-sub">${fmtEur(kursgewinnEur, 2)}</div></div>
+          <div class="kpi"><div class="k">Realisierte Gewinne ${infoTip("Net realized gains from sell/redemption settlements in selected timeframe.")}</div><div class="v ${y.realized_gains_eur >= 0 ? "pos" : "neg"}">${fmtEur(y.realized_gains_eur, 2)}</div><div class="v-sub">${fmtPct(realizedPct)}</div></div>
+          <div class="kpi"><div class="k">Dividenden ${infoTip("Dividend & distribution payouts in selected timeframe.")}</div><div class="v pos">${fmtEur(y.dividends_eur, 2)}</div></div>
+          <div class="kpi"><div class="k">Zinsen ${infoTip("Credit interest payouts in selected timeframe.")}</div><div class="v pos">${fmtEur(y.interest_eur, 2)}</div></div>
+          <div class="kpi"><div class="k">Steuern &amp; Gebühren ${infoTip("Recorded capital gains taxes and order/depot fees.")}</div><div class="v">${fmtEur(y.taxes_fees_eur, 2)}</div></div>
+          <div class="kpi"><div class="k">Gesamtertrag ${infoTip("Sum of price gain, realized gains, dividends, interest, and taxes/fees.")}</div><div class="v ${gesamtertrag >= 0 ? "pos" : "neg"}">${fmtEur(gesamtertrag, 2)}</div></div>
+          <div class="kpi"><div class="k">TWROR / IZF ${infoTip("Time-Weighted Rate of Return (TWROR) and Money-Weighted Return (IZF).")}</div><div class="v">${twror != null ? fmtPct(twror) : "—"}</div><div class="v-sub">IZF: ${izf != null ? fmtPct(izf) : "—"}</div></div>
+          <div class="kpi"><div class="k">Inflation / Realrendite ${infoTip("Annual ECB DE HICP inflation rate and real return (TWROR minus Inflation).")}</div><div class="v">${Number(inflationRate).toFixed(2)}%</div><div class="v-sub">Realrendite: ${realReturn != null ? fmtPct(realReturn) : "—"}</div></div>
+        </div>
+      </div>
+    `;
+  }
+
+  private _renderPortfoliosAndKonten(p: CopilotSnapshot["portfolio"] | undefined) {
+    const depots = (p?.depots_list ?? []).filter((d) => this._matchesBank(d.broker || d.name));
+    const konten = (p?.konten_list ?? []).filter((k) => this._matchesBank(k.broker || k.name));
+    const depSum = depots.reduce((a, x) => a + Number(x.balance || 0), 0);
+    const konSum = konten.reduce((a, x) => a + Number(x.balance || 0), 0);
+    return html`
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title">Depots &amp; Verrechnungskonten ${infoTip("Securities depots and linked clearing/Extra-Konten.")}</h3>
+            <strong>${fmtEur(depSum, 2)}</strong>
+          </div>
+          ${depots.length
+            ? depots.map((d) => html`
+                <div class="row-item" style="cursor:pointer;" @click=${() => { if (d.broker) this._globalBank = this._globalBank === d.broker ? "" : d.broker; }}>
+                  <span><strong>${d.name}</strong> ${d.broker ? html`<span class="pill">${d.broker}</span>` : ""}</span>
+                  <strong>${fmtEur(d.balance, 2)}</strong>
+                </div>
+              `)
+            : html`<div class="empty">No depots available.</div>`}
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title">Konten ${infoTip("Checking accounts, cash wallets, and supplemental accounts.")}</h3>
+            <strong>${fmtEur(konSum, 2)}</strong>
+          </div>
+          ${konten.length
+            ? konten.map((k) => html`
+                <div class="row-item" style="cursor:pointer;" @click=${() => { if (k.broker) this._globalBank = this._globalBank === k.broker ? "" : k.broker; }}>
+                  <span><strong>${k.name}</strong> ${k.broker ? html`<span class="pill">${k.broker}</span>` : ""}</span>
+                  <strong>${fmtEur(k.balance, 2)}</strong>
+                </div>
+              `)
+            : html`<div class="empty">No cash accounts available.</div>`}
         </div>
       </div>
     `;
@@ -343,44 +780,62 @@ export class FinTSCopilotPanel extends LitElement {
       else { this._sortKey = k; this._sortAsc = false; }
     };
 
+    const lang = this._lang();
+    const xrayScope = (this._globalBank && xray?.by_depot?.[this._globalBank]) || xray?.by_depot?.all || xray;
     const dimItems = (): Array<{ label: string; pct: number; value?: number }> => {
       if (this._xrayDim === "top_holdings") {
-        return (xray?.top_holdings ?? []).map((h) => ({ label: h.name, pct: Number(h.weight_pct || 0), value: h.value }));
+        return (xrayScope?.top_holdings ?? xray?.top_holdings ?? []).map((h) => ({ label: h.name, pct: Number(h.weight_pct || 0), value: h.value }));
       }
-      const raw = (xray?.[this._xrayDim] as XRayDimensionItem[] | undefined) ?? [];
+      const raw = (xrayScope?.[this._xrayDim] as XRayDimensionItem[] | undefined) ?? (xray?.[this._xrayDim] as XRayDimensionItem[] | undefined) ?? [];
       return raw.map((d) => ({ label: d.label, pct: Number(d.pct || 0), value: d.value }));
     };
 
+    const moverMetric = (m: PositionItem) =>
+      this._moversRange === "1D"
+        ? { pct: Number(m.daily_pnl_percent ?? 0), eur: Number(m.daily_pnl ?? 0) }
+        : { pct: Number(m.profit_loss_percent ?? m.gain_pct ?? 0), eur: Number(m.profit_loss ?? 0) };
+    const sortedMovers = [...filtered].sort((a, b) => moverMetric(b).pct - moverMetric(a).pct);
+    const topMovers = sortedMovers.slice(0, 5);
+    const flopMovers = [...sortedMovers].reverse().slice(0, 5);
+
     const renderMovers = (items: PositionItem[]) =>
       items.length
-        ? items.slice(0, 5).map((m) => {
-            const pctVal = Number(m.profit_loss_percent ?? m.gain_pct ?? 0);
+        ? items.map((m) => {
+            const mv = moverMetric(m);
+            const val = Number(m.market_value ?? m.value ?? 0);
             return html`
-              <div class="row-item">
-                <span><strong>${m.name || m.isin}</strong> ${m.broker ? html`<span class="pill">${m.broker}</span>` : ""}</span>
-                <strong class="${pctVal >= 0 ? "pos" : "neg"}">${fmtPct(pctVal)} (${fmtEur(m.profit_loss, 2)})</strong>
+              <div class="row-item clickable-row" @click=${() => this._openSecurityDetail(m)}>
+                <span style="display:flex;align-items:center;gap:8px;min-width:0;">
+                  ${this._renderLogo(m.name || m.isin, m.logo_url)}
+                  <span style="min-width:0;">
+                    <strong>${m.name || m.isin}</strong> ${m.broker ? html`<span class="pill">${m.broker}</span>` : ""}
+                    <div class="sub">${fmtEur(val, 2)}</div>
+                  </span>
+                </span>
+                <strong class="${mv.pct >= 0 ? "pos" : "neg"}">${fmtPct(mv.pct)} (${fmtEur(mv.eur, 2)})</strong>
               </div>
             `;
           })
-        : html`<div class="empty">No position return data yet.</div>`;
+        : html`<div class="empty">${tr(lang, "no_pos_data")}</div>`;
 
+    const weightedTer = xrayScope?.weighted_ter ?? xray?.weighted_ter;
     return html`
       <div class="card">
         <div class="card-head">
           <div>
-            <h3 class="card-title">Portfolio X-Ray</h3>
+            <h3 class="card-title">${tr(lang, "xray_title")}</h3>
             <span class="sub">
-              ${xray?.weighted_ter != null ? `Weighted TER: ${Number(xray.weighted_ter).toFixed(2)}% p.a.` : "Enable X-Ray sensors in HA Entity Registry for live JustETF breakdown"}
+              ${weightedTer != null ? `${tr(lang, "weighted_ter")}: ${Number(weightedTer).toFixed(2)}% p.a.` : "JustETF & Informer X-Ray"}
             </span>
           </div>
           <div class="pills">
             ${(
               [
-                ["regions", "Regions"],
-                ["countries", "Countries"],
-                ["sectors", "Sectors"],
-                ["currencies", "Currencies"],
-                ["top_holdings", "Top 10 Holdings"],
+                ["regions", tr(lang, "regions")],
+                ["countries", tr(lang, "countries")],
+                ["sectors", tr(lang, "sectors")],
+                ["currencies", tr(lang, "currencies")],
+                ["top_holdings", tr(lang, "top_10_holdings")],
               ] as [XRayDim, string][]
             ).map(([k, lbl]) => html`<button class="sm ${this._xrayDim === k ? "active" : ""}" @click=${() => (this._xrayDim = k)}>${lbl}</button>`)}
           </div>
@@ -388,29 +843,48 @@ export class FinTSCopilotPanel extends LitElement {
         ${renderHorizontalBars(dimItems())}
       </div>
 
-      <div class="grid-2">
-        <div class="card"><div class="card-head"><h3 class="card-title">Top 5 Performers</h3></div>${renderMovers((p?.top_movers ?? []).filter((m) => this._matchesBank(m.broker)))}</div>
-        <div class="card"><div class="card-head"><h3 class="card-title">Flop 5 Performers</h3></div>${renderMovers((p?.flop_movers ?? []).filter((m) => this._matchesBank(m.broker)))}</div>
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title">${tr(lang, "positions_twror")} ${infoTip("Total depot value and Time-Weighted Rate of Return (TWROR) over stored depot snapshots.")}</h3>
+            <span class="sub">Total: <strong>${fmtEur(totalDepot, 2)}</strong></span>
+          </div>
+        </div>
+        ${renderTwrorChart(this._snap?.snapshots ?? [], this._twrorHoverIdx, (idx) => (this._twrorHoverIdx = idx))}
       </div>
 
       <div class="card">
         <div class="card-head">
-          <h3 class="card-title">All Positions (${filtered.length})</h3>
+          <h3 class="card-title">${tr(lang, "top_flop")} ${infoTip("Top and flop performers across your filtered positions.")}</h3>
+          <div class="pills">
+            <button class="sm ${this._moversRange === "1D" ? "active" : ""}" @click=${() => (this._moversRange = "1D")}>1 Tag</button>
+            <button class="sm ${this._moversRange === "MAX" ? "active" : ""}" @click=${() => (this._moversRange = "MAX")}>Gesamt</button>
+          </div>
+        </div>
+        <div class="grid-2" style="margin-bottom:0;">
+          <div><h4 class="card-title" style="margin-bottom:6px;">Top 5</h4>${renderMovers(topMovers)}</div>
+          <div><h4 class="card-title" style="margin-bottom:6px;">Flop 5</h4>${renderMovers(flopMovers)}</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3 class="card-title">${tr(lang, "all_positions")} (${filtered.length})</h3>
           <div class="filters">
-            <input type="search" placeholder="Search name, ISIN, ticker..." .value=${this._posSearch}
+            <input type="search" placeholder=${tr(lang, "search_pos")} .value=${this._posSearch}
               @input=${(e: Event) => (this._posSearch = (e.target as HTMLInputElement).value)} />
           </div>
         </div>
-        <div class="table-wrap">
+        <div class="table-wrap ha-desktop-only">
           <table>
             <thead>
               <tr>
-                <th @click=${() => toggleSort("name")}>Security</th>
-                <th>Broker</th>
-                <th>Class</th>
-                <th class="num">Qty</th>
-                <th class="num" @click=${() => toggleSort("value")}>Value</th>
-                <th class="num">Weight</th>
+                <th @click=${() => toggleSort("name")}>${tr(lang, "security")}</th>
+                <th>${tr(lang, "broker")}</th>
+                <th>${tr(lang, "asset_class")}</th>
+                <th class="num">${tr(lang, "qty")}</th>
+                <th class="num" @click=${() => toggleSort("value")}>${tr(lang, "value")}</th>
+                <th class="num">${tr(lang, "weight")}</th>
                 <th class="num" @click=${() => toggleSort("pnl")}>PnL €</th>
                 <th class="num" @click=${() => toggleSort("pnl_pct")}>PnL %</th>
               </tr>
@@ -422,8 +896,13 @@ export class FinTSCopilotPanel extends LitElement {
                 const pnl = Number(pos.profit_loss || 0);
                 const pnlPct = Number(pos.profit_loss_percent ?? pos.gain_pct ?? 0);
                 return html`
-                  <tr>
-                    <td><strong>${pos.name || pos.isin || "—"}</strong><div class="sub">${pos.isin || pos.ticker || ""}</div></td>
+                  <tr class="clickable-row" @click=${() => this._openSecurityDetail(pos)}>
+                    <td>
+                      <div style="display:flex;align-items:center;gap:8px;">
+                        ${this._renderLogo(pos.name || pos.isin, pos.logo_url)}
+                        <div><strong>${pos.name || pos.isin || "—"}</strong><div class="sub">${pos.isin || pos.ticker || ""}</div></div>
+                      </div>
+                    </td>
                     <td><span class="pill">${pos.broker || "—"}</span></td>
                     <td>${String(pos.asset_class || "—").toUpperCase()}</td>
                     <td class="num">${pos.quantity != null ? Number(pos.quantity).toFixed(2) : "—"}</td>
@@ -437,12 +916,193 @@ export class FinTSCopilotPanel extends LitElement {
             </tbody>
           </table>
         </div>
+        <div class="ha-mobile-only">
+          ${filtered.map((pos) => {
+            const val = Number(pos.market_value ?? pos.value ?? 0);
+            const pnl = Number(pos.profit_loss || 0);
+            const pnlPct = Number(pos.profit_loss_percent ?? pos.gain_pct ?? 0);
+            return html`
+              <div class="ha-mobile-row clickable-row" @click=${() => this._openSecurityDetail(pos)}>
+                <div style="display:flex;align-items:center;gap:8px;min-width:0">
+                  ${this._renderLogo(pos.name || pos.isin, pos.logo_url)}
+                  <div style="min-width:0">
+                    <div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${pos.name || pos.isin || "—"}</div>
+                    <div class="sub">${pos.broker || "—"} · ${String(pos.asset_class || "—").toUpperCase()}</div>
+                  </div>
+                </div>
+                <div class="num">
+                  <strong>${fmtEur(val, 2)}</strong>
+                  <div class="${pnl >= 0 ? "pos" : "neg"}" style="font-size:0.76rem">${fmtEur(pnl, 2)} (${fmtPct(pnlPct)})</div>
+                </div>
+              </div>
+            `;
+          })}
+        </div>
+      </div>
+
+      ${this._renderBookingsCard()}
+      ${this._renderBreakdownCard()}
+      ${this._renderInformerCard()}
+    `;
+  }
+
+  private _exportBreakdownCsv(rows: NonNullable<NonNullable<CopilotSnapshot["plus"]>["breakdown"]>) {
+    const header = "Position,Direct EUR,Indirect EUR,Total EUR,Weight %,Sources";
+    const lines = rows.map((r) =>
+      [
+        `"${r.name.replace(/"/g, '""')}"`,
+        r.direct_value.toFixed(2),
+        r.indirect_value.toFixed(2),
+        r.total_value.toFixed(2),
+        r.weight_pct.toFixed(2),
+        `"${r.sources.map((s) => `${s.via}: ${s.value.toFixed(2)}`).join("; ").replace(/"/g, '""')}"`,
+      ].join(","),
+    );
+    const blob = new Blob([[header, ...lines].join("\n")], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "portfolio-breakdown.csv";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  private _renderBreakdownCard() {
+    const plus = this._snap?.plus;
+    const rows = plus?.breakdown ?? [];
+    const tags = plus?.position_tags ?? {};
+    const tagGroups: Record<string, number> = {};
+    for (const pos of this._snap?.portfolio?.all_positions ?? []) {
+      const id = pos.isin || pos.id || pos.name || "";
+      const tag = tags[id];
+      if (tag) tagGroups[tag] = (tagGroups[tag] || 0) + Number(pos.market_value ?? pos.value ?? 0);
+    }
+    return html`
+      <div class="card">
+        <div class="card-head">
+          <h3 class="card-title">Portfolio Breakdown &amp; Gruppierungen ${infoTip("Decomposes ETFs into underlying constituent stocks, cumulates direct + indirect exposure, and supports CSV export & custom tags.")}</h3>
+          <div class="filters">
+            <label style="font-size:0.82rem;display:flex;align-items:center;gap:6px;">
+              <input type="checkbox" .checked=${this._breakdownEnabled} @change=${(e: Event) => (this._breakdownEnabled = (e.target as HTMLInputElement).checked)} />
+              Breakdown aktivieren
+            </label>
+            ${rows.length ? html`<button class="sm" @click=${() => this._exportBreakdownCsv(rows)}>CSV Export (${rows.length})</button>` : ""}
+          </div>
+        </div>
+        ${this._breakdownEnabled
+          ? (rows.length
+              ? rows.slice(0, 100).map((r) => html`
+                  <div class="row-item">
+                    <span>
+                      <strong>${r.name}</strong>
+                      <div class="sub">
+                        Direct: ${fmtEur(r.direct_value, 2)} · ETF: ${fmtEur(r.indirect_value, 2)}
+                        ${r.sources.length ? ` · via ${r.sources.slice(0, 3).map((s) => `${s.via} (${fmtEur(s.value)})`).join(", ")}` : ""}
+                      </div>
+                    </span>
+                    <div class="num"><strong>${fmtEur(r.total_value, 2)}</strong><div class="sub">${r.weight_pct.toFixed(2)}%</div></div>
+                  </div>
+                `)
+              : html`<div class="empty">Enable X-Ray or resolve ETFs to populate constituent holdings.</div>`)
+          : html`<div class="empty">Toggle "Breakdown aktivieren" to inspect cumulative direct + ETF look-through exposure (Top 100 + CSV Export).</div>`}
+        <hr style="border:none;border-top:1px solid var(--border);margin:12px 0;" />
+        <div class="k" style="margin-bottom:6px;">Eigene Gruppierungen (Tags)</div>
+        ${Object.entries(tagGroups).map(([t, val]) => html`<div class="row-item"><span><span class="pill accent">${t}</span></span><strong>${fmtEur(val, 2)}</strong></div>`)}
+        <div class="form-grid">
+          <input placeholder="ISIN / Position ID" .value=${this._tagId} @input=${(e: Event) => (this._tagId = (e.target as HTMLInputElement).value)} />
+          <input placeholder="Tag (z.B. Rente, Core, Zocken)" .value=${this._tagVal} @input=${(e: Event) => (this._tagVal = (e.target as HTMLInputElement).value)} />
+          <button ?disabled=${this._busy || !this._tagId}
+            @click=${async () => {
+              if (await this._callAction({ type: "finance_hub/set_position_tag", identifier: this._tagId, tag: this._tagVal }, "Tag gespeichert.")) {
+                this._tagId = ""; this._tagVal = "";
+              }
+            }}>Tag setzen</button>
+        </div>
+      </div>
+    `;
+  }
+
+  private _renderInformerCard() {
+    const d = this._informerDetail;
+    return html`
+      <div class="card">
+        <div class="card-head">
+          <h3 class="card-title">${tr(resolveLang(this.hass?.locale?.language), "informer_title")} ${infoTip("Resolve any ISIN, security URL, ETF, stock, crypto, or bank/depot query for live metadata.")}</h3>
+          <div class="filters">
+            <input type="search" placeholder="ISIN, Name oder Wertpapier-URL..." .value=${this._informerQuery}
+              @input=${(e: Event) => (this._informerQuery = (e.target as HTMLInputElement).value)}
+              @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter") this._lookupInformer(this._informerQuery); }} />
+            <button class="primary sm" ?disabled=${this._informerBusy || !this._informerQuery.trim()}
+              @click=${() => this._lookupInformer(this._informerQuery)}>${this._informerBusy ? "Lädt..." : "Auflösen"}</button>
+          </div>
+        </div>
+        ${d ? html`
+          <div style="margin-bottom:10px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <strong>${d.name}</strong>
+              ${d.url ? html`<a href=${d.url} target="_blank" rel="noopener noreferrer" class="pill accent">Details ↗</a>` : ""}
+            </div>
+            <div class="sub" style="margin-top:4px;">
+              ${d.isin ? `ISIN: ${d.isin}` : ""} ${d.wkn ? `· WKN: ${d.wkn}` : ""} ${d.ter != null ? `· TER: ${Number(d.ter).toFixed(2)}%` : ""}
+              ${d.replication ? `· ${d.replication}` : ""} ${d.distribution ? `· ${d.distribution}` : ""}
+              ${d.fund_volume ? `· Volumen: ${fmtEur(Number(d.fund_volume) / 1e6, 1)} Mio.` : ""}
+            </div>
+            ${Array.isArray(d.top_holdings) && d.top_holdings.length ? html`
+              <div style="margin-top:8px;">
+                <div class="k" style="margin-bottom:4px;">Top Holdings</div>
+                ${d.top_holdings.slice(0, 5).map((h: any) => html`
+                  <div class="row-item"><span>${h.name}</span><strong>${h.weight_pct ? `${Number(h.weight_pct).toFixed(2)}%` : "—"}</strong></div>
+                `)}
+              </div>
+            ` : ""}
+          </div>
+        ` : ""}
+        ${!d && this._informerResults.length ? html`
+          ${this._informerResults.map((r) => html`
+            <div class="row-item">
+              <span><strong>${r.name}</strong> <span class="pill">${r.asset_type || "info"}</span></span>
+              <a href=${r.search_url || r.url} target="_blank" rel="noopener noreferrer" class="pill accent">Öffnen ↗</a>
+            </div>
+          `)}
+        ` : (!d ? html`<div class="empty">Enter an ISIN (e.g. IE00BGV5VN51), URL, or click 🔍 on any position above.</div>` : "")}
+      </div>
+    `;
+  }
+
+  private _renderBookingsCard() {
+    const b = this._snap?.analytics?.bookings;
+    const q = this._bookingSearch.toLowerCase();
+    const items = (b?.items ?? []).filter(
+      (x) => !q || `${x.name} ${x.purpose} ${x.kind}`.toLowerCase().includes(q),
+    );
+    return html`
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title">Buchungen ${infoTip("Securities buys, sells, and dividend payouts extracted from transaction history.")}</h3>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+              <span class="pill">${b?.buys_count ?? 0} Käufe</span>
+              <span class="pill">${b?.sells_count ?? 0} Verkäufe</span>
+              <span class="pill pos">${b?.dividends_count ?? 0} Dividenden</span>
+            </div>
+          </div>
+          <input type="search" placeholder="Suchen..." .value=${this._bookingSearch}
+            @input=${(e: Event) => (this._bookingSearch = (e.target as HTMLInputElement).value)} />
+        </div>
+        ${items.length
+          ? items.slice(0, 40).map((item) => html`
+              <div class="row-item">
+                <span><strong>${item.name}</strong> <span class="pill">${item.kind}</span><div class="sub">${fmtDate(item.date, this.hass?.locale?.language || "de-DE")} · ${item.purpose}</div></span>
+                <strong class="${item.amount >= 0 ? "pos" : "neg"}">${fmtEur(item.amount, 2)}</strong>
+              </div>
+            `)
+          : html`<div class="empty">No securities bookings found yet.</div>`}
       </div>
     `;
   }
 
   private _renderCashHub() {
     const p = this._snap?.portfolio;
+    const lang = this._lang();
     const cashAccs = (p?.cash_accounts ?? []).filter((a) => this._matchesBank(a.broker || a.name));
     const realYield = Number(p?.real_cash_yield_percent ?? 0);
     return html`
@@ -455,38 +1115,60 @@ export class FinTSCopilotPanel extends LitElement {
 
       <div class="grid">
         <div class="kpi">
-          <div class="k">Projected Annual Interest</div>
+          <div class="k">${tr(lang, "proj_annual_int")}</div>
           <div class="v pos">${fmtEur(p?.expected_annual_interest, 2)}</div>
-          <div class="v-sub">${fmtEur(p?.expected_monthly_interest, 2)} / month</div>
+          <div class="v-sub">${fmtEur(p?.expected_monthly_interest, 2)} ${tr(lang, "per_month")}</div>
         </div>
         <div class="kpi">
-          <div class="k">Weighted Cash Yield</div>
+          <div class="k">${tr(lang, "weighted_cash_yield")}</div>
           <div class="v">${Number(p?.weighted_cash_interest_rate || 0).toFixed(2)}%</div>
-          <div class="v-sub">ECB Deposit Rate: ${Number(p?.ecb_deposit_rate || 0).toFixed(2)}%</div>
+          <div class="v-sub">ECB Leitzins: ${Number(p?.ecb_deposit_rate || 0).toFixed(2)}%${(p as any)?.bundesbank_tagesgeld_rate != null ? ` · DE Ø: ${Number((p as any).bundesbank_tagesgeld_rate).toFixed(2)}%` : ""}</div>
         </div>
         <div class="kpi">
-          <div class="k">Real Yield (After Inflation)</div>
+          <div class="k">${tr(lang, "real_yield_inf")}</div>
           <div class="v ${realYield >= 0 ? "pos" : "neg"}">${fmtPct(realYield)}</div>
           <div class="v-sub">Inflation: ${Number(p?.inflation_rate || 0).toFixed(2)}% (${this._snap?.inflation_source || "ECB"})</div>
         </div>
       </div>
 
+      ${this._renderMacroBenchmarksCard()}
+
       <div class="card">
-        <div class="card-head"><h3 class="card-title">Liquid Accounts & Interest Rates</h3></div>
+        <div class="card-head"><h3 class="card-title">${tr(lang, "liquid_accounts")}</h3></div>
         ${cashAccs.length
-          ? cashAccs.map(
-              (a) => html`
+          ? cashAccs.map((a) => {
+              const rateKey = String((a as any).iban || a.name || "");
+              const isEditing = this._editingRateKey === rateKey && rateKey !== "";
+              return html`
                 <div class="row-item">
                   <span>
                     <strong>${a.name}</strong>
-                    ${a.broker ? html`<span class="pill">${a.broker}</span>` : ""}
+                    ${a.broker ? html`<span class="pill clickable-row" @click=${() => { this._globalBank = this._globalBank === a.broker ? "" : (a.broker || ""); }}>${a.broker}</span>` : ""}
                     ${a.interest_rate != null ? html`<span class="pill accent">${Number(a.interest_rate).toFixed(2)}% p.a.</span>` : ""}
+                    <button class="sm" title=${tr(lang, "edit_rate")} @click=${() => {
+                      this._editingRateKey = isEditing ? "" : rateKey;
+                      this._editingRateVal = a.interest_rate != null ? String(a.interest_rate) : "0";
+                    }}>✎</button>
                   </span>
-                  <strong>${fmtEur(a.balance, 2)}</strong>
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    ${isEditing
+                      ? html`
+                          <input type="number" step="0.05" style="width:76px;" .value=${this._editingRateVal}
+                            @input=${(e: Event) => (this._editingRateVal = (e.target as HTMLInputElement).value)} />
+                          <button class="primary sm" ?disabled=${this._busy} @click=${async () => {
+                            const val = this._editingRateVal.trim() === "" ? null : Number(this._editingRateVal);
+                            if (await this._callAction({ type: "finance_hub/set_account_interest_rate", account_key: rateKey, interest_rate: val }, "Zinssatz gespeichert.")) {
+                              this._editingRateKey = "";
+                            }
+                          }}>✓</button>
+                        `
+                      : nothing}
+                    <strong>${fmtEur(a.balance, 2)}</strong>
+                  </div>
                 </div>
-              `,
-            )
-          : html`<div class="empty">No liquid cash accounts detected yet.</div>`}
+              `;
+            })
+          : html`<div class="empty">${tr(lang, "no_liquid")}</div>`}
       </div>
     `;
   }
@@ -508,9 +1190,20 @@ export class FinTSCopilotPanel extends LitElement {
     const rules = this._snap?.category_rules ?? [];
 
     const q = this._txSearch.toLowerCase();
-    const txs = (this._snap?.transactions ?? []).filter((t) => {
+    const allTxs = this._snap?.transactions ?? [];
+    const paymentMethods = Array.from(
+      new Set(allTxs.map((t) => String((t as any).payment_method || "").trim()).filter(Boolean))
+    ).sort();
+    const txs = allTxs.filter((t) => {
       if (!this._showInternal && t.is_internal) return false;
-      const hay = `${t.applicant_name || t.applicant || ""} ${t.purpose || ""} ${t.category || ""}`.toLowerCase();
+      const src = String((t as any).source || "").toLowerCase();
+      const acc = String((t as any).account_id || "").toLowerCase();
+      const pay = String((t as any).payment_method || "").trim();
+      if (this._txSourceFilter === "bank" && (src.startsWith("manual") || src === "moneymanager")) return false;
+      if (this._txSourceFilter === "manual" && !src.startsWith("manual") && src !== "moneymanager") return false;
+      if (this._txSourceFilter === "cash" && !acc.includes("bargeld") && !acc.includes("cash") && !acc.includes("kreditkarte") && !["bargeld", "kreditkarte", "gpay"].includes(pay.toLowerCase())) return false;
+      if (this._txPayFilter !== "all" && pay !== this._txPayFilter) return false;
+      const hay = `${t.applicant_name || t.applicant || ""} ${t.purpose || ""} ${t.category || ""} ${pay}`.toLowerCase();
       if (this._globalBank && !hay.includes(this._globalBank.toLowerCase()) && !this._matchesBank(t.id)) {
         // Keep matching account/merchant transactions when bank filter is set
         const accMatches = (this._snap?.accounts ?? []).some((a) => this._matchesBank(a.bank));
@@ -521,19 +1214,29 @@ export class FinTSCopilotPanel extends LitElement {
 
     return html`
       <div class="grid">
-        <div class="kpi"><div class="k">Income (30d)</div><div class="v pos">${fmtEur(income, 2)}</div></div>
-        <div class="kpi"><div class="k">Expenses (30d)</div><div class="v neg">${fmtEur(expenses, 2)}</div></div>
-        <div class="kpi"><div class="k">Net Cashflow</div><div class="v ${net >= 0 ? "pos" : "neg"}">${fmtEur(net, 2)}</div></div>
-        <div class="kpi"><div class="k">Savings Rate</div><div class="v">${savingsRate.toFixed(1)}%</div></div>
+        <div class="kpi"><div class="k">Income (30d) ${infoTip("External inflows over the last 30 days (excluding internal transfers between own accounts).")}</div><div class="v pos">${fmtEur(income, 2)}</div></div>
+        <div class="kpi"><div class="k">Expenses (30d) ${infoTip("External outflows over the last 30 days (excluding internal transfers & securities settlements).")}</div><div class="v neg">${fmtEur(expenses, 2)}</div></div>
+        <div class="kpi"><div class="k">Net Cashflow ${infoTip("Income (30d) minus Expenses (30d).")}</div><div class="v ${net >= 0 ? "pos" : "neg"}">${fmtEur(net, 2)}</div></div>
+        <div class="kpi"><div class="k">Savings Rate ${infoTip("(Income - Expenses) / Income over the last 30 days. 0.0% when expenses exceed income or no income was recorded in the 30d window.")}</div><div class="v">${savingsRate.toFixed(1)}%</div></div>
+        <div class="kpi"><div class="k">Verfügbares Einkommen ${infoTip("Remaining monthly budget until end of month and daily allowance.")}</div><div class="v ${(this._snap?.plus?.available_income?.available_to_month_end ?? 0) >= 0 ? "pos" : "neg"}">${fmtEur(this._snap?.plus?.available_income?.available_to_month_end, 2)}</div><div class="v-sub">${fmtEur(this._snap?.plus?.available_income?.daily_budget, 2)}/Tag (${this._snap?.plus?.available_income?.days_remaining ?? 0}d)</div></div>
       </div>
 
       <div class="grid-2">
         <div class="card">
-          <div class="card-head"><h3 class="card-title">Spending by Category (30d)</h3></div>
-          ${renderHorizontalBars(catBars, "#6366f1")}
+          <div class="card-head">
+            <h3 class="card-title">${tr(this._lang(), "cat_stats")} (${this._statsScope === "annually" ? this._statsYear : this._statsScope === "ytd" ? "YTD" : this._ledgerMonth}) ${infoTip("Income vs Expenses category donut and ranked breakdown by year, YTD, or month.")}</h3>
+            <div class="pills">
+              <button class="sm ${this._statsMode === "expense" ? "active" : ""}" @click=${() => (this._statsMode = "expense")}>${tr(this._lang(), "expenses")}</button>
+              <button class="sm ${this._statsMode === "income" ? "active" : ""}" @click=${() => (this._statsMode = "income")}>${tr(this._lang(), "income")}</button>
+              <button class="sm ${this._statsScope === "annually" ? "active" : ""}" @click=${() => (this._statsScope = "annually")}>${tr(this._lang(), "year")}</button>
+              <button class="sm ${this._statsScope === "ytd" ? "active" : ""}" @click=${() => (this._statsScope = "ytd")}>${tr(this._lang(), "ytd")}</button>
+              <button class="sm ${this._statsScope === "monthly" ? "active" : ""}" @click=${() => (this._statsScope = "monthly")}>${tr(this._lang(), "month")}</button>
+            </div>
+          </div>
+          ${this._renderCategoryStatsDonut(txs)}
         </div>
         <div class="card">
-          <div class="card-head"><h3 class="card-title">Monthly Budgets & Recurring Subscriptions</h3></div>
+          <div class="card-head"><h3 class="card-title">${tr(this._lang(), "budgets_subs_title")}</h3></div>
           ${Object.entries(buckets).length
             ? Object.entries(buckets).map(([cat, b]) => {
                 const pct = b.limit > 0 ? Math.min(100, (b.spent / b.limit) * 100) : 0;
@@ -544,7 +1247,7 @@ export class FinTSCopilotPanel extends LitElement {
                   </div>
                 `;
               })
-            : html`<div class="empty">No monthly budgets set yet.</div>`}
+            : html`<div class="empty">${tr(this._lang(), "no_budgets")}</div>`}
           <div class="form-grid">
             <input placeholder="Category (e.g. Groceries)" .value=${this._budgetCat} @input=${(e: Event) => (this._budgetCat = (e.target as HTMLInputElement).value)} />
             <input type="number" placeholder="Limit EUR" .value=${this._budgetLimit} @input=${(e: Event) => (this._budgetLimit = (e.target as HTMLInputElement).value)} />
@@ -553,44 +1256,212 @@ export class FinTSCopilotPanel extends LitElement {
                 if (await this._callAction({ type: "finance_hub/set_budget", category: this._budgetCat, monthly_limit: Number(this._budgetLimit) }, "Budget saved.")) {
                   this._budgetCat = ""; this._budgetLimit = "";
                 }
-              }}>Save Budget</button>
+              }}>${tr(this._lang(), "save_budget")}</button>
           </div>
           <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;" />
-          <h4 class="card-title" style="margin-bottom:8px;">Detected Subscriptions (${subs.length})</h4>
-          ${subs.length
-            ? subs.map((s) => html`<div class="row-item"><span>${s.name || s.merchant} <span class="pill">${s.cadence || "monthly"}</span></span><strong>${fmtEur(s.monthly_cost ?? s.amount, 2)}/mo</strong></div>`)
-            : html`<div class="empty">No recurring subscriptions detected yet.</div>`}
+          ${(() => {
+            const nowMs = Date.now();
+            const isActiveSub = (s: any) => {
+              const last = String(s.last_date || "").slice(0, 10);
+              if (!last) return true;
+              const ageDays = (nowMs - Date.parse(last)) / 86400000;
+              const maxDays = s.cadence === "yearly" ? 385 : s.cadence === "semiannual" ? 200 : s.cadence === "quarterly" ? 110 : 48;
+              return ageDays <= maxDays;
+            };
+            const activeSubs = subs.filter(isActiveSub);
+            const olderSubs = subs.filter((s: any) => !isActiveSub(s));
+            const renderSubRow = (s: any) => html`
+              <div class="row-item clickable-row" @click=${() => { this._txSearch = String(s.name || s.merchant || ""); }}>
+                <span>${s.name || s.merchant} <span class="pill">${s.cadence || "monthly"}</span> ${s.category ? html`<span class="pill">${s.category}</span>` : ""} ${s.amortized_monthly ? html`<span class="pill accent">1/12 mo</span>` : ""} ${s.price_alert === "price_hike" ? html`<span class="pill neg">Preisanstieg +${Number(s.price_change_pct || 0).toFixed(1)}% (${fmtEur(s.previous_amount, 2)} → ${fmtEur(s.amount, 2)})</span>` : ""}</span>
+                <strong>${fmtEur(s.monthly_cost ?? s.amount, 2)}/mo</strong>
+              </div>
+            `;
+            return html`
+              <h4 class="card-title" style="margin-bottom:8px;">${tr(this._lang(), "subs_active")} (${activeSubs.length}) ${infoTip("Currently active recurring debits with automatic Price Hike (Preisanstieg) detection. Click to filter ledger.")}</h4>
+              ${activeSubs.length ? activeSubs.map(renderSubRow) : html`<div class="empty">${tr(this._lang(), "no_subs")}</div>`}
+              ${olderSubs.length
+                ? html`
+                    <details style="margin-top:10px;">
+                      <summary class="sub" style="cursor:pointer;font-weight:600;padding:4px 0;">${tr(this._lang(), "subs_older")} (${olderSubs.length})</summary>
+                      <div style="margin-top:6px;">${olderSubs.map(renderSubRow)}</div>
+                    </details>
+                  `
+                : nothing}
+            `;
+          })()}
         </div>
       </div>
 
       <div class="card">
         <div class="card-head">
-          <h3 class="card-title">Transaction Ledger (${txs.length})</h3>
+          <h3 class="card-title">${this._txEditId ? "Buchung bearbeiten" : "Neue Buchung"} ${infoTip("Create or edit permanent Expense, Income, or Transfer entries stored in Finance Hub.")}</h3>
+          <div class="pills">
+            ${this._txEditId ? html`<button class="sm" @click=${() => { this._txEditId = ""; this._txAmt = ""; this._txNote = ""; }}>Abbrechen</button>` : ""}
+            <button class="sm ${this._txType === "expense" ? "active" : ""}" @click=${() => (this._txType = "expense")}>Ausgabe</button>
+            <button class="sm ${this._txType === "income" ? "active" : ""}" @click=${() => (this._txType = "income")}>Einnahme</button>
+            <button class="sm ${this._txType === "transfer" ? "active" : ""}" @click=${() => (this._txType = "transfer")}>Umbuchung</button>
+          </div>
+        </div>
+        <div class="form-grid" style="margin-top:0;">
+          <input type="date" .value=${this._txDate} @input=${(e: Event) => (this._txDate = (e.target as HTMLInputElement).value)} />
+          <input type="number" step="0.01" placeholder="Betrag €" .value=${this._txAmt} @input=${(e: Event) => (this._txAmt = (e.target as HTMLInputElement).value)} />
+          <input placeholder="Kategorie (z.B. Groceries)" .value=${this._txCat} @input=${(e: Event) => (this._txCat = (e.target as HTMLInputElement).value)} />
+          <input placeholder="Konto (z.B. Bargeld)" .value=${this._txAcc} @input=${(e: Event) => (this._txAcc = (e.target as HTMLInputElement).value)} />
+          <input list="fh-pay-methods" placeholder="Zahlungsmittel (z.B. PayPal, GPay, Bargeld)" .value=${this._txPaymentMethod} @input=${(e: Event) => (this._txPaymentMethod = (e.target as HTMLInputElement).value)} />
+          <datalist id="fh-pay-methods">
+            <option value="Bargeld"></option>
+            <option value="Giro"></option>
+            <option value="PayPal"></option>
+            <option value="Kreditkarte"></option>
+            <option value="GPay"></option>
+            <option value="SEPA Lastschrift"></option>
+            <option value="Bankkonto"></option>
+          </datalist>
+          <input placeholder="Notiz / Empfänger" .value=${this._txNote} @input=${(e: Event) => (this._txNote = (e.target as HTMLInputElement).value)} />
+          <button class="primary" ?disabled=${this._busy || !this._txAmt}
+            @click=${async () => {
+              if (await this._callAction({
+                type: "finance_hub/add_manual_transaction",
+                id: this._txEditId,
+                tx_type: this._txType,
+                amount: Number(this._txAmt),
+                date: this._txDate,
+                category: this._txCat,
+                account: this._txAcc,
+                payment_method: this._txPaymentMethod || this._txAcc,
+                note: this._txNote,
+              }, this._txEditId ? "Buchung aktualisiert." : "Buchung gespeichert.")) {
+                this._txEditId = ""; this._txAmt = ""; this._txNote = ""; this._txPaymentMethod = "";
+              }
+            }}>${this._txEditId ? "Aktualisieren" : "Speichern"}</button>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head"><h3 class="card-title">Daueraufträge / Recurring (${(a?.recurring_rules ?? []).length}) ${infoTip("Automatically generates due recurring transactions in Finance Hub.")}</h3></div>
+          ${(a?.recurring_rules ?? []).map((r) => html`
+            <div class="row-item">
+              <span><strong>${r.name}</strong> <span class="pill">${r.cadence}</span><div class="sub">${r.category} · ${r.account}</div></span>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <strong class="${r.tx_type === "income" ? "pos" : "neg"}">${fmtEur(r.amount, 2)}</strong>
+                <button class="sm" title="Löschen" @click=${() => this._callAction({ type: "finance_hub/delete_recurring_rule", id: r.id }, "Dauerauftrag gelöscht.")}>✕</button>
+              </div>
+            </div>
+          `)}
+          <div class="form-grid">
+            <input placeholder="Name (z.B. Miete)" .value=${this._recName} @input=${(e: Event) => (this._recName = (e.target as HTMLInputElement).value)} />
+            <input type="number" step="0.01" placeholder="Betrag €" .value=${this._recAmt} @input=${(e: Event) => (this._recAmt = (e.target as HTMLInputElement).value)} />
+            <select .value=${this._recCadence} @change=${(e: Event) => (this._recCadence = (e.target as HTMLSelectElement).value as any)}>
+              <option value="monthly">Monatlich</option>
+              <option value="quarterly">Quartalsweise</option>
+              <option value="yearly">Jährlich</option>
+              <option value="weekly">Wöchentlich</option>
+            </select>
+            <input type="date" .value=${this._recStart} @input=${(e: Event) => (this._recStart = (e.target as HTMLInputElement).value)} />
+            <button ?disabled=${this._busy || !this._recName || !this._recAmt}
+              @click=${() => {
+                const id = this._recName.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+                this._callAction({ type: "finance_hub/set_recurring_rule", id, name: this._recName, tx_type: "expense", amount: Number(this._recAmt), cadence: this._recCadence, start_date: this._recStart, dry_run: true }, "Dry-Run geprüft.");
+              }}>Dry-Run</button>
+            <button class="primary" ?disabled=${this._busy || !this._recName || !this._recAmt}
+              @click=${async () => {
+                const id = this._recName.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+                if (await this._callAction({ type: "finance_hub/set_recurring_rule", id, name: this._recName, tx_type: "expense", amount: Number(this._recAmt), cadence: this._recCadence, start_date: this._recStart, dry_run: false }, "Dauerauftrag gespeichert.")) {
+                  this._recName = ""; this._recAmt = "";
+                }
+              }}>Speichern</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3 class="card-title">Mehrjahres-Statistik ${infoTip("Multi-year income, expenses, and savings rate across all imported MoneyManager & FinTS years.")}</h3></div>
+          ${(a?.multi_year_summary ?? []).length
+            ? (a?.multi_year_summary ?? []).map((y) => html`
+                <div class="row-item">
+                  <span><strong>${y.year}</strong> <span class="pill">${y.tx_count} Tx</span><div class="sub">Sparquote: ${y.savings_rate}%</div></span>
+                  <div class="num"><span class="pos">+${fmtEur(y.income)}</span> / <span class="neg">-${fmtEur(y.expenses)}</span><div class="sub">Saldo: ${fmtEur(y.balance)}</div></div>
+                </div>
+              `)
+            : html`<div class="empty">No multi-year history yet.</div>`}
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3 class="card-title">Einnahmen &amp; Ausgaben ${infoTip("Monthly income vs expenses bar chart across available transaction history.")}</h3>
+          <span class="sub">Kontostand: <strong>${fmtEur(this._snap?.portfolio?.total_cash, 2)}</strong></span>
+        </div>
+        ${renderIncomeExpenseBars(a?.monthly_series ?? [], this._barMonthIdx, (idx) => (this._barMonthIdx = idx))}
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title">${tr(resolveLang(this.hass?.locale?.language), "tx_ledger")} (${txs.length}) ${infoTip("Combined FinTS & MoneyManager transactions with month switcher and daily Income/Expense subtotals.")}</h3>
+            <span class="sub">${txs.filter((t) => t.id && !(this._snap?.reviewed_tx_ids ?? []).includes(t.id)).length} ungeprüfte Transaktionen</span>
+          </div>
           <div class="filters">
+            <button class="sm ${this._txSourceFilter === "all" ? "active" : ""}" @click=${() => (this._txSourceFilter = "all")}>Alle</button>
+            <button class="sm ${this._txSourceFilter === "bank" ? "active" : ""}" @click=${() => (this._txSourceFilter = "bank")}>Bank / Broker</button>
+            <button class="sm ${this._txSourceFilter === "manual" ? "active" : ""}" @click=${() => (this._txSourceFilter = "manual")}>Manuell</button>
+            <button class="sm ${this._txSourceFilter === "cash" ? "active" : ""}" @click=${() => (this._txSourceFilter = "cash")}>Bargeld / Karte</button>
+            <select class="sm" aria-label="Zahlungsmittel Filter" .value=${this._txPayFilter} @change=${(e: Event) => (this._txPayFilter = (e.target as HTMLSelectElement).value)}>
+              <option value="all">Alle Zahlungsmittel</option>
+              ${paymentMethods.map((pm) => html`<option value=${pm}>${pm}</option>`)}
+            </select>
+            <button class="sm" @click=${() => this._callAction({ type: "finance_hub/upsert_manual_account", account_id: "bargeld", name: "Bargeld", balance: 0, account_type: "cash" }, "Bargeld-Konto aktiviert.")}>💵 Bargeld tracken</button>
+            <button class="sm" @click=${() => this._shiftLedgerMonth(-1)}>◀</button>
+            <input type="month" .value=${this._ledgerMonth} @change=${(e: Event) => (this._ledgerMonth = (e.target as HTMLInputElement).value)} />
+            <button class="sm" @click=${() => this._shiftLedgerMonth(1)}>▶</button>
+            <button class="sm ${this._ledgerDailyView ? "active" : ""}" @click=${() => (this._ledgerDailyView = !this._ledgerDailyView)}>${this._ledgerDailyView ? "Tagesansicht" : "Tabelle"}</button>
             <input type="search" placeholder="Search counterparty, purpose..." .value=${this._txSearch}
               @input=${(e: Event) => (this._txSearch = (e.target as HTMLInputElement).value)} />
             <label style="font-size:0.82rem;display:flex;align-items:center;gap:6px;">
               <input type="checkbox" .checked=${this._showInternal} @change=${(e: Event) => (this._showInternal = (e.target as HTMLInputElement).checked)} />
-              Show internal transfers
+              Show internal
             </label>
+            <label style="font-size:0.82rem;display:flex;align-items:center;gap:6px;">
+              <input type="checkbox" .checked=${this._onlyUnreviewed} @change=${(e: Event) => (this._onlyUnreviewed = (e.target as HTMLInputElement).checked)} />
+              Nur ungeprüfte
+            </label>
+            <button class="sm" ?disabled=${this._busy}
+              @click=${() => this._callAction({ type: "finance_hub/mark_tx_reviewed", mark_all: true }, "Alle als geprüft markiert.")}>
+              ✔ Alle als geprüft markieren
+            </button>
           </div>
         </div>
-        <div class="table-wrap">
+        ${this._ledgerDailyView ? this._renderDailyGroupedLedger(txs) : html`
+        <div class="table-wrap ha-desktop-only">
           <table>
-            <thead><tr><th>Date</th><th>Counterparty</th><th>Purpose</th><th>Category</th><th class="num">Amount</th></tr></thead>
+            <thead><tr><th>Date</th><th>Counterparty</th><th>Purpose</th><th>Category</th><th class="num">Amount</th><th></th></tr></thead>
             <tbody>
-              ${txs.slice(0, 100).map((t) => html`
+              ${txs.filter((t) => !this._onlyUnreviewed || !t.id || !(this._snap?.reviewed_tx_ids ?? []).includes(t.id)).slice(0, 100).map((t) => {
+                const isRev = Boolean(t.id && (this._snap?.reviewed_tx_ids ?? []).includes(t.id));
+                return html`
                 <tr>
-                  <td>${t.date || "—"}</td>
-                  <td>${t.applicant_name || t.applicant || "—"}</td>
+                  <td>${fmtDate(t.date, this.hass?.locale?.language || "de-DE")}</td>
+                  <td>${(t as any).display_name || t.applicant_name || t.applicant || "—"} ${(t as any).enriched_from === "moneymanager" ? html`<span class="pill accent">MM+Bank</span>` : ""}</td>
                   <td class="sub">${String(t.purpose || "").slice(0, 80)}</td>
-                  <td><span class="pill">${t.category || "Other"}</span></td>
+                  <td><span class="pill">${t.category || "Other"}</span> ${(t as any).payment_method ? html`<span class="pill">${(t as any).payment_method}</span>` : ""}</td>
                   <td class="num ${Number(t.amount || 0) >= 0 ? "pos" : "neg"}"><strong>${fmtEur(t.amount, 2)}</strong></td>
+                  <td>${t.id && !isRev ? html`<button class="sm" title="Als geprüft markieren" @click=${() => this._callAction({ type: "finance_hub/mark_tx_reviewed", tx_ids: [t.id] }, "Geprüft.")}>✓</button>` : html`<span class="pill pos">✓</span>`} ${t.id ? html`<button class="sm" title="Bearbeiten" @click=${() => this._startEditTx(t)}>✎</button><button class="sm" title="Löschen" @click=${() => this._callAction({ type: "finance_hub/delete_manual_transaction", id: t.id }, "Buchung gelöscht.")}>✕</button>` : ""}</td>
                 </tr>
-              `)}
+              `;
+              })}
             </tbody>
           </table>
         </div>
+        <div class="ha-mobile-only">
+          ${txs.slice(0, 50).map((t) => html`
+            <div class="ha-mobile-row">
+              <div style="min-width:0">
+                <div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${(t as any).display_name || t.applicant_name || t.applicant || "—"} ${(t as any).enriched_from === "moneymanager" ? html`<span class="pill accent">MM+Bank</span>` : ""}</div>
+                <div class="sub">${fmtDate(t.date, this.hass?.locale?.language || "de-DE")} · ${t.category || "Other"}${(t as any).payment_method ? ` · ${(t as any).payment_method}` : ""}</div>
+              </div>
+              <div class="num ${Number(t.amount || 0) >= 0 ? "pos" : "neg"}"><strong>${fmtEur(t.amount, 2)}</strong></div>
+            </div>
+          `)}
+        </div>`}
         <div class="form-grid" style="margin-top:14px;">
           <input placeholder="Rule keyword (e.g. rewe)" .value=${this._rulePat} @input=${(e: Event) => (this._rulePat = (e.target as HTMLInputElement).value)} />
           <input placeholder="Category (e.g. Groceries)" .value=${this._ruleCat} @input=${(e: Event) => (this._ruleCat = (e.target as HTMLInputElement).value)} />
@@ -605,16 +1476,153 @@ export class FinTSCopilotPanel extends LitElement {
     `;
   }
 
+  private _startEditTx(t: CopilotSnapshot["transactions"][number]) {
+    const amt = Number(t.amount || 0);
+    this._txEditId = t.id || "";
+    this._txType = t.is_internal ? "transfer" : amt >= 0 ? "income" : "expense";
+    this._txAmt = String(Math.abs(amt));
+    this._txDate = String(t.date || "").slice(0, 10) || new Date().toISOString().slice(0, 10);
+    this._txCat = t.category || "Other";
+    this._txPaymentMethod = String((t as any).payment_method || "");
+    this._txNote = t.applicant_name || t.applicant || "";
+    this.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  private _shiftLedgerMonth(delta: number) {
+    const [y, m] = this._ledgerMonth.split("-").map(Number);
+    const dt = new Date(y, m - 1 + delta, 1);
+    this._ledgerMonth = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`;
+    this._statsYear = String(dt.getFullYear());
+  }
+
+  private _stepMonth(delta: number) {
+    const [yStr, mStr] = this._ledgerMonth.split("-");
+    const d = new Date(Number(yStr) || new Date().getFullYear(), (Number(mStr) || 1) - 1 + delta, 1);
+    this._ledgerMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  }
+
+  private _renderCategoryStatsDonut(txs: CopilotSnapshot["transactions"]) {
+    const lang = this._lang();
+    const curYear = new Date().getFullYear().toString();
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const prefix = this._statsScope === "annually" ? this._statsYear : this._statsScope === "ytd" ? curYear : this._ledgerMonth;
+    const map: Record<string, number> = {};
+    let total = 0;
+    for (const t of txs) {
+      const d = String(t.date || "").slice(0, 10);
+      if (t.is_internal || !d.startsWith(prefix)) continue;
+      if (this._statsScope === "ytd" && d > todayIso) continue;
+      const amt = Number(t.amount || 0);
+      if (this._statsMode === "expense" && amt >= 0) continue;
+      if (this._statsMode === "income" && amt <= 0) continue;
+      const abs = Math.abs(amt);
+      const cat = t.category || "Other";
+      map[cat] = (map[cat] || 0) + abs;
+      total += abs;
+    }
+    const palette = ["#ef4444", "#f97316", "#eab308", "#22c55e", "#06b6d4", "#6366f1", "#a855f7", "#64748b"];
+    const entries = Object.entries(map).sort((a, b) => b[1] - a[1]);
+    const top7 = entries.slice(0, 7);
+    const restSum = entries.slice(7).reduce((acc, [, v]) => acc + v, 0);
+    const donutEntries = restSum > 0 ? [...top7, [tr(lang, "other"), restSum] as [string, number]] : top7;
+    const segs = donutEntries.map(([label, value], idx) => ({ label, value, color: palette[idx % palette.length] }));
+    return html`
+      ${this._statsScope !== "ytd"
+        ? html`
+            <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">
+              <button class="sm" @click=${() => { if (this._statsScope === "monthly") this._stepMonth(-1); else this._statsYear = String(Number(this._statsYear) - 1); }}>◀</button>
+              <strong>${prefix}</strong>
+              <button class="sm" @click=${() => { if (this._statsScope === "monthly") this._stepMonth(1); else this._statsYear = String(Number(this._statsYear) + 1); }}>▶</button>
+            </div>
+          `
+        : html`<div class="sub" style="margin-bottom:8px;">${curYear}-01-01 – ${todayIso}</div>`}
+      ${renderDonutChart(segs, this._statsMode === "expense" ? tr(lang, "expenses") : tr(lang, "income"), fmtEur(total), this._catDonutIdx, (idx) => (this._catDonutIdx = idx))}
+      ${entries.length
+        ? html`
+            <div style="margin-top:10px;max-height:220px;overflow-y:auto;">
+              ${entries.map(([cat, val], idx) => {
+                const pct = total > 0 ? (val / total) * 100 : 0;
+                return html`
+                  <div class="row-item clickable-row" @click=${() => { this._txSearch = cat; }}>
+                    <span><span class="pill" style="border-left:3px solid ${palette[Math.min(idx, palette.length - 1)]};">${pct.toFixed(1)}%</span> <strong>${cat}</strong></span>
+                    <strong>${fmtEur(val, 2)}</strong>
+                  </div>
+                `;
+              })}
+            </div>
+          `
+        : nothing}
+    `;
+  }
+
+  private _renderDailyGroupedLedger(txs: CopilotSnapshot["transactions"]) {
+    const filtered = txs.filter((t) => {
+      if (!String(t.date || "").startsWith(this._ledgerMonth)) return false;
+      if (this._onlyUnreviewed && t.id && (this._snap?.reviewed_tx_ids ?? []).includes(t.id)) return false;
+      return true;
+    });
+    const byDay: Record<string, typeof filtered> = {};
+    let mInc = 0;
+    let mExp = 0;
+    for (const t of filtered) {
+      const d = String(t.date || "").slice(0, 10);
+      (byDay[d] = byDay[d] || []).push(t);
+      const amt = Number(t.amount || 0);
+      if (amt >= 0) mInc += amt;
+      else mExp += Math.abs(amt);
+    }
+    const days = Object.keys(byDay).sort((a, b) => b.localeCompare(a));
+    return html`
+      <div class="grid" style="margin-bottom:10px;">
+        <div class="kpi"><div class="k">Einnahmen (${this._ledgerMonth})</div><div class="v pos">${fmtEur(mInc, 2)}</div></div>
+        <div class="kpi"><div class="k">Ausgaben (${this._ledgerMonth})</div><div class="v neg">${fmtEur(mExp, 2)}</div></div>
+        <div class="kpi"><div class="k">Saldo</div><div class="v ${mInc - mExp >= 0 ? "pos" : "neg"}">${fmtEur(mInc - mExp, 2)}</div></div>
+      </div>
+      ${days.length
+        ? days.map((d) => {
+            const items = byDay[d];
+            const dInc = items.filter((x) => Number(x.amount || 0) >= 0).reduce((a, x) => a + Number(x.amount || 0), 0);
+            const dExp = items.filter((x) => Number(x.amount || 0) < 0).reduce((a, x) => a + Math.abs(Number(x.amount || 0)), 0);
+            return html`
+              <div style="margin-bottom:10px;border:1px solid var(--border);border-radius:10px;padding:8px 12px;">
+                <div style="display:flex;justify-content:space-between;font-size:0.82rem;margin-bottom:6px;">
+                  <strong>${fmtDate(d, this.hass?.locale?.language || "de-DE")}</strong>
+                  <span><span class="pos">+${fmtEur(dInc, 2)}</span> · <span class="neg">-${fmtEur(dExp, 2)}</span></span>
+                </div>
+                ${items.map((t) => {
+                  const isRev = Boolean(t.id && (this._snap?.reviewed_tx_ids ?? []).includes(t.id));
+                  return html`
+                    <div class="row-item">
+                      <span><span class="pill">${t.category || "Other"}</span> ${(t as any).payment_method ? html`<span class="pill">${(t as any).payment_method}</span>` : ""} <strong>${(t as any).display_name || t.applicant_name || t.applicant || "—"}</strong> ${(t as any).enriched_from === "moneymanager" ? html`<span class="pill accent">MM+Bank</span>` : ""}<div class="sub">${String(t.purpose || "").slice(0, 70)}</div></span>
+                      <div style="display:flex;align-items:center;gap:6px;">
+                        <strong class="${Number(t.amount || 0) >= 0 ? "pos" : "neg"}">${fmtEur(t.amount, 2)}</strong>
+                        ${t.id && !isRev ? html`<button class="sm" title="Als geprüft markieren" @click=${() => this._callAction({ type: "finance_hub/mark_tx_reviewed", tx_ids: [t.id] }, "Geprüft.")}>✓</button>` : ""}
+                        ${t.id ? html`<button class="sm" title="Bearbeiten" @click=${() => this._startEditTx(t)}>✎</button><button class="sm" title="Löschen" @click=${() => this._callAction({ type: "finance_hub/delete_manual_transaction", id: t.id }, "Buchung gelöscht.")}>✕</button>` : ""}
+                      </div>
+                    </div>
+                  `;
+                })}
+              </div>
+            `;
+          })
+        : html`<div class="empty">No transactions in ${this._ledgerMonth}.</div>`}
+    `;
+  }
+
   private _renderAccounts() {
     const conns = this._snap?.connections ?? [];
     const manual = this._snap?.manual_accounts ?? [];
-    const tr = this._snap?.traderepublic;
+    const trStatus = this._snap?.traderepublic;
 
     return html`
       <div class="card">
         <div class="card-head">
-          <h3 class="card-title">Connected Institutions (${conns.length})</h3>
-          <button class="primary sm" ?disabled=${this._busy} @click=${() => this._callAction({ type: "finance_hub/sync_now" }, "Hub recalculated.")}>Refresh Hub</button>
+          <h3 class="card-title">${tr(resolveLang(this.hass?.locale?.language), "connected_inst")} (${conns.length})</h3>
+          <div class="filters">
+            <a href="https://github.com/FaserF/ha-finance-hub/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer" class="pill accent">🛡️ Security &amp; Privacy ↗</a>
+            <button class="sm" ?disabled=${this._busy} @click=${() => this._callAction({ type: "finance_hub/sync_now", full_sync: true }, "Full historical sync completed.")}>Full Historical Sync</button>
+            <button class="primary sm" ?disabled=${this._busy} @click=${() => this._callAction({ type: "finance_hub/sync_now" }, "Hub recalculated.")}>Refresh Hub</button>
+          </div>
         </div>
         ${conns.length
           ? conns.map((c) => html`
@@ -625,6 +1633,8 @@ export class FinTSCopilotPanel extends LitElement {
             `)
           : html`<div class="empty">No bank or broker connections configured yet. Add one via Settings → Devices & Services → Finance & Banking Hub.</div>`}
       </div>
+
+      ${this._renderLiveConfigSection()}
 
       <div class="grid-2">
         <div class="card">
@@ -642,6 +1652,7 @@ export class FinTSCopilotPanel extends LitElement {
                 <option value="depot">Depot</option>
                 <option value="cash">Cash</option>
                 <option value="other">Other / Loan</option>
+                <option value="real_estate">Real Estate (Immobilie)</option>
               </select>
             </div>
             <div class="form-grid" style="margin-top:0;">
@@ -671,7 +1682,53 @@ export class FinTSCopilotPanel extends LitElement {
         </div>
 
         <div class="card">
-          <div class="card-head"><h3 class="card-title">CSV / JSON Transaction Backfill</h3></div>
+          <div class="card-head"><h3 class="card-title">Externer Kassenbuch-Import &amp; Export ${infoTip("Import historical cashbook years (with Dry-Run preview), optionally remove legacy source integration afterwards, or export TSV/API.")}</h3></div>
+          <div class="filters" style="margin-bottom:10px;">
+            <button class="sm" ?disabled=${this._busy} @click=${async () => {
+              if (!this.hass) return;
+              this._busy = true;
+              try {
+                const res = await this.hass.callWS<any>({ type: "finance_hub/import_from_moneymanager", dry_run: true });
+                this._mmImportPrompt = { imported: res.imported, skipped: res.skipped_duplicates, years: res.years || [], dryRun: true, hasEntry: Boolean(res.has_mm_entry) };
+              } catch (e) { this._error = e instanceof Error ? e.message : String(e); } finally { this._busy = false; }
+            }}>Dry-Run Import</button>
+            <button class="primary sm" ?disabled=${this._busy} @click=${async () => {
+              if (!this.hass) return;
+              this._busy = true;
+              try {
+                const res = await this.hass.callWS<any>({ type: "finance_hub/import_from_moneymanager", dry_run: false });
+                this._mmImportPrompt = { imported: res.imported, skipped: res.skipped_duplicates, years: res.years || [], dryRun: false, hasEntry: Boolean(res.has_mm_entry) };
+                await this._load();
+              } catch (e) { this._error = e instanceof Error ? e.message : String(e); } finally { this._busy = false; }
+            }}>Alle Daten importieren</button>
+            <button class="sm" ?disabled=${this._busy} @click=${async () => {
+              if (!this.hass) return;
+              const res = await this.hass.callWS<any>({ type: "finance_hub/export_to_moneymanager", mode: "tsv", dry_run: false });
+              const blob = new Blob([res.tsv || ""], { type: "text/tab-separated-values;charset=utf-8" });
+              const a = document.createElement("a");
+              a.href = URL.createObjectURL(blob);
+              a.download = "kassenbuch-export.tsv";
+              a.click();
+              URL.revokeObjectURL(a.href);
+              this._msg = `Exported ${res.count} transactions.`;
+            }}>Kassenbuch-Export (TSV)</button>
+            <button class="sm" ?disabled=${this._busy} @click=${() => this._callAction({ type: "finance_hub/export_to_moneymanager", mode: "push", dry_run: true }, "Push Dry-Run abgeschlossen.")}>Push Dry-Run</button>
+          </div>
+          ${this._mmImportPrompt ? html`
+            <div class="banner ok">
+              ${this._mmImportPrompt.dryRun ? "Dry-Run Vorschau:" : "Import abgeschlossen:"}
+              <strong>${this._mmImportPrompt.imported}</strong> neue Transaktionen (${this._mmImportPrompt.skipped} Duplikate übersprungen, Jahre: ${this._mmImportPrompt.years.join(", ") || "—"}).
+              ${!this._mmImportPrompt.dryRun && this._mmImportPrompt.hasEntry ? html`
+                <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                  <span>Alte Kassenbuch-Schnittstelle jetzt aus Home Assistant entfernen?</span>
+                  <button class="primary sm" @click=${async () => { await this._callAction({ type: "finance_hub/remove_moneymanager_entry", dry_run: false }, "Schnittstelle entfernt."); this._mmImportPrompt = null; }}>Entfernen</button>
+                  <button class="sm" @click=${() => (this._mmImportPrompt = null)}>Behalten</button>
+                </div>
+              ` : ""}
+            </div>
+          ` : ""}
+          <hr style="border:none;border-top:1px solid var(--border);margin:12px 0;" />
+          <h4 class="card-title" style="margin-bottom:8px;">CSV / JSON Transaction Backfill</h4>
           <div class="form-stack">
             <input placeholder="Account ID (e.g. ing_giro)" .value=${this._impAcc} @input=${(e: Event) => (this._impAcc = (e.target as HTMLInputElement).value)} />
             <select .value=${this._impSrc} @change=${(e: Event) => (this._impSrc = (e.target as HTMLSelectElement).value)}>
@@ -702,15 +1759,15 @@ export class FinTSCopilotPanel extends LitElement {
         </div>
       </div>
 
-      ${tr
+      ${trStatus
         ? html`
             <div class="card">
               <div class="card-head">
-                <h3 class="card-title">Trade Republic Native Session (${tr.phone_number || "Connected"})</h3>
-                <span class="pill ${tr.keep_alive_ok ? "pos" : "warn"}">Keep-Alive: ${tr.keep_alive_ok ? "OK" : "Idle"}</span>
+                <h3 class="card-title">Trade Republic Native Session (${trStatus.phone_number || "Connected"})</h3>
+                <span class="pill ${trStatus.keep_alive_ok ? "pos" : "warn"}">Keep-Alive: ${trStatus.keep_alive_ok ? "OK" : "Idle"}</span>
               </div>
               <div class="sub" style="margin-bottom:10px;">
-                Exemption used: ${fmtEur(tr.exemption_used)} / ${fmtEur(tr.exemption_total)} · Savings Plans: ${tr.savings_plans_count}
+                Exemption used: ${fmtEur(trStatus.exemption_used)} / ${fmtEur(trStatus.exemption_total)} · Savings Plans: ${trStatus.savings_plans_count}
               </div>
               <div class="form-grid">
                 <input placeholder="Phone (+49...)" .value=${this._trPhone} @input=${(e: Event) => (this._trPhone = (e.target as HTMLInputElement).value)} />
@@ -783,6 +1840,21 @@ export class FinTSCopilotPanel extends LitElement {
   private _renderFilterBar() {
     const banks = this._allBanks();
     const activeCount = (this._globalBank ? 1 : 0) + (this._globalClass ? 1 : 0);
+    if (!this._filterOpen && activeCount === 0) return nothing;
+    if (!this._filterOpen && activeCount > 0) {
+      return html`
+        <div class="filter-bar" style="padding:7px 12px;margin-bottom:10px">
+          <div class="filter-group">
+            ${this._globalBank ? html`<span class="pill accent">Bank: ${this._globalBank}</span>` : nothing}
+            ${this._globalClass ? html`<span class="pill accent">Class: ${this._globalClass}</span>` : nothing}
+          </div>
+          <div class="filter-group">
+            <button class="sm" @click=${() => (this._filterOpen = true)}>Edit</button>
+            <button class="sm" @click=${() => this._resetFilters(false)}>Clear</button>
+          </div>
+        </div>
+      `;
+    }
     return html`
       <div class="filter-bar">
         <div class="filter-group">
@@ -815,53 +1887,583 @@ export class FinTSCopilotPanel extends LitElement {
                 ${activeCount > 0 ? "Reset Filter" : "Clear Default"}
               </button>`
             : ""}
+          <button class="sm" @click=${() => (this._filterOpen = false)}>Done</button>
+        </div>
+      </div>
+    `;
+  }
+
+  private _renderMacroBenchmarksCard() {
+    const m = this._snap?.macro;
+    const v = m?.values ?? {};
+    const rows: Array<[string, string, string]> = [
+      ["ECB Deposit Rate (Leitzins)", v.ecb_deposit_rate != null ? `${v.ecb_deposit_rate.toFixed(2)}%` : "—", "ECB SDMX"],
+      ["ECB Main Refinancing (MRR)", v.ecb_main_refinancing_rate != null ? `${v.ecb_main_refinancing_rate.toFixed(2)}%` : "—", "ECB SDMX"],
+      ["EURIBOR 3M / 12M", v.euribor_3m != null ? `${v.euribor_3m.toFixed(2)}% / ${v.euribor_12m != null ? v.euribor_12m.toFixed(2) + "%" : "—"}` : "—", "ECB SDMX"],
+      ["€STR Overnight", v.ester_rate != null ? `${v.ester_rate.toFixed(2)}%` : "—", "ECB SDMX"],
+      ["DE Tagesgeld Ø (Households)", v.bundesbank_tagesgeld_rate != null ? `${v.bundesbank_tagesgeld_rate.toFixed(2)}%` : "—", "Deutsche Bundesbank"],
+      ["DE Festgeld ≤1Y Ø", v.bundesbank_festgeld_1y_rate != null ? `${v.bundesbank_festgeld_1y_rate.toFixed(2)}%` : "—", "Deutsche Bundesbank"],
+      ["Eurozone 10Y AAA Yield", v.ea_10y_aaa_yield != null ? `${v.ea_10y_aaa_yield.toFixed(2)}%` : "—", "ECB SDMX"],
+      ["DE Inflation (VPI / HICP)", v.de_inflation_rate != null ? `${v.de_inflation_rate.toFixed(2)}%` : "—", m?.sources?.de_inflation_rate || "Eurostat / ECB"],
+      ["Eurozone HICP / Core", v.eurostat_hicp_ea != null ? `${v.eurostat_hicp_ea.toFixed(2)}% / ${v.eurostat_hicp_core_ea != null ? v.eurostat_hicp_core_ea.toFixed(2) + "%" : "—"}` : "—", "Eurostat"],
+      ["ECB FX (EUR/USD · EUR/CHF)", v.ecb_eur_usd != null ? `${v.ecb_eur_usd.toFixed(4)} · ${v.ecb_eur_chf != null ? v.ecb_eur_chf.toFixed(4) : "—"}` : "—", "ECB SDMX"],
+    ];
+    return html`
+      <div class="card">
+        <div class="card-head">
+          <h3 class="card-title">Macro &amp; Interest Benchmarks ${infoTip("Official rates from ECB Data Portal, Deutsche Bundesbank, Eurostat, and optional Destatis GENESIS (default refresh: 7d).")}</h3>
+          <button class="sm" ?disabled=${this._busy} @click=${() => this._callAction({ type: "finance_hub/refresh_macro" }, "Macro benchmarks refreshed.")}>Refresh Macro</button>
+        </div>
+        <div class="grid-2">
+          ${rows.map(([label, val, src]) => html`
+            <div class="row-item">
+              <span><strong>${label}</strong> <span class="sub">(${src})</span></span>
+              <strong>${val}</strong>
+            </div>
+          `)}
+        </div>
+      </div>
+    `;
+  }
+
+  private async _saveEntryOptions(entryId: string, options: Record<string, unknown>, label: string) {
+    const ok = await this._callAction(
+      { type: "finance_hub/update_entry_options", entry_id: entryId, options },
+      `${label} synced 1:1 with HA Config Flow.`,
+    );
+    if (ok) {
+      this._hubMariaPw = "";
+      this._hubDestatisTok = "";
+    }
+  }
+
+  private _renderLiveConfigSection() {
+    const optsState = this._allOptions;
+    if (!optsState) return nothing;
+    const hub = optsState.hub;
+    const entries = optsState.entries ?? [];
+    const hubOpts = hub?.options ?? {};
+    const fintsChoices: Array<{ entry_id: string; title: string }> = hub?.available_fints_entries ?? [];
+    const includedSet = new Set<string>(hubOpts.included_fints_entries ?? []);
+
+    return html`
+      <div class="card">
+        <div class="card-head">
+          <h3 class="card-title">Live Settings &amp; MariaDB Storage (1:1 Config Flow Sync) ${infoTip("All changes sync live 1:1 with Home Assistant Config Flow options in both directions.")}</h3>
+          <button class="sm" ?disabled=${this._busy} @click=${() => this._load()}>Sync from HA</button>
+        </div>
+        ${hub
+          ? html`
+              <div class="banner ok" style="margin-bottom:12px;">
+                <strong>Storage Backend:</strong>
+                ${hubOpts.mariadb_enabled
+                  ? html`<span>MariaDB active (unlimited retention if <code>retention_days = 0</code>).</span>`
+                  : (optsState as any).mariadb_detected?.detected
+                    ? html`<span>Local SQLite DB active (Default) · <strong>MariaDB detected</strong> (<code>${(optsState as any).mariadb_detected.host}:${(optsState as any).mariadb_detected.port}</code> — recommended for large datasets &amp; many banks).</span>`
+                    : html`<span>Local SQLite DB active (Default — <code>.storage/finance_hub.db</code>, all features &amp; retention settings supported).</span>`}
+              </div>
+              <div class="grid-2" style="margin-bottom:14px;">
+                <div class="form-stack">
+                  <label class="sub">Included Connections in Hub</label>
+                  <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                    ${fintsChoices.map((fc) => html`
+                      <label style="display:flex;align-items:center;gap:4px;font-size:12px;">
+                        <input type="checkbox" .checked=${includedSet.has(fc.entry_id)}
+                          @change=${(e: Event) => {
+                            const checked = (e.target as HTMLInputElement).checked;
+                            const next = new Set(includedSet);
+                            if (checked) next.add(fc.entry_id);
+                            else next.delete(fc.entry_id);
+                            hubOpts.included_fints_entries = Array.from(next);
+                          }} />
+                        <span>${fc.title}</span>
+                      </label>
+                    `)}
+                  </div>
+                  ${hub.has_tr_entries ? html`
+                    <label style="display:flex;align-items:center;gap:6px;font-size:12px;">
+                      <input type="checkbox" .checked=${Boolean(hubOpts.discover_traderepublic)}
+                        @change=${(e: Event) => (hubOpts.discover_traderepublic = (e.target as HTMLInputElement).checked)} />
+                      <span>Auto-discover Trade Republic</span>
+                    </label>
+                  ` : nothing}
+                  ${hub.has_t212_entries ? html`
+                    <label style="display:flex;align-items:center;gap:6px;font-size:12px;">
+                      <input type="checkbox" .checked=${Boolean(hubOpts.discover_trading212)}
+                        @change=${(e: Event) => (hubOpts.discover_trading212 = (e.target as HTMLInputElement).checked)} />
+                      <span>Auto-discover Trading 212</span>
+                    </label>
+                  ` : nothing}
+                  <div class="form-grid" style="margin-top:0;">
+                    <select .value=${String(hubOpts.inflation_mode ?? "auto")}
+                      @change=${(e: Event) => (hubOpts.inflation_mode = (e.target as HTMLSelectElement).value)}>
+                      <option value="auto">Inflation: Auto (ECB DE HICP)</option>
+                      <option value="manual">Inflation: Manual</option>
+                    </select>
+                    <input type="number" step="0.1" min="0" max="50" placeholder="Inflation %"
+                      .value=${String(hubOpts.inflation_rate ?? 2.2)}
+                      @input=${(e: Event) => (hubOpts.inflation_rate = Number((e.target as HTMLInputElement).value))} />
+                  </div>
+                  <label style="display:flex;align-items:center;gap:6px;font-size:12px;">
+                    <input type="checkbox" .checked=${Boolean(hubOpts.enable_granular_entities)}
+                      @change=${(e: Event) => (hubOpts.enable_granular_entities = (e.target as HTMLInputElement).checked)} />
+                    <span>Create per-position entities (granular)</span>
+                  </label>
+                  <label style="display:flex;align-items:center;gap:6px;font-size:12px;">
+                    <input type="checkbox" .checked=${Boolean(hubOpts.ff_backfill_enabled)}
+                      @change=${(e: Event) => (hubOpts.ff_backfill_enabled = (e.target as HTMLInputElement).checked)} />
+                    <span>42-month Finanzfluss cashflow backfill (opt-in, deduplicated)</span>
+                  </label>
+                  <label style="display:flex;align-items:center;gap:6px;font-size:12px;">
+                    <input type="checkbox" .checked=${Boolean(hubOpts.amortize_annual_in_stats)}
+                      @change=${(e: Event) => (hubOpts.amortize_annual_in_stats = (e.target as HTMLInputElement).checked)} />
+                    <span>Amortize annual recurring payments monthly in statistics (1/12)</span>
+                  </label>
+                </div>
+
+                <div class="form-stack">
+                  <label style="display:flex;align-items:center;gap:6px;font-weight:600;">
+                    <input type="checkbox" .checked=${Boolean(hubOpts.mariadb_enabled)}
+                      @change=${(e: Event) => (hubOpts.mariadb_enabled = (e.target as HTMLInputElement).checked)} />
+                    <span>Enable MariaDB Persistence &amp; Cache Store</span>
+                  </label>
+                  <div class="form-grid" style="margin-top:0;">
+                    <input placeholder="Host (core-mariadb)" .value=${String(hubOpts.mariadb_host ?? "core-mariadb")}
+                      @input=${(e: Event) => (hubOpts.mariadb_host = (e.target as HTMLInputElement).value)} />
+                    <input type="number" min="1" max="65535" placeholder="Port (3306)" .value=${String(hubOpts.mariadb_port ?? 3306)}
+                      @input=${(e: Event) => (hubOpts.mariadb_port = Number((e.target as HTMLInputElement).value))} />
+                  </div>
+                  <div class="form-grid" style="margin-top:0;">
+                    <input placeholder="Database (fints_wealth)" .value=${String(hubOpts.mariadb_database ?? "fints_wealth")}
+                      @input=${(e: Event) => (hubOpts.mariadb_database = (e.target as HTMLInputElement).value)} />
+                    <input placeholder="User (fints)" .value=${String(hubOpts.mariadb_user ?? "fints")}
+                      @input=${(e: Event) => (hubOpts.mariadb_user = (e.target as HTMLInputElement).value)} />
+                  </div>
+                  <div class="form-grid" style="margin-top:0;">
+                    <input type="password" placeholder=${hub.mariadb_password_set ? "Password (saved — leave blank to keep)" : "MariaDB Password"}
+                      .value=${this._hubMariaPw}
+                      @input=${(e: Event) => (this._hubMariaPw = (e.target as HTMLInputElement).value)} />
+                    <input type="number" min="0" max="36500" placeholder="Retention days (0 = unlimited)"
+                      .value=${String(hubOpts.retention_days ?? 0)}
+                      @input=${(e: Event) => (hubOpts.retention_days = Number((e.target as HTMLInputElement).value))} />
+                  </div>
+                  <div class="form-grid" style="margin-top:0;">
+                    <input type="number" min="1" max="30" placeholder="Macro refresh days (default 7)"
+                      .value=${String(hubOpts.macro_scan_interval_days ?? 7)}
+                      @input=${(e: Event) => (hubOpts.macro_scan_interval_days = Number((e.target as HTMLInputElement).value))} />
+                    <input type="password" placeholder=${hub.destatis_token_set ? "Destatis token (saved — leave blank)" : "Destatis GENESIS token (optional)"}
+                      .value=${this._hubDestatisTok}
+                      @input=${(e: Event) => (this._hubDestatisTok = (e.target as HTMLInputElement).value)} />
+                  </div>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                    <button class="sm" ?disabled=${this._busy} @click=${async () => {
+                      if (!this.hass) return;
+                      this._busy = true;
+                      try {
+                        const res = await this.hass.callWS<any>({
+                          type: "finance_hub/test_mariadb",
+                          host: hubOpts.mariadb_host,
+                          port: Number(hubOpts.mariadb_port ?? 3306),
+                          database: hubOpts.mariadb_database,
+                          user: hubOpts.mariadb_user,
+                          ...(this._hubMariaPw ? { password: this._hubMariaPw } : {}),
+                        });
+                        this._mariaTestMsg = res.ok
+                          ? `MariaDB OK (${(res.tables ?? []).length} tables)`
+                          : `MariaDB Error: ${res.error}`;
+                      } catch (e) {
+                        this._mariaTestMsg = `MariaDB Error: ${e instanceof Error ? e.message : String(e)}`;
+                      } finally {
+                        this._busy = false;
+                      }
+                    }}>Test MariaDB</button>
+                    <button class="primary sm" ?disabled=${this._busy}
+                      @click=${() => this._saveEntryOptions(hub.entry_id, {
+                        ...hubOpts,
+                        ...(this._hubMariaPw ? { mariadb_password: this._hubMariaPw } : {}),
+                        ...(this._hubDestatisTok ? { destatis_api_token: this._hubDestatisTok } : {}),
+                      }, "Hub options")}>Save Hub Settings</button>
+                  </div>
+                  ${this._mariaTestMsg ? html`<div class="sub">${this._mariaTestMsg}</div>` : nothing}
+                </div>
+              </div>
+            `
+          : nothing}
+
+        ${entries.length
+          ? html`
+              <hr style="border:none;border-top:1px solid var(--border);margin:10px 0;" />
+              <h4 class="card-title" style="margin-bottom:8px;">Per-Connection Options (${entries.length})</h4>
+              ${entries.map((ce) => {
+                const isOpen = this._expandedEntryId === ce.entry_id;
+                const co = ce.options ?? {};
+                return html`
+                  <div class="row-item" style="flex-direction:column;align-items:stretch;gap:8px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                      <span><strong>${ce.title}</strong> <span class="pill">${ce.connection_type}</span> <span class="sub">(${co.scan_interval}s)</span></span>
+                      <button class="sm" @click=${() => (this._expandedEntryId = isOpen ? "" : ce.entry_id)}>${isOpen ? "Close" : "Configure"}</button>
+                    </div>
+                    ${isOpen
+                      ? html`
+                          <div class="form-grid" style="margin-top:0;">
+                            <label class="sub">Scan interval (min ${ce.min_interval}s)
+                              <input type="number" min=${ce.min_interval} .value=${String(co.scan_interval)}
+                                @input=${(e: Event) => (co.scan_interval = Number((e.target as HTMLInputElement).value))} />
+                            </label>
+                            ${ce.connection_type === "fints" || ce.connection_type === "enable_banking"
+                              ? html`
+                                  <label class="sub">Transaction days (1-365)
+                                    <input type="number" min="1" max="365" .value=${String(co.transaction_days)}
+                                      @input=${(e: Event) => (co.transaction_days = Number((e.target as HTMLInputElement).value))} />
+                                  </label>
+                                `
+                              : nothing}
+                          </div>
+                          ${ce.connection_type === "fints"
+                            ? html`
+                                <div class="form-grid" style="margin-top:0;">
+                                  <input placeholder="FinTS Product ID" .value=${String(co.product_id ?? "")}
+                                    @input=${(e: Event) => (co.product_id = (e.target as HTMLInputElement).value)} />
+                                  <input placeholder="TAN Medium" .value=${String(co.tan_medium ?? "")}
+                                    @input=${(e: Event) => (co.tan_medium = (e.target as HTMLInputElement).value)} />
+                                </div>
+                              `
+                            : nothing}
+                          <div style="display:flex;flex-wrap:wrap;gap:12px;font-size:12px;align-items:center;">
+                            ${ce.connection_type === "fints" || ce.connection_type === "enable_banking"
+                              ? html`
+                                  <label style="display:flex;align-items:center;gap:4px;">
+                                    <input type="checkbox" .checked=${Boolean(co.fetch_transactions)}
+                                      @change=${(e: Event) => (co.fetch_transactions = (e.target as HTMLInputElement).checked)} />
+                                    <span>Fetch transactions</span>
+                                  </label>
+                                `
+                              : nothing}
+                            <label style="display:flex;align-items:center;gap:4px;">
+                              <input type="checkbox" .checked=${Boolean(co.keep_cached_on_unavailable)}
+                                @change=${(e: Event) => (co.keep_cached_on_unavailable = (e.target as HTMLInputElement).checked)} />
+                              <span>Keep cache when unavailable</span>
+                            </label>
+                            <label style="display:flex;align-items:center;gap:4px;">
+                              <input type="checkbox" .checked=${Boolean(co.keep_cache_on_remove)}
+                                @change=${(e: Event) => (co.keep_cache_on_remove = (e.target as HTMLInputElement).checked)} />
+                              <span>Keep cache on remove</span>
+                            </label>
+                            <button class="primary sm" ?disabled=${this._busy}
+                              @click=${() => this._saveEntryOptions(ce.entry_id, co, ce.title)}>Save</button>
+                          </div>
+                        `
+                      : nothing}
+                  </div>
+                `;
+              })}
+            `
+          : nothing}
+      </div>
+    `;
+  }
+
+  private _renderSmartInsightsCard() {
+    const si = (this._snap?.plus as any)?.smart_insights;
+    if (!si) return nothing;
+    const lang = this._lang();
+    const runwayCls = si.runway_status === "strong" ? "pos" : si.runway_status === "healthy" ? "accent" : "warn";
+    return html`
+      <div class="card">
+        <div class="card-head">
+          <h3 class="card-title">${tr(lang, "smart_insights")} ${infoTip("Automated calculations: Emergency Fund Runway, Portfolio Concentration (HHI), 4% SWR & FIRE progress, MTD Spend Pace, and Exemption Order tax shield.")}</h3>
+        </div>
+        <div class="grid">
+          <div class="kpi">
+            <div class="k">${tr(lang, "runway_label")} ${infoTip(tr(lang, "runway_tip"))}</div>
+            <div class="v">${Number(si.emergency_runway_months || 0).toFixed(1)} mo</div>
+            <div class="v-sub"><span class="pill ${runwayCls}">${si.runway_status}</span>${si.runway_target_gap > 0 ? ` · 6m gap: ${fmtEur(si.runway_target_gap)}` : " · 6m+ covered"}</div>
+          </div>
+          <div class="kpi">
+            <div class="k">${tr(lang, "hhi_label")} ${infoTip(tr(lang, "hhi_tip"))}</div>
+            <div class="v">${Number(si.effective_holdings || 0).toFixed(1)} eff.</div>
+            <div class="v-sub">Top-1: ${Number(si.top_1_pct || 0).toFixed(1)}% · Top-3: ${Number(si.top_3_pct || 0).toFixed(1)}%${si.concentration_warning ? " ⚠" : ""}</div>
+          </div>
+          <div class="kpi">
+            <div class="k">${tr(lang, "fire_label")} ${infoTip(tr(lang, "fire_tip"))}</div>
+            <div class="v">${fmtEur(si.swr_4pct_monthly, 0)}/mo</div>
+            <div class="v-sub">FI: ${Number(si.fire_progress_pct || 0).toFixed(1)}%${si.years_to_fi != null ? ` · ~${si.years_to_fi} yrs` : ""}</div>
+          </div>
+          <div class="kpi">
+            <div class="k">${tr(lang, "pace_label")} ${infoTip(tr(lang, "pace_tip"))}</div>
+            <div class="v">${fmtEur(si.mtd_projected_expenses, 0)}</div>
+            <div class="v-sub ${Number(si.spend_pace_delta_pct || 0) <= 0 ? "pos" : "neg"}">${fmtPct(si.spend_pace_delta_pct)} vs Ø</div>
+          </div>
+          <div class="kpi">
+            <div class="k">${tr(lang, "exemption_label")} ${infoTip(tr(lang, "exemption_tip"))}</div>
+            <div class="v">${fmtEur(si.exemption_remaining, 0)} free</div>
+            <div class="v-sub">Used: ${Number(si.exemption_utilization_pct || 0).toFixed(0)}% · Tax saved ~${fmtEur(si.estimated_tax_saved, 0)}</div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  private async _triggerPwaShortcut() {
+    if (this._installPrompt) {
+      try {
+        await this._installPrompt.prompt();
+        this._installPrompt = null;
+        return;
+      } catch {
+        // Fall through to shortcut modal
+      }
+    }
+    this._pwaModalOpen = true;
+  }
+
+  private _renderDetailModal() {
+    const pos = this._detailPos;
+    if (!pos) return nothing;
+    const lang = this._lang();
+    const val = Number(pos.market_value ?? pos.value ?? 0);
+    const pnl = Number(pos.profit_loss || 0);
+    const pnlPct = Number(pos.profit_loss_percent ?? pos.gain_pct ?? 0);
+    const isin = (pos.isin || "").toUpperCase();
+    const bookings = (this._snap?.transactions ?? []).filter((t) => {
+      const hay = `${t.purpose || ""} ${t.applicant_name || ""}`.toUpperCase();
+      return (isin && hay.includes(isin)) || (pos.name && hay.includes(pos.name.toUpperCase().slice(0, 14)));
+    }).slice(0, 8);
+    const detail = this._informerDetail;
+
+    return html`
+      <div class="pwa-modal-backdrop" @click=${() => (this._detailPos = null)}>
+        <div class="detail-modal" @click=${(e: Event) => e.stopPropagation()}>
+          <div class="card-head">
+            <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+              ${this._renderLogo(pos.name || pos.isin, pos.logo_url)}
+              <div style="min-width:0;">
+                <h3 class="card-title" style="margin:0;">${pos.name || pos.isin || tr(lang, "detail_title")}</h3>
+                <div class="sub">${pos.isin || pos.ticker || "—"} · ${pos.broker || "—"} · ${String(pos.asset_class || "").toUpperCase()}</div>
+              </div>
+            </div>
+            <button class="sm" @click=${() => (this._detailPos = null)}>✕</button>
+          </div>
+
+          <div class="grid" style="margin-bottom:12px;">
+            <div class="kpi"><div class="k">${tr(lang, "value")}</div><div class="v">${fmtEur(val, 2)}</div><div class="v-sub">${pos.quantity != null ? `${Number(pos.quantity).toFixed(4)} ${tr(lang, "qty")}` : ""}</div></div>
+            <div class="kpi"><div class="k">PnL</div><div class="v ${pnl >= 0 ? "pos" : "neg"}">${fmtEur(pnl, 2)}</div><div class="v-sub">${fmtPct(pnlPct)}</div></div>
+            ${pos.invested != null ? html`<div class="kpi"><div class="k">${tr(lang, "invested_capital")}</div><div class="v">${fmtEur(pos.invested, 2)}</div></div>` : nothing}
+          </div>
+
+          ${this._informerBusy
+            ? html`<div class="sub" style="margin-bottom:10px;">Loading Informer & X-Ray metadata...</div>`
+            : detail
+              ? html`
+                  <div class="card" style="padding:10px;margin-bottom:12px;background:var(--surface-2);">
+                    <div class="sub" style="margin-bottom:4px;"><strong>Informer / X-Ray</strong> ${detail.ter != null ? `· TER: ${detail.ter}%` : ""} ${detail.distribution ? `· ${detail.distribution}` : ""}</div>
+                    ${detail.url ? html`<a href=${detail.url} target="_blank" rel="noopener" class="sub">Open Informer Profile ↗</a>` : nothing}
+                  </div>
+                `
+              : nothing}
+
+          ${bookings.length
+            ? html`
+                <h4 class="card-title" style="margin-bottom:6px;">${tr(lang, "bookings")} (${bookings.length})</h4>
+                ${bookings.map((b) => html`
+                  <div class="row-item">
+                    <span><strong>${fmtDate(b.date, this.hass?.locale?.language || "de-DE")}</strong> <span class="sub">${String(b.purpose || b.applicant_name || "").slice(0, 56)}</span></span>
+                    <strong class="${Number(b.amount || 0) >= 0 ? "pos" : "neg"}">${fmtEur(b.amount, 2)}</strong>
+                  </div>
+                `)}
+              `
+            : nothing}
+
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+            ${pos.broker ? html`<button class="sm" @click=${() => { this._globalBank = pos.broker || ""; this._detailPos = null; }}>Filter: ${pos.broker}</button>` : nothing}
+            <button class="sm" @click=${() => { this._txSearch = pos.isin || pos.name || ""; this._tab = "cashflow"; this._detailPos = null; }}>${tr(lang, "open_in_bookings")}</button>
+            <button class="primary sm" @click=${() => (this._detailPos = null)}>${tr(lang, "close")}</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  private _renderPwaModal() {
+    if (!this._pwaModalOpen) return nothing;
+    const directUrl = `${window.location.origin}/finance-hub?standalone=1`;
+    const haDeepLink = "homeassistant://navigate/finance-hub";
+    const lang = this._lang();
+    return html`
+      <div class="pwa-modal-backdrop" @click=${() => (this._pwaModalOpen = false)}>
+        <div class="pwa-modal" @click=${(e: Event) => e.stopPropagation()}>
+          <div class="card-head">
+            <h3 class="card-title">${lang === "de" ? "Finance Hub App & Shortcut" : "Finance Hub App & Shortcut"}</h3>
+            <button class="sm" @click=${() => (this._pwaModalOpen = false)}>✕</button>
+          </div>
+          <div class="form-stack" style="gap:10px;">
+            <button class="primary" @click=${async () => {
+              if (this._installPrompt) {
+                await this._installPrompt.prompt();
+                this._installPrompt = null;
+                this._pwaModalOpen = false;
+              } else {
+                try {
+                  await navigator.clipboard.writeText(directUrl);
+                } catch { /* ignore */ }
+                this._setToast(
+                  lang === "de"
+                    ? "URL kopiert! Chrome (⋮ → Zum Startbildschirm) oder Safari (Teilen → Zum Home-Bildschirm) nutzen."
+                    : "URL copied! Use Chrome (⋮ → Add to Home screen) or Safari (Share → Add to Home Screen).",
+                );
+              }
+            }}>
+              📱 ${lang === "de" ? "Als Homescreen Shortcut (Browser PWA)" : "Add as Homescreen Shortcut (Browser PWA)"}
+            </button>
+
+            <button class="sm" style="text-align:left;padding:10px 12px;" @click=${async () => {
+              try {
+                await navigator.clipboard.writeText(directUrl);
+              } catch { /* ignore */ }
+              this._setToast(
+                lang === "de"
+                  ? "Für eigene PWA ohne HA-Scope: eigene Subdomain/Port auf /finance-hub?standalone=1 mit HA-Login proxyn."
+                  : "For an isolated PWA without HA scope: proxy a separate subdomain/port to /finance-hub?standalone=1 with HA login.",
+              );
+            }}>
+              🌐 ${lang === "de" ? "Separater Externer Port / Subdomain + HA Login" : "External Port / Subdomain + HA Login"}
+            </button>
+
+            <button class="sm" style="text-align:left;padding:10px 12px;" @click=${async () => {
+              try {
+                await navigator.clipboard.writeText(haDeepLink);
+              } catch { /* ignore */ }
+              window.location.href = haDeepLink;
+              this._setToast(
+                lang === "de"
+                  ? "HA App Deep-Link kopiert (homeassistant://navigate/finance-hub) — als Android/iOS Launcher-Widget nutzbar."
+                  : "HA App deep-link copied (homeassistant://navigate/finance-hub) for Android/iOS launcher shortcut.",
+              );
+            }}>
+              ⚡ ${lang === "de" ? "HA App Deep-Link Shortcut (ohne Browser)" : "HA App Deep-Link Shortcut (Native)"}
+            </button>
+          </div>
+          <p class="sub" style="margin-top:10px;line-height:1.4;">
+            ${lang === "de"
+              ? "Hinweis: Web-Apps können wie Telegram Mini Apps keinen Homescreen-Icon-Dialog ohne Browser/OS-Menü erzwingen, da HA bereits eine Root-PWA auf / registriert. Mit eigener Subdomain/Port oder dem HA Deep-Link startet der Hub direkt eigenständig."
+              : "Note: Unlike native apps (Telegram), browsers cannot bypass the OS Add-to-Home-Screen prompt while HA owns /. Use a dedicated subdomain/port or the HA deep-link for a direct standalone launch."}
+          </p>
+          <div style="display:flex;gap:8px;align-items:center;margin-top:8px;">
+            <input readonly .value=${directUrl} style="flex:1;font-size:12px;" />
+            <button class="sm" @click=${async () => {
+              try {
+                await navigator.clipboard.writeText(directUrl);
+                this._setToast(lang === "de" ? "URL kopiert." : "URL copied.");
+              } catch {
+                this._setToast("Copy URL from input box.");
+              }
+            }}>Copy</button>
+          </div>
         </div>
       </div>
     `;
   }
 
   render() {
-    const tabs: Array<[TabId, string]> = [
-      ["overview", "Overview"],
-      ["portfolio", "Portfolio & X-Ray"],
-      ["cash", "Cash & Interest"],
-      ["cashflow", "Cashflow & Budgets"],
-      ["accounts", "Accounts & Import"],
+    const lang = this._lang();
+    const tabs: Array<HaNavItem<TabId>> = [
+      { id: "overview", label: tr(lang, "tab_overview"), icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>` },
+      { id: "portfolio", label: tr(lang, "tab_portfolio"), shortLabel: "Portfolio", icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M11 2v20c-5.07-.5-9-4.79-9-10s3.93-9.5 9-10zm2.03 0v8.99H22c-.47-4.74-4.24-8.52-8.97-8.99zm0 11.01V22c4.74-.47 8.5-4.25 8.97-8.99h-8.97z"/></svg>` },
+      { id: "cash", label: tr(lang, "tab_cash"), shortLabel: "Cash", icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M21 18v1c0 1.1-.9 2-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14c1.1 0 2 .9 2 2v1h-9a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h9zm-9-2h10V8H12v8zm4-2.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/></svg>` },
+      { id: "cashflow", label: tr(lang, "tab_cashflow"), shortLabel: "Cashflow", icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M16 6l2.29 2.29-4.88 4.88-4-4L2 16.59 3.41 18l6-6 4 4 6.3-6.29L22 12V6z"/></svg>` },
+      { id: "accounts", label: tr(lang, "tab_accounts"), shortLabel: "Accounts", icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M4 10v7h3v-7H4zm6 0v7h3v-7h-3zM2 22h19v-3H2v3zm14-12v7h3v-7h-3zm-4.5-9L2 6v2h19V6l-9.5-5z"/></svg>` },
     ];
+    const activeFilters = (this._globalBank ? 1 : 0) + (this._globalClass ? 1 : 0);
+    const brandIcon = svg`<svg width="18" height="18" viewBox="0 0 32 32" fill="none">
+      <polygon points="16,2 29,16 16,30 3,16" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="2.2"/>
+      <polyline points="10,20 14,15 17,18 22,11" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>`;
+    const actions = html`
+      ${this._snap
+        ? html`
+            <button
+              class=${this._filterOpen ? "ha-icon-btn active" : "ha-icon-btn"}
+              title=${tr(lang, "filter")}
+              aria-label="Filter banks and asset classes"
+              @click=${() => (this._filterOpen = !this._filterOpen)}
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M10 18h4v-2h-4v2zM3 6v2h18V6H3zm3 7h12v-2H6v2z" />
+              </svg>
+              ${activeFilters > 0 ? html`<span class="ha-badge-dot"></span>` : nothing}
+            </button>
+          `
+        : nothing}
+      <button
+        class="ha-icon-btn ha-desktop-action"
+        title=${tr(lang, "lang_auto_tip")}
+        aria-label=${tr(lang, "lang_auto_tip")}
+        style="font-size:0.75rem;font-weight:700;min-width:34px;"
+        @click=${() => this._toggleLang()}
+      >${lang.toUpperCase()}</button>
+      <button
+        class="ha-icon-btn ha-desktop-action"
+        title=${tr(lang, "pwa_shortcut")}
+        aria-label=${tr(lang, "pwa_shortcut")}
+        @click=${() => this._triggerPwaShortcut()}
+      >
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M17 1.01L7 1c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-1.99-2-1.99zM17 19H7V5h10v14zm-4-6h2l-3 3-3-3h2V9h2v4z" />
+        </svg>
+      </button>
+      <button
+        class="ha-icon-btn"
+        ?disabled=${this._busy}
+        title=${tr(lang, "refresh_data")}
+        aria-label=${tr(lang, "refresh_data")}
+        @click=${() => this._load()}
+      >
+        <svg class=${this._busy ? "ha-spin" : ""} width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z" />
+        </svg>
+      </button>
+      <div class="ha-mobile-more-wrap">
+        <button
+          class="ha-icon-btn"
+          title="More"
+          aria-label="More actions"
+          @click=${() => (this._moreMenuOpen = !this._moreMenuOpen)}
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z" />
+          </svg>
+        </button>
+        ${this._moreMenuOpen
+          ? html`
+              <div class="ha-overflow-menu">
+                <button class="ha-overflow-item" @click=${() => { this._toggleLang(); this._moreMenuOpen = false; }}>
+                  <span>${tr(lang, "lang_auto_tip")}</span><strong>${lang.toUpperCase()}</strong>
+                </button>
+                <button class="ha-overflow-item" @click=${() => { this._triggerPwaShortcut(); this._moreMenuOpen = false; }}>
+                  <span>${tr(lang, "pwa_shortcut")}</span><span>📲</span>
+                </button>
+              </div>
+            `
+          : nothing}
+      </div>
+    `;
     return html`
-      <div class="wrap">
-        <header>
-          <div class="brand">
-            <div class="brand-mark" aria-hidden="true">
-              ${svg`<svg width="24" height="24" viewBox="0 0 32 32" fill="none">
-                <defs>
-                  <linearGradient id="fhPrism" x1="4" y1="4" x2="28" y2="28" gradientUnits="userSpaceOnUse">
-                    <stop offset="0%" stop-color="#818cf8"/>
-                    <stop offset="50%" stop-color="#22d3ee"/>
-                    <stop offset="100%" stop-color="#34d399"/>
-                  </linearGradient>
-                </defs>
-                <polygon points="16,2 29,16 16,30 3,16" fill="url(#fhPrism)" fill-opacity="0.22" stroke="url(#fhPrism)" stroke-width="2"/>
-                <polyline points="10,20 14,15 17,18 22,11" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>`}
-            </div>
-            <div>
-              <h1>Finance &amp; Banking Hub</h1>
-              <div class="sub">Unified Multi-Bank &amp; Portfolio Copilot</div>
-            </div>
-          </div>
-          <nav class="nav">
-            ${tabs.map(([id, label]) => html`<button class=${this._tab === id ? "active" : ""} @click=${() => (this._tab = id)}>${label}</button>`)}
-          </nav>
-          <button ?disabled=${this._busy} @click=${() => this._load()}>${this._busy ? "Syncing..." : "↻ Refresh"}</button>
-        </header>
-
-        ${this._error ? html`<div class="banner err">${this._error}</div>` : ""}
-        ${this._msg ? html`<div class="banner ok">${this._msg}</div>` : ""}
+      ${renderHaTopBar({
+        host: this,
+        title: "Finance & Banking Hub",
+        icon: brandIcon,
+        actions,
+        showBack: this._tab !== "overview",
+        onBack: () => (this._tab = "overview"),
+      })}
+      ${renderHaNav(tabs, this._tab, (id) => (this._tab = id), "Finance & Banking Hub sections")}
+      <div class="ha-content">
         ${this._snap ? this._renderFilterBar() : ""}
 
         ${!this._snap
-          ? html`<div class="card"><div class="empty">${this._busy ? "Loading Finance Copilot..." : "Waiting for Home Assistant Finance Hub..."}</div></div>`
+          ? this._busy
+            ? this._renderSkeleton()
+            : html`<div class="card"><div class="empty">Waiting for Home Assistant Finance Hub...</div></div>`
           : this._tab === "overview"
             ? this._renderOverview()
             : this._tab === "portfolio"
@@ -872,6 +2474,16 @@ export class FinTSCopilotPanel extends LitElement {
                   ? this._renderCashflow()
                   : this._renderAccounts()}
       </div>
+      ${this._renderDetailModal()}
+      ${this._renderPwaModal()}
+      ${this._error || this._msg
+        ? html`
+            <div class="ha-toast ${this._error ? "err" : "ok"}" role="status">
+              <span>${this._error || this._msg}</span>
+              <button class="sm" @click=${() => { this._error = ""; this._msg = ""; }}>✕</button>
+            </div>
+          `
+        : nothing}
     `;
   }
 }

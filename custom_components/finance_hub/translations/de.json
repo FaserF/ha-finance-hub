@@ -176,26 +176,33 @@
   "options": {
     "step": {
       "init": {
-        "title": "FinTS-Banking Optionen",
-        "description": "Aktualisierungsintervall, FinTS-Parameter und erkannte Integrationen konfigurieren ({detected_integrations}).",
+        "title": "Finance & Banking Hub Optionen",
+        "description": "Einstellungen für {detected_integrations} konfigurieren. Tipp: MariaDB (core_mariadb) wird für große Datenmengen, viele Banken/Schnittstellen und unbegrenzte Historie empfohlen.",
         "data": {
-          "scan_interval": "Abfrageintervall in Sekunden (mindestens 1800s / 30 Min.)",
+          "scan_interval": "Abfrageintervall in Sekunden",
           "transaction_days": "Tage der abzurufenden Umsatzhistorie (Standard 30)",
-          "fetch_transactions": "Kontoumsätze abrufen (standardmäßig deaktiviert)",
+          "fetch_transactions": "Kontoumsätze abrufen",
           "product_id": "Benutzerdefinierte FinTS-Produkt-ID",
           "tan_medium": "Gewähltes TAN-Medium / Mobiltelefonbezeichnung",
-          "included_fints_entries": "FinTS-Konten im Wealth & Portfolio Hub einbeziehen",
+          "keep_cached_on_unavailable": "Gecachte Daten beibehalten, wenn Anbieter vorübergehend nicht erreichbar ist",
+          "keep_cache_on_remove": "Gecachte Daten beim Entfernen dieses Eintrags behalten",
+          "included_fints_entries": "Im Finance & Banking Hub enthaltene Verbindungen",
           "discover_traderepublic": "Automatisch erkannte Trade Republic Integration einbeziehen",
           "discover_trading212": "Automatisch erkannte Trading 212 Integration einbeziehen",
           "inflation_mode": "Quelle der Inflationsrate",
           "inflation_rate": "Manuelle / Fallback-Inflationsrate (% p.a.)",
           "enable_granular_entities": "Einzel-Positions-Entitäten erstellen (standardmäßig deaktiviert)",
-          "mariadb_enabled": "MariaDB-Persistenz aktivieren (optional, core_mariadb)",
+          "mariadb_enabled": "MariaDB-Persistenz aktivieren (empfohlen bei großen Datenmengen & vielen Banken)",
           "mariadb_host": "MariaDB Host",
           "mariadb_port": "MariaDB Port",
           "mariadb_database": "MariaDB Datenbank",
           "mariadb_user": "MariaDB Benutzername",
-          "mariadb_password": "MariaDB Passwort (leer lassen um bestehendes zu behalten)"
+          "mariadb_password": "MariaDB Passwort (leer lassen um bestehendes zu behalten)",
+          "retention_days": "Aufbewahrungsdauer Historie in Tagen (0 = unbegrenzt mit MariaDB)",
+          "macro_scan_interval_days": "Aktualisierungsintervall Makrodaten & Zinsen in Tagen (Standard 7)",
+          "destatis_api_token": "Destatis GENESIS API-Token oder Benutzer:Passwort (optional)",
+          "ff_backfill_enabled": "42-Monats-Cashflow-Historie von Finanzfluss nachladen (optional, ohne Duplikate)",
+          "amortize_annual_in_stats": "Jährliche Zahlungen in Statistiken automatisch monatlich anteilhaft berechnen"
         }
       }
     }
@@ -298,8 +305,15 @@
       "description": "Dein Trade Republic Konto ({phone}) wurde automatisch in **Finance & Banking Hub (`fints`)** migriert und der alte `traderepublic`-Eintrag deaktiviert, um doppelte Abfragen zu vermeiden. Du kannst die alte `ha-traderepublic`-Integration jetzt deinstallieren."
     },
     "legacy_migrated": {
-      "title": "In Finance & Banking Hub migriert",
-      "description": "`{source}` wurde automatisch in **Finance & Banking Hub** migriert und der alte Eintrag deaktiviert, um doppelte Abfragen zu vermeiden. Die alte Einzel-Integration kann nun deinstalliert werden."
+      "title": "Migriert ({legacy_domain}): {source}",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Migration abschließen ({source})",
+            "description": "`{source}` aus `{legacy_domain}` (Eintrag `{entry_id}`) wurde automatisch in **Finance & Banking Hub** migriert.\n\nMit Bestätigen wird dieser Hinweis geschlossen und der deaktivierte alte Konfigurationseintrag entfernt."
+          }
+        }
+      }
     }
   },
   "services": {
@@ -352,6 +366,26 @@
           "description": "Optionale Konfigurations-ID."
         }
       }
+    },
+    "import_transactions": {
+      "name": "Umsätze importieren",
+      "description": "Historische Umsätze aus CSV oder JSON in den persistenten Speicher importieren."
+    },
+    "upsert_manual_account": {
+      "name": "Manuelles Konto anlegen/aktualisieren",
+      "description": "Manuelles externes Konto (z. B. Revolut, Bargeld, Kredit) erstellen oder aktualisieren."
+    },
+    "set_category_rule": {
+      "name": "Kategorieregel festlegen",
+      "description": "Regel zur automatischen Umsatzkategorisierung hinzufügen oder aktualisieren."
+    },
+    "set_budget": {
+      "name": "Monatsbudget festlegen",
+      "description": "Monatliches Ausgabenlimit für eine Kategorie festlegen."
+    },
+    "set_asset_override": {
+      "name": "Asset-Klasse überschreiben",
+      "description": "Asset-Klasse eines Wertpapiers anhand von ISIN oder Ticker überschreiben."
     }
   }
 }

@@ -22,6 +22,7 @@ from ..const import CONF_CONNECTION_TYPE
 from . import (
     CONNECTION_TYPE_ALPACA,
     CONNECTION_TYPE_FINANZFLUSS,
+    CONNECTION_TYPE_MONEYMANAGER,
     CONNECTION_TYPE_TRADING212,
 )
 from .alpaca import AlpacaAuthError, AlpacaClient
@@ -29,6 +30,12 @@ from .finanzfluss import (
     FinanzflussAuthError,
     FinanzflussClient,
     FinanzflussOTPRequired,
+)
+from .moneymanager import (
+    DEFAULT_MM_HOST,
+    DEFAULT_MM_PORT,
+    MoneyManagerApiClient,
+    MoneyManagerAuthError,
 )
 from .trading212 import Trading212AuthError, Trading212Client
 
@@ -258,4 +265,66 @@ class ProvidersFlowMixin:
         return self.async_show_form(
             step_id="finanzfluss_otp",
             data_schema=vol.Schema({vol.Required("otp_code"): str}),
+        )
+
+    async def async_step_moneymanager(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """Configure or reauth MoneyManager PC Manager."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            host = str(user_input.get("host") or DEFAULT_MM_HOST).strip()
+            port = int(user_input.get("port") or DEFAULT_MM_PORT)
+            passcode = str(user_input.get("passcode") or "").strip()
+            use_ssl = bool(user_input.get("use_ssl", False))
+            client = MoneyManagerApiClient(
+                host=host,
+                port=port,
+                passcode=passcode or None,
+                use_ssl=use_ssl,
+                session=async_get_clientsession(self.hass),
+            )
+            try:
+                if await client.test_connection():
+                    data_out = {
+                        CONF_CONNECTION_TYPE: CONNECTION_TYPE_MONEYMANAGER,
+                        "host": host,
+                        "port": port,
+                        "passcode": passcode,
+                        "use_ssl": use_ssl,
+                    }
+                    if self._reauth_entry is not None:
+                        self.hass.config_entries.async_update_entry(
+                            self._reauth_entry,
+                            data={**self._reauth_entry.data, **data_out},
+                        )
+                        await self.hass.config_entries.async_reload(
+                            self._reauth_entry.entry_id
+                        )
+                        return self.async_abort(reason="reauth_successful")
+                    await self.async_set_unique_id(f"moneymanager_{host}_{port}")
+                    self._abort_if_unique_id_configured()
+                    return self.async_create_entry(
+                        title=f"MoneyManager ({host})", data=data_out
+                    )
+                errors["base"] = "cannot_connect"
+            except MoneyManagerAuthError:
+                errors["base"] = "invalid_auth"
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.warning("MoneyManager setup error: %s", err)
+                errors["base"] = "cannot_connect"
+
+        return self.async_show_form(
+            step_id="moneymanager",
+            data_schema=vol.Schema(
+                {
+                    vol.Required("host", default=DEFAULT_MM_HOST): str,
+                    vol.Required("port", default=DEFAULT_MM_PORT): int,
+                    vol.Optional("passcode", default=""): TextSelector(
+                        TextSelectorConfig(type=TextSelectorType.PASSWORD)
+                    ),
+                    vol.Optional("use_ssl", default=False): bool,
+                }
+            ),
+            errors=errors,
         )

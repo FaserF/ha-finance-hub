@@ -23,6 +23,7 @@ from homeassistant.helpers.update_coordinator import (
     UpdateFailed,
 )
 
+from ..const import DOMAIN
 from ..helpers import get_bank_device_info
 
 _LOGGER = logging.getLogger(__name__)
@@ -149,6 +150,9 @@ class Trading212Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             str(entry.data.get("api_secret") or ""),
             env=env,
         )
+        from ..mariadb_kv import HubStore
+
+        self._store = HubStore(hass, 1, f"{DOMAIN}_t212_cache_{entry.entry_id}")
         super().__init__(
             hass,
             _LOGGER,
@@ -157,12 +161,37 @@ class Trading212Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             update_interval=timedelta(seconds=interval),
         )
 
+    async def async_load_cache(self) -> None:
+        """Load cached Trading 212 portfolio from HA storage."""
+        cached = await self._store.async_load()
+        if isinstance(cached, dict) and cached:
+            self.data = cached
+
     async def _async_update_data(self) -> dict[str, Any]:
         try:
-            return await self.client.fetch_all()
+            data = await self.client.fetch_all()
+            data["stale"] = False
+            await self._store.async_save(data)
+            return data
         except Trading212AuthError as err:
             self.config_entry.async_start_reauth(self.hass)
+            if (
+                self.config_entry.options.get("keep_cached_on_unavailable", True)
+                and self.data
+            ):
+                cached = dict(self.data)
+                cached["stale"] = True
+                return cached
             raise ConfigEntryAuthFailed(str(err)) from err
+        except UpdateFailed:
+            if (
+                self.config_entry.options.get("keep_cached_on_unavailable", True)
+                and self.data
+            ):
+                cached = dict(self.data)
+                cached["stale"] = True
+                return cached
+            raise
 
 
 T212_SENSOR_SPECS: tuple[

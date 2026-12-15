@@ -233,12 +233,88 @@ class FinTSRepairFlow(RepairsFlow):
         )
 
 
+class LegacyMigratedRepairFlow(RepairsFlow):
+    """Repair flow to confirm legacy migration and clean up disabled legacy entry."""
+
+    def __init__(
+        self,
+        issue_id: str,
+        legacy_entry_id: str,
+        legacy_domain: str,
+        source: str,
+    ) -> None:
+        """Initialize the legacy migration cleanup flow."""
+        super().__init__()
+        self._issue_id = issue_id
+        self._legacy_entry_id = legacy_entry_id
+        self._legacy_domain = legacy_domain
+        self._source = source
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> data_entry_flow.FlowResult:
+        """Forward to confirmation step."""
+        return await self.async_step_confirm(user_input)
+
+    async def async_step_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> data_entry_flow.FlowResult:
+        """Dismiss the migration notice and remove the disabled legacy config entry."""
+        if user_input is not None:
+            ir.async_delete_issue(self.hass, DOMAIN, self._issue_id)
+            if self._legacy_entry_id:
+                old_entry = self.hass.config_entries.async_get_entry(
+                    self._legacy_entry_id
+                )
+                if old_entry is not None and old_entry.disabled_by is not None:
+                    await self.hass.config_entries.async_remove(self._legacy_entry_id)
+            return self.async_create_entry(title="", data={})
+
+        return self.async_show_form(
+            step_id="confirm",
+            data_schema=vol.Schema({}),
+            description_placeholders={
+                "source": self._source,
+                "legacy_domain": self._legacy_domain,
+                "entry_id": self._legacy_entry_id,
+            },
+        )
+
+
 async def async_create_fix_flow(
     hass: HomeAssistant,
     issue_id: str,
     data: dict[str, Any] | None,
 ) -> RepairsFlow:
-    """Create a repair fix flow for FinTS / Enable Banking issues."""
+    """Create a repair fix flow for FinTS / Enable Banking / migration issues."""
+    if issue_id.startswith("migrated_"):
+        legacy_entry_id = str((data or {}).get("entry_id") or "")
+        if not legacy_entry_id and "_" in issue_id:
+            legacy_entry_id = issue_id.split("_")[-1]
+        legacy_domain = str((data or {}).get("legacy_domain") or "")
+        if not legacy_domain and "_" in issue_id:
+            parts = issue_id.removeprefix("migrated_").rsplit("_", 1)
+            if parts:
+                legacy_domain = parts[0]
+        old_entry = (
+            hass.config_entries.async_get_entry(legacy_entry_id)
+            if legacy_entry_id
+            else None
+        )
+        source = str(
+            (data or {}).get("source")
+            or (old_entry.title if old_entry is not None else "")
+            or legacy_entry_id
+            or "Legacy integration"
+        )
+        return LegacyMigratedRepairFlow(
+            issue_id=issue_id,
+            legacy_entry_id=legacy_entry_id,
+            legacy_domain=legacy_domain
+            or (old_entry.domain if old_entry else "legacy"),
+            source=source,
+        )
+
     entry_id = str((data or {}).get("entry_id") or "")
     if not entry_id:
         for prefix in ("auth_renewal_required_", "psd2_consent_expiring_"):

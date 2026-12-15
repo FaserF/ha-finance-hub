@@ -133,6 +133,19 @@ class TradeRepublicFlowMixin:
             )
             if keeper is not None:
                 keeper.update_tokens(session_token, refresh_token or None)
+                await keeper.async_save_tokens()
+            else:
+                from .mariadb_kv import HubStore
+
+                tok_store = HubStore(
+                    self.hass, 1, f"{DOMAIN}_tr_tokens_{self._reauth_entry.entry_id}"
+                )
+                await tok_store.async_save(
+                    {
+                        CONF_TR_SESSION_TOKEN: session_token,
+                        CONF_TR_REFRESH_TOKEN: refresh_token,
+                    }
+                )
             await self.hass.config_entries.async_reload(self._reauth_entry.entry_id)
             return self.async_abort(reason="reauth_successful")
 

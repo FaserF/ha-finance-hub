@@ -128,7 +128,7 @@ async def test_ws_keeper_rotation_and_skip_reload() -> None:
     mock_store = MagicMock()
     mock_store.async_save = AsyncMock()
     with patch(
-        "custom_components.finance_hub.traderepublic_keeper.storage.Store",
+        "custom_components.finance_hub.mariadb_kv.Store",
         return_value=mock_store,
     ):
         keeper = TradeRepublicWSKeeper(

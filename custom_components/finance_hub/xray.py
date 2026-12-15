@@ -12,9 +12,9 @@ from typing import Any
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN
+from .providers.informer import async_resolve_informer
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -203,8 +203,10 @@ class FinTSXRayEngine:
 
     def __init__(self, hass: HomeAssistant) -> None:
         """Initialize X-Ray engine with persistent 7-day storage."""
+        from .mariadb_kv import HubStore
+
         self.hass = hass
-        self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.xray_cache")
+        self._store = HubStore(hass, 1, f"{DOMAIN}.xray_cache")
         self._cache: dict[str, dict[str, Any]] = {}
         self._loaded = False
 
@@ -299,6 +301,20 @@ class FinTSXRayEngine:
                     pass
 
         fetched = await self._fetch_justetf(isin)
+        if not fetched or fetched.get("ter") is None:
+            try:
+                inf = await async_resolve_informer(
+                    async_get_clientsession(self.hass), isin
+                )
+                detail = inf.get("detail")
+                if isinstance(detail, dict):
+                    merged = {
+                        **(fetched or {}),
+                        **{k: v for k, v in detail.items() if v},
+                    }
+                    fetched = merged
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.debug("Informer enrichment failed for %s: %s", isin, err)
         if fetched:
             self._cache[isin] = {
                 "updated_at": datetime.now(UTC).isoformat(),
@@ -363,8 +379,12 @@ class FinTSXRayEngine:
         ]
         depot_vals.sort(key=lambda x: x[0])
 
-        total_val = sum(float(p.get("value") or 0.0) for p in positions)
-        total_pnl = sum(float(p.get("pnl") or 0.0) for p in positions)
+        total_val = sum(
+            float(p.get("market_value") or p.get("value") or 0.0) for p in positions
+        )
+        total_pnl = sum(
+            float(p.get("profit_loss") or p.get("pnl") or 0.0) for p in positions
+        )
         cost_basis = total_val - total_pnl
         izf_pct = round((total_pnl / cost_basis * 100.0), 2) if cost_basis > 0 else 0.0
 
@@ -382,10 +402,22 @@ class FinTSXRayEngine:
                 returns.append((val - depot_vals[i - 1][1]) / depot_vals[i - 1][1])
 
         ttwror_pct = izf_pct
+        cagr_pct = izf_pct
         if len(depot_vals) >= 2 and depot_vals[0][1] > 0:
             ttwror_pct = round(
                 (depot_vals[-1][1] - depot_vals[0][1]) / depot_vals[0][1] * 100.0, 2
             )
+            try:
+                d0 = datetime.fromisoformat(depot_vals[0][0][:10])
+                d1 = datetime.fromisoformat(depot_vals[-1][0][:10])
+                days = max((d1 - d0).days, 1)
+                if days >= 30:
+                    ratio = depot_vals[-1][1] / depot_vals[0][1]
+                    cagr_pct = round(((ratio ** (365.0 / days)) - 1.0) * 100.0, 2)
+                else:
+                    cagr_pct = ttwror_pct
+            except ValueError:
+                cagr_pct = ttwror_pct
 
         vol_pct = 0.0
         if len(returns) >= 2:
@@ -410,8 +442,10 @@ class FinTSXRayEngine:
 
         return {
             "ttwror_pct": ttwror_pct,
+            "cagr_pct": cagr_pct,
             "izf_pct": izf_pct,
             "volatility_pct": vol_pct,
+            "volatility_1y_pct": vol_pct,
             "sharpe_ratio": sharpe,
             "max_drawdown_pct": round(max_dd, 2),
             "timeframes": {
@@ -430,18 +464,24 @@ class FinTSXRayEngine:
         ecb_deposit_rate: float = 2.5,
     ) -> dict[str, Any]:
         """Compute full X-Ray & Risk/Performance payload when enabled in HA."""
+        perf = self._compute_performance_risk(positions, snapshots, ecb_deposit_rate)
         if not self.is_xray_enabled():
-            return {"enabled": False}
+            return {"enabled": False, "performance": perf}
 
         await self._ensure_loaded()
         enriched: list[tuple[dict[str, Any], dict[str, Any], float]] = []
         depots: set[str] = set()
         for pos in positions:
-            val = float(pos.get("value") or 0.0)
+            val = float(pos.get("market_value") or pos.get("value") or 0.0)
             if val <= 0:
                 continue
             meta = await self._get_security_xray(pos)
-            src = str(pos.get("source") or pos.get("bank_name") or "Depot")
+            src = str(
+                pos.get("broker")
+                or pos.get("source")
+                or pos.get("bank_name")
+                or "Depot"
+            )
             depots.add(src)
             enriched.append((pos, meta, val))
 
@@ -464,8 +504,43 @@ class FinTSXRayEngine:
                     else "Hoch (>35%)"
                 )
                 vol_buckets.append((p, {**m, "vol_bucket": {bucket: 100.0}}, v))
+
+            # Aggregate top underlying holdings across ETFs + direct stocks
+            holding_buckets: dict[str, float] = {}
+            ter_num = 0.0
+            ter_den = 0.0
+            for p, m, v in scope_items:
+                if m.get("ter") is not None:
+                    ter_num += v * float(m["ter"])
+                    ter_den += v
+                th = m.get("top_holdings") or []
+                if th and str(p.get("asset_class") or "").lower() == "etf":
+                    for h in th:
+                        hn = str(h.get("name") or "").strip()
+                        hw = float(h.get("weight_pct") or 0.0)
+                        if hn and hw > 0:
+                            holding_buckets[hn] = holding_buckets.get(hn, 0.0) + (
+                                v * hw / 100.0
+                            )
+                else:
+                    pn = str(p.get("name") or p.get("isin") or "").strip()
+                    if pn:
+                        holding_buckets[pn] = holding_buckets.get(pn, 0.0) + v
+            top_holdings_out = [
+                {
+                    "name": name,
+                    "value": round(val, 2),
+                    "weight_pct": round((val / tot * 100.0) if tot > 0 else 0.0, 2),
+                }
+                for name, val in sorted(
+                    holding_buckets.items(), key=lambda x: x[1], reverse=True
+                )[:10]
+            ]
+
             return {
                 "total_value": round(tot, 2),
+                "weighted_ter": round(ter_num / ter_den, 2) if ter_den > 0 else None,
+                "top_holdings": top_holdings_out,
                 "asset_classes": self._aggregate_dim(
                     [
                         (p, {**m, "ac": {m["asset_class_label"]: 100.0}}, v)
@@ -486,14 +561,28 @@ class FinTSXRayEngine:
             sub = [
                 t
                 for t in enriched
-                if str(t[0].get("source") or t[0].get("bank_name") or "Depot") == dep
+                if str(
+                    t[0].get("broker")
+                    or t[0].get("source")
+                    or t[0].get("bank_name")
+                    or "Depot"
+                )
+                == dep
             ]
             by_depot[dep] = _build_scope(sub)
 
         perf = self._compute_performance_risk(positions, snapshots, ecb_deposit_rate)
+        all_scope = by_depot["all"]
         return {
             "enabled": True,
             "depots": ["all", *sorted(depots)],
             "by_depot": by_depot,
+            "weighted_ter": all_scope.get("weighted_ter"),
+            "top_holdings": all_scope.get("top_holdings", []),
+            "regions": all_scope.get("regions", []),
+            "countries": all_scope.get("countries", []),
+            "sectors": all_scope.get("sectors", []),
+            "currencies": all_scope.get("currencies", []),
+            "asset_classes": all_scope.get("asset_classes", []),
             "performance": perf,
         }
