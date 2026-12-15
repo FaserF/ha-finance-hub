@@ -66,10 +66,12 @@ export class FinTSCopilotPanel extends LitElement {
   @state() private _informerBusy = false;
   @state() private _goalName = "";
   @state() private _goalTarget = "";
-  @state() private _simMonthly = "1500";
+  @state() private _simMonthly = "0";
+  @state() private _simMonthlyEdited = false;
+  @state() private _simAutoMonths = 0;
   @state() private _simReturn = "7";
   @state() private _simYears = "15";
-  @state() private _breakdownEnabled = false;
+  @state() private _breakdownEnabled = true;
   @state() private _tagId = "";
   @state() private _tagVal = "";
   @state() private _txType: "expense" | "income" | "transfer" = "expense";
@@ -87,7 +89,7 @@ export class FinTSCopilotPanel extends LitElement {
   @state() private _recStart = new Date().toISOString().slice(0, 10);
   @state() private _mmImportPrompt: { imported: number; skipped: number; years: string[]; dryRun: boolean; hasEntry: boolean } | null = null;
   @state() private _statsMode: "expense" | "income" = "expense";
-  @state() private _statsScope: "annually" | "monthly" = "annually";
+  @state() private _statsScope: "annually" | "ytd" | "monthly" = "annually";
   @state() private _statsYear = new Date().getFullYear().toString();
   @state() private _ledgerMonth = new Date().toISOString().slice(0, 7);
   @state() private _ledgerDailyView = true;
@@ -122,6 +124,10 @@ export class FinTSCopilotPanel extends LitElement {
   @state() private _twrorHoverIdx: number | null = null;
   @state() private _barMonthIdx: number | null = null;
   @state() private _pwaModalOpen = false;
+  @state() private _moreMenuOpen = false;
+  @state() private _detailPos: PositionItem | null = null;
+  @state() private _editingRateKey = "";
+  @state() private _editingRateVal = "";
   @state() private _langOverride: "auto" | Lang = "auto";
   private _installPrompt: any = null;
   private _onBeforeInstall = (e: Event) => {
@@ -285,6 +291,15 @@ export class FinTSCopilotPanel extends LitElement {
       ]);
       if (snapRes.status === "fulfilled") {
         this._snap = snapRes.value;
+        if (!this._simMonthlyEdited) {
+          const series = this._snap?.analytics?.monthly_series ?? [];
+          if (series.length) {
+            const recent = series.slice(-12);
+            const avg = recent.reduce((acc, m) => acc + (Number(m.income || 0) - Number(m.expenses || 0)), 0) / recent.length;
+            this._simMonthly = String(Math.max(0, Math.round(avg)));
+            this._simAutoMonths = recent.length;
+          }
+        }
       } else {
         throw snapRes.reason;
       }
@@ -337,6 +352,32 @@ export class FinTSCopilotPanel extends LitElement {
 
   private _lang(): Lang {
     return resolveLang(this.hass?.locale?.language, this._langOverride);
+  }
+
+  private _renderLogo(name?: string, logoUrl?: string) {
+    const label = (name || "?").trim();
+    const initials = label
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((w) => w[0] || "")
+      .join("")
+      .toUpperCase() || "?";
+    return html`
+      <span class="asset-logo-wrap">
+        <span>${initials}</span>
+        ${logoUrl
+          ? html`<img src=${logoUrl} alt="" loading="lazy" style="position:absolute;inset:0;"
+              @error=${(e: Event) => { (e.target as HTMLImageElement).style.display = "none"; }} />`
+          : nothing}
+      </span>
+    `;
+  }
+
+  private _openSecurityDetail(pos: PositionItem) {
+    this._detailPos = pos;
+    if (pos.isin) {
+      void this._lookupInformer(pos.isin);
+    }
   }
 
   private _locale(): string {
@@ -594,9 +635,15 @@ export class FinTSCopilotPanel extends LitElement {
           </div>
         </div>
         <div class="card">
-          <div class="card-head"><h3 class="card-title">Vermögenssimulation ${infoTip("Compound growth projection starting from your current net worth, including inflation-adjusted purchasing power.")}</h3></div>
+          <div class="card-head">
+            <h3 class="card-title">${tr(this._lang(), "wealth_sim")} ${infoTip("Compound growth projection starting from your current net worth, including inflation-adjusted purchasing power.")}</h3>
+            ${!this._simMonthlyEdited && this._simAutoMonths > 0
+              ? html`<span class="pill accent">${tr(this._lang(), "avg_savings_hint")} (${this._simAutoMonths}M)</span>`
+              : nothing}
+          </div>
           <div class="form-grid" style="margin-top:0;margin-bottom:10px;">
-            <input type="number" placeholder="Sparrate €/Mo" .value=${this._simMonthly} @input=${(e: Event) => (this._simMonthly = (e.target as HTMLInputElement).value)} />
+            <input type="number" placeholder="Sparrate €/Mo" .value=${this._simMonthly}
+              @input=${(e: Event) => { this._simMonthlyEdited = true; this._simMonthly = (e.target as HTMLInputElement).value; }} />
             <input type="number" step="0.5" placeholder="Rendite % p.a." .value=${this._simReturn} @input=${(e: Event) => (this._simReturn = (e.target as HTMLInputElement).value)} />
             <input type="number" placeholder="Jahre" .value=${this._simYears} @input=${(e: Event) => (this._simYears = (e.target as HTMLInputElement).value)} />
           </div>
@@ -733,11 +780,13 @@ export class FinTSCopilotPanel extends LitElement {
       else { this._sortKey = k; this._sortAsc = false; }
     };
 
+    const lang = this._lang();
+    const xrayScope = (this._globalBank && xray?.by_depot?.[this._globalBank]) || xray?.by_depot?.all || xray;
     const dimItems = (): Array<{ label: string; pct: number; value?: number }> => {
       if (this._xrayDim === "top_holdings") {
-        return (xray?.top_holdings ?? []).map((h) => ({ label: h.name, pct: Number(h.weight_pct || 0), value: h.value }));
+        return (xrayScope?.top_holdings ?? xray?.top_holdings ?? []).map((h) => ({ label: h.name, pct: Number(h.weight_pct || 0), value: h.value }));
       }
-      const raw = (xray?.[this._xrayDim] as XRayDimensionItem[] | undefined) ?? [];
+      const raw = (xrayScope?.[this._xrayDim] as XRayDimensionItem[] | undefined) ?? (xray?.[this._xrayDim] as XRayDimensionItem[] | undefined) ?? [];
       return raw.map((d) => ({ label: d.label, pct: Number(d.pct || 0), value: d.value }));
     };
 
@@ -755,31 +804,38 @@ export class FinTSCopilotPanel extends LitElement {
             const mv = moverMetric(m);
             const val = Number(m.market_value ?? m.value ?? 0);
             return html`
-              <div class="row-item">
-                <span><strong>${m.name || m.isin}</strong> ${m.broker ? html`<span class="pill">${m.broker}</span>` : ""}<div class="sub">${fmtEur(val, 2)}</div></span>
+              <div class="row-item clickable-row" @click=${() => this._openSecurityDetail(m)}>
+                <span style="display:flex;align-items:center;gap:8px;min-width:0;">
+                  ${this._renderLogo(m.name || m.isin, m.logo_url)}
+                  <span style="min-width:0;">
+                    <strong>${m.name || m.isin}</strong> ${m.broker ? html`<span class="pill">${m.broker}</span>` : ""}
+                    <div class="sub">${fmtEur(val, 2)}</div>
+                  </span>
+                </span>
                 <strong class="${mv.pct >= 0 ? "pos" : "neg"}">${fmtPct(mv.pct)} (${fmtEur(mv.eur, 2)})</strong>
               </div>
             `;
           })
-        : html`<div class="empty">No position return data yet.</div>`;
+        : html`<div class="empty">${tr(lang, "no_pos_data")}</div>`;
 
+    const weightedTer = xrayScope?.weighted_ter ?? xray?.weighted_ter;
     return html`
       <div class="card">
         <div class="card-head">
           <div>
-            <h3 class="card-title">Portfolio X-Ray</h3>
+            <h3 class="card-title">${tr(lang, "xray_title")}</h3>
             <span class="sub">
-              ${xray?.weighted_ter != null ? `Weighted TER: ${Number(xray.weighted_ter).toFixed(2)}% p.a.` : "Enable X-Ray sensors in HA Entity Registry for live JustETF breakdown"}
+              ${weightedTer != null ? `${tr(lang, "weighted_ter")}: ${Number(weightedTer).toFixed(2)}% p.a.` : "JustETF & Informer X-Ray"}
             </span>
           </div>
           <div class="pills">
             ${(
               [
-                ["regions", "Regions"],
-                ["countries", "Countries"],
-                ["sectors", "Sectors"],
-                ["currencies", "Currencies"],
-                ["top_holdings", "Top 10 Holdings"],
+                ["regions", tr(lang, "regions")],
+                ["countries", tr(lang, "countries")],
+                ["sectors", tr(lang, "sectors")],
+                ["currencies", tr(lang, "currencies")],
+                ["top_holdings", tr(lang, "top_10_holdings")],
               ] as [XRayDim, string][]
             ).map(([k, lbl]) => html`<button class="sm ${this._xrayDim === k ? "active" : ""}" @click=${() => (this._xrayDim = k)}>${lbl}</button>`)}
           </div>
@@ -790,7 +846,7 @@ export class FinTSCopilotPanel extends LitElement {
       <div class="card">
         <div class="card-head">
           <div>
-            <h3 class="card-title">Positionen &amp; TWROR ${infoTip("Total depot value and Time-Weighted Rate of Return (TWROR) over stored depot snapshots.")}</h3>
+            <h3 class="card-title">${tr(lang, "positions_twror")} ${infoTip("Total depot value and Time-Weighted Rate of Return (TWROR) over stored depot snapshots.")}</h3>
             <span class="sub">Total: <strong>${fmtEur(totalDepot, 2)}</strong></span>
           </div>
         </div>
@@ -799,7 +855,7 @@ export class FinTSCopilotPanel extends LitElement {
 
       <div class="card">
         <div class="card-head">
-          <h3 class="card-title">Top &amp; Flop Holdings ${infoTip("Top and flop performers across your filtered positions.")}</h3>
+          <h3 class="card-title">${tr(lang, "top_flop")} ${infoTip("Top and flop performers across your filtered positions.")}</h3>
           <div class="pills">
             <button class="sm ${this._moversRange === "1D" ? "active" : ""}" @click=${() => (this._moversRange = "1D")}>1 Tag</button>
             <button class="sm ${this._moversRange === "MAX" ? "active" : ""}" @click=${() => (this._moversRange = "MAX")}>Gesamt</button>
@@ -813,9 +869,9 @@ export class FinTSCopilotPanel extends LitElement {
 
       <div class="card">
         <div class="card-head">
-          <h3 class="card-title">All Positions (${filtered.length})</h3>
+          <h3 class="card-title">${tr(lang, "all_positions")} (${filtered.length})</h3>
           <div class="filters">
-            <input type="search" placeholder="Search name, ISIN, ticker..." .value=${this._posSearch}
+            <input type="search" placeholder=${tr(lang, "search_pos")} .value=${this._posSearch}
               @input=${(e: Event) => (this._posSearch = (e.target as HTMLInputElement).value)} />
           </div>
         </div>
@@ -823,12 +879,12 @@ export class FinTSCopilotPanel extends LitElement {
           <table>
             <thead>
               <tr>
-                <th @click=${() => toggleSort("name")}>Security</th>
-                <th>Broker</th>
-                <th>Class</th>
-                <th class="num">Qty</th>
-                <th class="num" @click=${() => toggleSort("value")}>Value</th>
-                <th class="num">Weight</th>
+                <th @click=${() => toggleSort("name")}>${tr(lang, "security")}</th>
+                <th>${tr(lang, "broker")}</th>
+                <th>${tr(lang, "asset_class")}</th>
+                <th class="num">${tr(lang, "qty")}</th>
+                <th class="num" @click=${() => toggleSort("value")}>${tr(lang, "value")}</th>
+                <th class="num">${tr(lang, "weight")}</th>
                 <th class="num" @click=${() => toggleSort("pnl")}>PnL €</th>
                 <th class="num" @click=${() => toggleSort("pnl_pct")}>PnL %</th>
               </tr>
@@ -840,15 +896,20 @@ export class FinTSCopilotPanel extends LitElement {
                 const pnl = Number(pos.profit_loss || 0);
                 const pnlPct = Number(pos.profit_loss_percent ?? pos.gain_pct ?? 0);
                 return html`
-                  <tr>
-                    <td><strong>${pos.name || pos.isin || "—"}</strong><div class="sub">${pos.isin || pos.ticker || ""}</div></td>
+                  <tr class="clickable-row" @click=${() => this._openSecurityDetail(pos)}>
+                    <td>
+                      <div style="display:flex;align-items:center;gap:8px;">
+                        ${this._renderLogo(pos.name || pos.isin, pos.logo_url)}
+                        <div><strong>${pos.name || pos.isin || "—"}</strong><div class="sub">${pos.isin || pos.ticker || ""}</div></div>
+                      </div>
+                    </td>
                     <td><span class="pill">${pos.broker || "—"}</span></td>
                     <td>${String(pos.asset_class || "—").toUpperCase()}</td>
                     <td class="num">${pos.quantity != null ? Number(pos.quantity).toFixed(2) : "—"}</td>
                     <td class="num"><strong>${fmtEur(val, 2)}</strong></td>
                     <td class="num">${weight.toFixed(1)}%</td>
                     <td class="num ${pnl >= 0 ? "pos" : "neg"}">${fmtEur(pnl, 2)}</td>
-                    <td class="num ${pnlPct >= 0 ? "pos" : "neg"}">${fmtPct(pnlPct)} ${pos.isin ? html`<button class="sm" title="Wertpapier-Details" @click=${() => this._lookupInformer(pos.isin!)}>🔍</button>` : ""}</td>
+                    <td class="num ${pnlPct >= 0 ? "pos" : "neg"}">${fmtPct(pnlPct)}</td>
                   </tr>
                 `;
               })}
@@ -861,10 +922,13 @@ export class FinTSCopilotPanel extends LitElement {
             const pnl = Number(pos.profit_loss || 0);
             const pnlPct = Number(pos.profit_loss_percent ?? pos.gain_pct ?? 0);
             return html`
-              <div class="ha-mobile-row">
-                <div style="min-width:0">
-                  <div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${pos.name || pos.isin || "—"}</div>
-                  <div class="sub">${pos.broker || "—"} · ${String(pos.asset_class || "—").toUpperCase()}</div>
+              <div class="ha-mobile-row clickable-row" @click=${() => this._openSecurityDetail(pos)}>
+                <div style="display:flex;align-items:center;gap:8px;min-width:0">
+                  ${this._renderLogo(pos.name || pos.isin, pos.logo_url)}
+                  <div style="min-width:0">
+                    <div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${pos.name || pos.isin || "—"}</div>
+                    <div class="sub">${pos.broker || "—"} · ${String(pos.asset_class || "—").toUpperCase()}</div>
+                  </div>
                 </div>
                 <div class="num">
                   <strong>${fmtEur(val, 2)}</strong>
@@ -1038,6 +1102,7 @@ export class FinTSCopilotPanel extends LitElement {
 
   private _renderCashHub() {
     const p = this._snap?.portfolio;
+    const lang = this._lang();
     const cashAccs = (p?.cash_accounts ?? []).filter((a) => this._matchesBank(a.broker || a.name));
     const realYield = Number(p?.real_cash_yield_percent ?? 0);
     return html`
@@ -1050,17 +1115,17 @@ export class FinTSCopilotPanel extends LitElement {
 
       <div class="grid">
         <div class="kpi">
-          <div class="k">Projected Annual Interest</div>
+          <div class="k">${tr(lang, "proj_annual_int")}</div>
           <div class="v pos">${fmtEur(p?.expected_annual_interest, 2)}</div>
-          <div class="v-sub">${fmtEur(p?.expected_monthly_interest, 2)} / month</div>
+          <div class="v-sub">${fmtEur(p?.expected_monthly_interest, 2)} ${tr(lang, "per_month")}</div>
         </div>
         <div class="kpi">
-          <div class="k">Weighted Cash Yield</div>
+          <div class="k">${tr(lang, "weighted_cash_yield")}</div>
           <div class="v">${Number(p?.weighted_cash_interest_rate || 0).toFixed(2)}%</div>
           <div class="v-sub">ECB Leitzins: ${Number(p?.ecb_deposit_rate || 0).toFixed(2)}%${(p as any)?.bundesbank_tagesgeld_rate != null ? ` · DE Ø: ${Number((p as any).bundesbank_tagesgeld_rate).toFixed(2)}%` : ""}</div>
         </div>
         <div class="kpi">
-          <div class="k">Real Yield (After Inflation)</div>
+          <div class="k">${tr(lang, "real_yield_inf")}</div>
           <div class="v ${realYield >= 0 ? "pos" : "neg"}">${fmtPct(realYield)}</div>
           <div class="v-sub">Inflation: ${Number(p?.inflation_rate || 0).toFixed(2)}% (${this._snap?.inflation_source || "ECB"})</div>
         </div>
@@ -1069,21 +1134,41 @@ export class FinTSCopilotPanel extends LitElement {
       ${this._renderMacroBenchmarksCard()}
 
       <div class="card">
-        <div class="card-head"><h3 class="card-title">Liquid Accounts & Interest Rates</h3></div>
+        <div class="card-head"><h3 class="card-title">${tr(lang, "liquid_accounts")}</h3></div>
         ${cashAccs.length
-          ? cashAccs.map(
-              (a) => html`
+          ? cashAccs.map((a) => {
+              const rateKey = String((a as any).iban || a.name || "");
+              const isEditing = this._editingRateKey === rateKey && rateKey !== "";
+              return html`
                 <div class="row-item">
                   <span>
                     <strong>${a.name}</strong>
-                    ${a.broker ? html`<span class="pill">${a.broker}</span>` : ""}
+                    ${a.broker ? html`<span class="pill clickable-row" @click=${() => { this._globalBank = this._globalBank === a.broker ? "" : (a.broker || ""); }}>${a.broker}</span>` : ""}
                     ${a.interest_rate != null ? html`<span class="pill accent">${Number(a.interest_rate).toFixed(2)}% p.a.</span>` : ""}
+                    <button class="sm" title=${tr(lang, "edit_rate")} @click=${() => {
+                      this._editingRateKey = isEditing ? "" : rateKey;
+                      this._editingRateVal = a.interest_rate != null ? String(a.interest_rate) : "0";
+                    }}>✎</button>
                   </span>
-                  <strong>${fmtEur(a.balance, 2)}</strong>
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    ${isEditing
+                      ? html`
+                          <input type="number" step="0.05" style="width:76px;" .value=${this._editingRateVal}
+                            @input=${(e: Event) => (this._editingRateVal = (e.target as HTMLInputElement).value)} />
+                          <button class="primary sm" ?disabled=${this._busy} @click=${async () => {
+                            const val = this._editingRateVal.trim() === "" ? null : Number(this._editingRateVal);
+                            if (await this._callAction({ type: "finance_hub/set_account_interest_rate", account_key: rateKey, interest_rate: val }, "Zinssatz gespeichert.")) {
+                              this._editingRateKey = "";
+                            }
+                          }}>✓</button>
+                        `
+                      : nothing}
+                    <strong>${fmtEur(a.balance, 2)}</strong>
+                  </div>
                 </div>
-              `,
-            )
-          : html`<div class="empty">No liquid cash accounts detected yet.</div>`}
+              `;
+            })
+          : html`<div class="empty">${tr(lang, "no_liquid")}</div>`}
       </div>
     `;
   }
@@ -1139,18 +1224,19 @@ export class FinTSCopilotPanel extends LitElement {
       <div class="grid-2">
         <div class="card">
           <div class="card-head">
-            <h3 class="card-title">Kategorien-Statistik (${this._statsScope === "annually" ? this._statsYear : this._ledgerMonth}) ${infoTip("MoneyManager-style Income vs Expenses category donut and ranked breakdown by year or month.")}</h3>
+            <h3 class="card-title">${tr(this._lang(), "cat_stats")} (${this._statsScope === "annually" ? this._statsYear : this._statsScope === "ytd" ? "YTD" : this._ledgerMonth}) ${infoTip("Income vs Expenses category donut and ranked breakdown by year, YTD, or month.")}</h3>
             <div class="pills">
-              <button class="sm ${this._statsMode === "expense" ? "active" : ""}" @click=${() => (this._statsMode = "expense")}>Ausgaben</button>
-              <button class="sm ${this._statsMode === "income" ? "active" : ""}" @click=${() => (this._statsMode = "income")}>Einnahmen</button>
-              <button class="sm ${this._statsScope === "annually" ? "active" : ""}" @click=${() => (this._statsScope = "annually")}>Jahr</button>
-              <button class="sm ${this._statsScope === "monthly" ? "active" : ""}" @click=${() => (this._statsScope = "monthly")}>Monat</button>
+              <button class="sm ${this._statsMode === "expense" ? "active" : ""}" @click=${() => (this._statsMode = "expense")}>${tr(this._lang(), "expenses")}</button>
+              <button class="sm ${this._statsMode === "income" ? "active" : ""}" @click=${() => (this._statsMode = "income")}>${tr(this._lang(), "income")}</button>
+              <button class="sm ${this._statsScope === "annually" ? "active" : ""}" @click=${() => (this._statsScope = "annually")}>${tr(this._lang(), "year")}</button>
+              <button class="sm ${this._statsScope === "ytd" ? "active" : ""}" @click=${() => (this._statsScope = "ytd")}>${tr(this._lang(), "ytd")}</button>
+              <button class="sm ${this._statsScope === "monthly" ? "active" : ""}" @click=${() => (this._statsScope = "monthly")}>${tr(this._lang(), "month")}</button>
             </div>
           </div>
           ${this._renderCategoryStatsDonut(txs)}
         </div>
         <div class="card">
-          <div class="card-head"><h3 class="card-title">Monthly Budgets & Recurring Subscriptions</h3></div>
+          <div class="card-head"><h3 class="card-title">${tr(this._lang(), "budgets_subs_title")}</h3></div>
           ${Object.entries(buckets).length
             ? Object.entries(buckets).map(([cat, b]) => {
                 const pct = b.limit > 0 ? Math.min(100, (b.spent / b.limit) * 100) : 0;
@@ -1161,7 +1247,7 @@ export class FinTSCopilotPanel extends LitElement {
                   </div>
                 `;
               })
-            : html`<div class="empty">No monthly budgets set yet.</div>`}
+            : html`<div class="empty">${tr(this._lang(), "no_budgets")}</div>`}
           <div class="form-grid">
             <input placeholder="Category (e.g. Groceries)" .value=${this._budgetCat} @input=${(e: Event) => (this._budgetCat = (e.target as HTMLInputElement).value)} />
             <input type="number" placeholder="Limit EUR" .value=${this._budgetLimit} @input=${(e: Event) => (this._budgetLimit = (e.target as HTMLInputElement).value)} />
@@ -1170,13 +1256,39 @@ export class FinTSCopilotPanel extends LitElement {
                 if (await this._callAction({ type: "finance_hub/set_budget", category: this._budgetCat, monthly_limit: Number(this._budgetLimit) }, "Budget saved.")) {
                   this._budgetCat = ""; this._budgetLimit = "";
                 }
-              }}>Save Budget</button>
+              }}>${tr(this._lang(), "save_budget")}</button>
           </div>
           <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;" />
-          <h4 class="card-title" style="margin-bottom:8px;">Detected Subscriptions (${subs.length}) ${infoTip("Automatically detected recurring debits (weekly, monthly, quarterly, yearly) with automatic Price Hike (Preisanstieg) detection.")}</h4>
-          ${subs.length
-            ? subs.map((s: any) => html`<div class="row-item"><span>${s.name || s.merchant} <span class="pill">${s.cadence || "monthly"}</span> ${s.category ? html`<span class="pill">${s.category}</span>` : ""} ${s.amortized_monthly ? html`<span class="pill accent">1/12 mo</span>` : ""} ${s.price_alert === "price_hike" ? html`<span class="pill neg">Preisanstieg +${Number(s.price_change_pct || 0).toFixed(1)}% (${fmtEur(s.previous_amount, 2)} → ${fmtEur(s.amount, 2)})</span>` : ""}</span><strong>${fmtEur(s.monthly_cost ?? s.amount, 2)}/mo</strong></div>`)
-            : html`<div class="empty">No recurring subscriptions detected yet.</div>`}
+          ${(() => {
+            const nowMs = Date.now();
+            const isActiveSub = (s: any) => {
+              const last = String(s.last_date || "").slice(0, 10);
+              if (!last) return true;
+              const ageDays = (nowMs - Date.parse(last)) / 86400000;
+              const maxDays = s.cadence === "yearly" ? 385 : s.cadence === "semiannual" ? 200 : s.cadence === "quarterly" ? 110 : 48;
+              return ageDays <= maxDays;
+            };
+            const activeSubs = subs.filter(isActiveSub);
+            const olderSubs = subs.filter((s: any) => !isActiveSub(s));
+            const renderSubRow = (s: any) => html`
+              <div class="row-item clickable-row" @click=${() => { this._txSearch = String(s.name || s.merchant || ""); }}>
+                <span>${s.name || s.merchant} <span class="pill">${s.cadence || "monthly"}</span> ${s.category ? html`<span class="pill">${s.category}</span>` : ""} ${s.amortized_monthly ? html`<span class="pill accent">1/12 mo</span>` : ""} ${s.price_alert === "price_hike" ? html`<span class="pill neg">Preisanstieg +${Number(s.price_change_pct || 0).toFixed(1)}% (${fmtEur(s.previous_amount, 2)} → ${fmtEur(s.amount, 2)})</span>` : ""}</span>
+                <strong>${fmtEur(s.monthly_cost ?? s.amount, 2)}/mo</strong>
+              </div>
+            `;
+            return html`
+              <h4 class="card-title" style="margin-bottom:8px;">${tr(this._lang(), "subs_active")} (${activeSubs.length}) ${infoTip("Currently active recurring debits with automatic Price Hike (Preisanstieg) detection. Click to filter ledger.")}</h4>
+              ${activeSubs.length ? activeSubs.map(renderSubRow) : html`<div class="empty">${tr(this._lang(), "no_subs")}</div>`}
+              ${olderSubs.length
+                ? html`
+                    <details style="margin-top:10px;">
+                      <summary class="sub" style="cursor:pointer;font-weight:600;padding:4px 0;">${tr(this._lang(), "subs_older")} (${olderSubs.length})</summary>
+                      <div style="margin-top:6px;">${olderSubs.map(renderSubRow)}</div>
+                    </details>
+                  `
+                : nothing}
+            `;
+          })()}
         </div>
       </div>
 
@@ -1383,12 +1495,23 @@ export class FinTSCopilotPanel extends LitElement {
     this._statsYear = String(dt.getFullYear());
   }
 
+  private _stepMonth(delta: number) {
+    const [yStr, mStr] = this._ledgerMonth.split("-");
+    const d = new Date(Number(yStr) || new Date().getFullYear(), (Number(mStr) || 1) - 1 + delta, 1);
+    this._ledgerMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  }
+
   private _renderCategoryStatsDonut(txs: CopilotSnapshot["transactions"]) {
-    const prefix = this._statsScope === "annually" ? this._statsYear : this._ledgerMonth;
+    const lang = this._lang();
+    const curYear = new Date().getFullYear().toString();
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const prefix = this._statsScope === "annually" ? this._statsYear : this._statsScope === "ytd" ? curYear : this._ledgerMonth;
     const map: Record<string, number> = {};
     let total = 0;
     for (const t of txs) {
-      if (t.is_internal || !String(t.date || "").startsWith(prefix)) continue;
+      const d = String(t.date || "").slice(0, 10);
+      if (t.is_internal || !d.startsWith(prefix)) continue;
+      if (this._statsScope === "ytd" && d > todayIso) continue;
       const amt = Number(t.amount || 0);
       if (this._statsMode === "expense" && amt >= 0) continue;
       if (this._statsMode === "income" && amt <= 0) continue;
@@ -1397,16 +1520,38 @@ export class FinTSCopilotPanel extends LitElement {
       map[cat] = (map[cat] || 0) + abs;
       total += abs;
     }
-    const palette = ["#ef4444", "#f97316", "#eab308", "#22c55e", "#06b6d4", "#6366f1", "#a855f7", "#ec4899"];
+    const palette = ["#ef4444", "#f97316", "#eab308", "#22c55e", "#06b6d4", "#6366f1", "#a855f7", "#64748b"];
     const entries = Object.entries(map).sort((a, b) => b[1] - a[1]);
-    const segs = entries.slice(0, 8).map(([label, value], idx) => ({ label, value, color: palette[idx % palette.length] }));
+    const top7 = entries.slice(0, 7);
+    const restSum = entries.slice(7).reduce((acc, [, v]) => acc + v, 0);
+    const donutEntries = restSum > 0 ? [...top7, [tr(lang, "other"), restSum] as [string, number]] : top7;
+    const segs = donutEntries.map(([label, value], idx) => ({ label, value, color: palette[idx % palette.length] }));
     return html`
-      <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">
-        <button class="sm" @click=${() => (this._statsYear = String(Number(this._statsYear) - 1))}>◀</button>
-        <strong>${prefix}</strong>
-        <button class="sm" @click=${() => (this._statsYear = String(Number(this._statsYear) + 1))}>▶</button>
-      </div>
-      ${renderDonutChart(segs, this._statsMode === "expense" ? "Ausgaben" : "Einnahmen", fmtEur(total), this._catDonutIdx, (idx) => (this._catDonutIdx = idx))}
+      ${this._statsScope !== "ytd"
+        ? html`
+            <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">
+              <button class="sm" @click=${() => { if (this._statsScope === "monthly") this._stepMonth(-1); else this._statsYear = String(Number(this._statsYear) - 1); }}>◀</button>
+              <strong>${prefix}</strong>
+              <button class="sm" @click=${() => { if (this._statsScope === "monthly") this._stepMonth(1); else this._statsYear = String(Number(this._statsYear) + 1); }}>▶</button>
+            </div>
+          `
+        : html`<div class="sub" style="margin-bottom:8px;">${curYear}-01-01 – ${todayIso}</div>`}
+      ${renderDonutChart(segs, this._statsMode === "expense" ? tr(lang, "expenses") : tr(lang, "income"), fmtEur(total), this._catDonutIdx, (idx) => (this._catDonutIdx = idx))}
+      ${entries.length
+        ? html`
+            <div style="margin-top:10px;max-height:220px;overflow-y:auto;">
+              ${entries.map(([cat, val], idx) => {
+                const pct = total > 0 ? (val / total) * 100 : 0;
+                return html`
+                  <div class="row-item clickable-row" @click=${() => { this._txSearch = cat; }}>
+                    <span><span class="pill" style="border-left:3px solid ${palette[Math.min(idx, palette.length - 1)]};">${pct.toFixed(1)}%</span> <strong>${cat}</strong></span>
+                    <strong>${fmtEur(val, 2)}</strong>
+                  </div>
+                `;
+              })}
+            </div>
+          `
+        : nothing}
     `;
   }
 
@@ -2072,6 +2217,73 @@ export class FinTSCopilotPanel extends LitElement {
     this._pwaModalOpen = true;
   }
 
+  private _renderDetailModal() {
+    const pos = this._detailPos;
+    if (!pos) return nothing;
+    const lang = this._lang();
+    const val = Number(pos.market_value ?? pos.value ?? 0);
+    const pnl = Number(pos.profit_loss || 0);
+    const pnlPct = Number(pos.profit_loss_percent ?? pos.gain_pct ?? 0);
+    const isin = (pos.isin || "").toUpperCase();
+    const bookings = (this._snap?.transactions ?? []).filter((t) => {
+      const hay = `${t.purpose || ""} ${t.applicant_name || ""}`.toUpperCase();
+      return (isin && hay.includes(isin)) || (pos.name && hay.includes(pos.name.toUpperCase().slice(0, 14)));
+    }).slice(0, 8);
+    const detail = this._informerDetail;
+
+    return html`
+      <div class="pwa-modal-backdrop" @click=${() => (this._detailPos = null)}>
+        <div class="detail-modal" @click=${(e: Event) => e.stopPropagation()}>
+          <div class="card-head">
+            <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+              ${this._renderLogo(pos.name || pos.isin, pos.logo_url)}
+              <div style="min-width:0;">
+                <h3 class="card-title" style="margin:0;">${pos.name || pos.isin || tr(lang, "detail_title")}</h3>
+                <div class="sub">${pos.isin || pos.ticker || "—"} · ${pos.broker || "—"} · ${String(pos.asset_class || "").toUpperCase()}</div>
+              </div>
+            </div>
+            <button class="sm" @click=${() => (this._detailPos = null)}>✕</button>
+          </div>
+
+          <div class="grid" style="margin-bottom:12px;">
+            <div class="kpi"><div class="k">${tr(lang, "value")}</div><div class="v">${fmtEur(val, 2)}</div><div class="v-sub">${pos.quantity != null ? `${Number(pos.quantity).toFixed(4)} ${tr(lang, "qty")}` : ""}</div></div>
+            <div class="kpi"><div class="k">PnL</div><div class="v ${pnl >= 0 ? "pos" : "neg"}">${fmtEur(pnl, 2)}</div><div class="v-sub">${fmtPct(pnlPct)}</div></div>
+            ${pos.invested != null ? html`<div class="kpi"><div class="k">${tr(lang, "invested_capital")}</div><div class="v">${fmtEur(pos.invested, 2)}</div></div>` : nothing}
+          </div>
+
+          ${this._informerBusy
+            ? html`<div class="sub" style="margin-bottom:10px;">Loading Informer & X-Ray metadata...</div>`
+            : detail
+              ? html`
+                  <div class="card" style="padding:10px;margin-bottom:12px;background:var(--surface-2);">
+                    <div class="sub" style="margin-bottom:4px;"><strong>Informer / X-Ray</strong> ${detail.ter != null ? `· TER: ${detail.ter}%` : ""} ${detail.distribution ? `· ${detail.distribution}` : ""}</div>
+                    ${detail.url ? html`<a href=${detail.url} target="_blank" rel="noopener" class="sub">Open Informer Profile ↗</a>` : nothing}
+                  </div>
+                `
+              : nothing}
+
+          ${bookings.length
+            ? html`
+                <h4 class="card-title" style="margin-bottom:6px;">${tr(lang, "bookings")} (${bookings.length})</h4>
+                ${bookings.map((b) => html`
+                  <div class="row-item">
+                    <span><strong>${fmtDate(b.date, this.hass?.locale?.language || "de-DE")}</strong> <span class="sub">${String(b.purpose || b.applicant_name || "").slice(0, 56)}</span></span>
+                    <strong class="${Number(b.amount || 0) >= 0 ? "pos" : "neg"}">${fmtEur(b.amount, 2)}</strong>
+                  </div>
+                `)}
+              `
+            : nothing}
+
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+            ${pos.broker ? html`<button class="sm" @click=${() => { this._globalBank = pos.broker || ""; this._detailPos = null; }}>Filter: ${pos.broker}</button>` : nothing}
+            <button class="sm" @click=${() => { this._txSearch = pos.isin || pos.name || ""; this._tab = "cashflow"; this._detailPos = null; }}>${tr(lang, "open_in_bookings")}</button>
+            <button class="primary sm" @click=${() => (this._detailPos = null)}>${tr(lang, "close")}</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   private _renderPwaModal() {
     if (!this._pwaModalOpen) return nothing;
     const directUrl = `${window.location.origin}/finance-hub?standalone=1`;
@@ -2171,7 +2383,7 @@ export class FinTSCopilotPanel extends LitElement {
         ? html`
             <button
               class=${this._filterOpen ? "ha-icon-btn active" : "ha-icon-btn"}
-              title="Filter banks & asset classes"
+              title=${tr(lang, "filter")}
               aria-label="Filter banks and asset classes"
               @click=${() => (this._filterOpen = !this._filterOpen)}
             >
@@ -2183,16 +2395,16 @@ export class FinTSCopilotPanel extends LitElement {
           `
         : nothing}
       <button
-        class="ha-icon-btn"
+        class="ha-icon-btn ha-desktop-action"
         title=${tr(lang, "lang_auto_tip")}
         aria-label=${tr(lang, "lang_auto_tip")}
         style="font-size:0.75rem;font-weight:700;min-width:34px;"
         @click=${() => this._toggleLang()}
       >${lang.toUpperCase()}</button>
       <button
-        class="ha-icon-btn"
-        title="App / PWA Shortcut (/finance-hub)"
-        aria-label="Create Finance Hub App Shortcut"
+        class="ha-icon-btn ha-desktop-action"
+        title=${tr(lang, "pwa_shortcut")}
+        aria-label=${tr(lang, "pwa_shortcut")}
         @click=${() => this._triggerPwaShortcut()}
       >
         <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -2202,14 +2414,38 @@ export class FinTSCopilotPanel extends LitElement {
       <button
         class="ha-icon-btn"
         ?disabled=${this._busy}
-        title="Refresh data"
-        aria-label="Refresh data"
+        title=${tr(lang, "refresh_data")}
+        aria-label=${tr(lang, "refresh_data")}
         @click=${() => this._load()}
       >
         <svg class=${this._busy ? "ha-spin" : ""} width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
           <path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z" />
         </svg>
       </button>
+      <div class="ha-mobile-more-wrap">
+        <button
+          class="ha-icon-btn"
+          title="More"
+          aria-label="More actions"
+          @click=${() => (this._moreMenuOpen = !this._moreMenuOpen)}
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z" />
+          </svg>
+        </button>
+        ${this._moreMenuOpen
+          ? html`
+              <div class="ha-overflow-menu">
+                <button class="ha-overflow-item" @click=${() => { this._toggleLang(); this._moreMenuOpen = false; }}>
+                  <span>${tr(lang, "lang_auto_tip")}</span><strong>${lang.toUpperCase()}</strong>
+                </button>
+                <button class="ha-overflow-item" @click=${() => { this._triggerPwaShortcut(); this._moreMenuOpen = false; }}>
+                  <span>${tr(lang, "pwa_shortcut")}</span><span>📲</span>
+                </button>
+              </div>
+            `
+          : nothing}
+      </div>
     `;
     return html`
       ${renderHaTopBar({
@@ -2238,6 +2474,7 @@ export class FinTSCopilotPanel extends LitElement {
                   ? this._renderCashflow()
                   : this._renderAccounts()}
       </div>
+      ${this._renderDetailModal()}
       ${this._renderPwaModal()}
       ${this._error || this._msg
         ? html`

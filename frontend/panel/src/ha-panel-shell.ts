@@ -54,8 +54,72 @@ export const haPanelShellStyles = css`
   .ha-topbar-right {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 2px;
     min-width: 0;
+  }
+
+  .ha-topbar-left {
+    flex: 1 1 auto;
+    overflow: hidden;
+  }
+
+  .ha-topbar-right {
+    flex-shrink: 0;
+    position: relative;
+  }
+
+  .ha-mobile-more-wrap {
+    display: inline-flex;
+    position: relative;
+  }
+
+  .ha-desktop-action {
+    display: none !important;
+  }
+
+  @media (min-width: 520px) {
+    .ha-mobile-more-wrap {
+      display: none !important;
+    }
+    .ha-desktop-action {
+      display: inline-flex !important;
+    }
+  }
+
+  .ha-overflow-menu {
+    position: absolute;
+    top: 46px;
+    right: 0;
+    z-index: 60;
+    min-width: 190px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .ha-overflow-item {
+    border: none;
+    background: transparent;
+    color: var(--primary-text-color);
+    font: inherit;
+    font-size: 0.84rem;
+    padding: 9px 10px;
+    border-radius: 8px;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .ha-overflow-item:hover {
+    background: var(--surface-2);
   }
 
   .ha-topbar-title-wrap {
@@ -89,8 +153,8 @@ export const haPanelShellStyles = css`
 
   .ha-icon-btn {
     position: relative;
-    width: 40px;
-    height: 40px;
+    width: 36px;
+    height: 36px;
     padding: 0;
     border: none;
     border-radius: 50%;

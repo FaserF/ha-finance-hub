@@ -86,7 +86,14 @@ def is_internal_transfer(
     own_names: set[str] | None = None,
 ) -> bool:
     """Return True if a transaction is an internal transfer between own accounts or brokers."""
-    haystack = f"{tx.get('purpose', '')} {tx.get('applicant_name', '')}".lower().strip()
+    haystack = (
+        (
+            f"{tx.get('purpose', '')} {tx.get('applicant_name', '')} "
+            f"{tx.get('category', '')} {tx.get('detail', '')}"
+        )
+        .lower()
+        .strip()
+    )
     compact = haystack.replace(" ", "").upper()
     tx_account = str(tx.get("account_id") or "").replace(" ", "").upper()
 
@@ -150,7 +157,7 @@ def categorize_transaction(
         if any(kw in haystack for kw in keywords):
             return category
 
-    mm_cat = str(tx.get("mm_category") or "").strip()
+    mm_cat = str(tx.get("mm_category") or tx.get("category") or "").strip()
     if mm_cat:
         return _MM_CATEGORY_MAP.get(mm_cat.lower(), mm_cat)
 
@@ -193,6 +200,13 @@ def extract_payment_method(tx: dict[str, Any]) -> str:
     explicit = str(tx.get("payment_method") or "").strip()
     if explicit:
         return explicit
+    acc_id = str(tx.get("account_id") or "").strip()
+    if acc_id.lower().startswith("mm:"):
+        mm_acc = acc_id[3:].strip()
+        if mm_acc.lower() == "barzahlung":
+            return "Bargeld"
+        if mm_acc:
+            return mm_acc
     acc_id = str(tx.get("account_id") or "")
     if acc_id.lower().startswith("mm:"):
         return acc_id[3:].strip() or "Bargeld"

@@ -172,6 +172,7 @@ class FinTSHistoryStore:
             "manual_accounts": {},
             "category_rules": [],
             "asset_overrides": {},
+            "interest_rate_overrides": {},
             "budgets": {},
         }
 
@@ -290,6 +291,19 @@ class FinTSHistoryStore:
         self.data["asset_overrides"][identifier.strip().upper()] = (
             asset_class.strip().lower()
         )
+
+    def set_account_interest_rate(
+        self, account_key: str, interest_rate: float | None
+    ) -> None:
+        """Set or clear a per-account interest rate override (% p.a.)."""
+        overrides = self.data.setdefault("interest_rate_overrides", {})
+        clean_key = account_key.strip()
+        if not clean_key:
+            return
+        if interest_rate is None:
+            overrides.pop(clean_key, None)
+        else:
+            overrides[clean_key] = round(float(interest_rate), 4)
 
     def get_all_transactions(self) -> list[dict[str, Any]]:
         """Return all stored transactions sorted newest first."""
