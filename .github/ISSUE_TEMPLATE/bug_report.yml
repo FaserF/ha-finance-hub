@@ -1,85 +1,28 @@
 name: 🐛 Bug Report
-description: Report a bug or connection issue in Finance & Banking Hub.
+description: Create a report to help improve this project.
 title: "[Bug]: "
-labels: ["bug", "triage"]
+labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
         Thanks for opening an issue! Automated triage and diagnostics are provided by [faserf-hermes-agent[bot]](https://github.com/apps/faserf-hermes-agent).
-        **Please make sure to redact/mask any personal IBANs, PINs, tokens, or phone numbers before submitting!**
-
-  - type: dropdown
-    id: connection_type
-    attributes:
-      label: Connection Type / Provider
-      description: Which provider or connection method is affected?
-      options:
-        - "FinTS 3.0 / HBCI"
-        - "PSD2 / Open Banking (Enable Banking)"
-        - "Trade Republic (Native v2)"
-        - "Trading 212"
-        - "Alpaca Markets (Paper / Live)"
-        - "Finanzfluss Copilot"
-        - "Wealth & Portfolio Hub / Deduplication"
-        - "Manual / CSV Import"
-        - "Legacy Migration"
-        - "Other"
-    validations:
-      required: true
-
-  - type: input
-    id: bank_name
-    attributes:
-      label: Bank / Broker Name & BLZ
-      description: Name of the bank/broker and 8-digit BLZ (if FinTS), e.g. ING-DiBa (50010517), DKB (12030000), Sparkasse, Trade Republic.
-      placeholder: "e.g. ING-DiBa (50010517) / Trade Republic"
-    validations:
-      required: true
-
-  - type: dropdown
-    id: tan_method
-    attributes:
-      label: TAN / 2FA Method
-      description: Which authentication or TAN method does your bank/broker use?
-      options:
-        - "App Push / PhotoTAN / BestSign"
-        - "chipTAN / QR"
-        - "SMS TAN"
-        - "OAuth2 / PSD2 Consent"
-        - "API Key / Secret"
-        - "None"
-        - "Other / Unknown"
-    validations:
-      required: false
 
   - type: input
     id: version
     attributes:
-      label: Integration Version
-      description: Which version of Finance & Banking Hub are you using?
-      placeholder: "e.g. 2.0.0"
+      label: Version / Release
+      description: Which version of this repository/component are you using? (e.g. v1.2.0, latest commit)
+      placeholder: "e.g. 1.2.0"
     validations:
       required: true
 
   - type: input
-    id: ha_version
+    id: env_version
     attributes:
-      label: Home Assistant Version
-      description: Which Home Assistant Core version are you running?
-      placeholder: "e.g. 2026.12.2"
-    validations:
-      required: true
-
-  - type: dropdown
-    id: ha_install_type
-    attributes:
-      label: Home Assistant Installation Type
-      options:
-        - "Home Assistant OS"
-        - "Home Assistant Container (Docker)"
-        - "Home Assistant Supervised"
-        - "Home Assistant Core"
+      label: Environment Version (Home Assistant / Python / OS)
+      description: Applicable runtime environment details (e.g. Home Assistant 2026.11.2, Python 3.14, Ubuntu 24.04).
+      placeholder: "e.g. Home Assistant 2026.11.2"
     validations:
       required: false
 
@@ -94,7 +37,7 @@ body:
   - type: textarea
     id: description
     attributes:
-      label: Describe the Bug
+      label: Describe the bug
       description: A clear and concise description of what went wrong.
     validations:
       required: true
@@ -105,9 +48,10 @@ body:
       label: Steps to Reproduce
       description: Steps to reproduce the behavior.
       placeholder: |
-        1. Add/configure provider '...'
-        2. Confirm 2FA / TAN
-        3. See error in logs or UI
+        1. Go to '...'
+        2. Click on '....'
+        3. Scroll down to '....'
+        4. See error
     validations:
       required: true
 
@@ -120,19 +64,10 @@ body:
       required: true
 
   - type: textarea
-    id: diagnostics
-    attributes:
-      label: Diagnostics (Masked)
-      description: Paste relevant masked diagnostics JSON (ensure no secrets/IBANs remain).
-      render: json
-    validations:
-      required: false
-
-  - type: textarea
     id: logs
     attributes:
-      label: Relevant Log Output
-      description: Enable debug logging for `custom_components.finance_hub` and paste relevant logs or tracebacks here.
+      label: Diagnostic Logs & Tracebacks
+      description: Paste relevant debug logs or stack traces here (enclosed in code blocks).
       render: shell
     validations:
       required: false
@@ -144,5 +79,5 @@ body:
       options:
         - label: I have checked existing issues and documentation for duplicates.
           required: true
-        - label: I have removed/masked all personal credentials, PINs, tokens, and full IBANs.
+        - label: I understand this project is maintained in free time by @FaserF with assistance from Hermes Fleet AI.
           required: true
