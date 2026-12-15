@@ -1,7 +1,7 @@
 {
   "name": "Finance & Banking Hub",
   "render_readme": true,
-  "homeassistant": "2026.9.0",
+  "homeassistant": "2026.12.0",
   "zip_release": true,
   "filename": "finance_hub.zip"
 }

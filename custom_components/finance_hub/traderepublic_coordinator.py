@@ -12,7 +12,10 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.helpers.update_coordinator import (
+    DataUpdateCoordinator,
+    UpdateFailedUnreachable,
+)
 
 from .const import (
     CONF_PIN,
@@ -227,7 +230,7 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self._backoff_until = datetime.now(UTC) + timedelta(minutes=wait_min)
                 if self.data:
                     return self.data
-                raise UpdateFailed(
+                raise UpdateFailedUnreachable(
                     f"Error communicating with Trade Republic: {err}"
                 ) from err
             finally:

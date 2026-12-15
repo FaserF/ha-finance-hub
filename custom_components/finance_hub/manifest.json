@@ -1,6 +1,9 @@
 {
   "domain": "finance_hub",
   "name": "Finance & Banking Hub",
+  "after_dependencies": [
+    "frontend"
+  ],
   "categories": [
     "finance"
   ],
@@ -8,6 +11,9 @@
     "@FaserF"
   ],
   "config_flow": true,
+  "connectivity": [
+    "cloud"
+  ],
   "dependencies": [
     "file_upload",
     "http"
@@ -22,8 +28,5 @@
     "pymysql==1.2.4",
     "websockets==17.4"
   ],
-  "version": "2.1.0",
-  "after_dependencies": [
-    "frontend"
-  ]
+  "version": "2.1.0"
 }

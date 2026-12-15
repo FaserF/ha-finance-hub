@@ -11,6 +11,8 @@ from .const import DOMAIN
 from .coordinator import FinTSDataUpdateCoordinator
 from .helpers import get_integration_version, mask_sensitive_data
 
+ISSUE_KEYS_TO_REDACT = {"phone", "account", "iban", "username", "email"}
+
 
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: ConfigEntry
