@@ -231,6 +231,13 @@ export interface CopilotSnapshot {
     position_tags?: Record<string, string>;
   };
   inflation_source?: string;
+  macro?: {
+    fetched_at?: string;
+    refresh_days?: number;
+    values?: Record<string, number>;
+    periods?: Record<string, string>;
+    sources?: Record<string, string>;
+  };
   snapshots: SnapshotPoint[];
   accounts: Array<{ name: string; bank: string; type: string; balance: number; currency: string; online: boolean }>;
   manual_accounts?: ManualAccountItem[];

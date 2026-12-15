@@ -254,6 +254,7 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
                 "xray": data.get("xray", {}),
                 "plus": data.get("plus", {}),
                 "inflation_source": data.get("inflation_source", ""),
+                "macro": data.get("macro", {}),
                 "snapshots": snapshots,
                 "accounts": accounts,
                 "manual_accounts": manual_accounts,

@@ -43,6 +43,8 @@ CONF_MARIADB_DATABASE = "mariadb_database"
 CONF_MARIADB_USER = "mariadb_user"
 CONF_MARIADB_PASSWORD = "mariadb_password"
 CONF_RETENTION_DAYS = "retention_days"
+CONF_MACRO_SCAN_INTERVAL_DAYS = "macro_scan_interval_days"
+CONF_DESTATIS_API_TOKEN = "destatis_api_token"
 CONF_UI_URL = "ui_url"
 
 # Defaults
@@ -61,6 +63,7 @@ DEFAULT_MARIADB_PORT = 3306
 DEFAULT_MARIADB_DATABASE = "fints_wealth"
 DEFAULT_MARIADB_USER = "fints"
 DEFAULT_RETENTION_DAYS = 0  # 0 = unlimited when MariaDB is enabled
+DEFAULT_MACRO_SCAN_INTERVAL_DAYS = 7
 
 # Entity attributes
 ATTR_ACCOUNT = "account"

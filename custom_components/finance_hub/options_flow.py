@@ -20,12 +20,14 @@ from homeassistant.helpers.selector import (
 
 from .const import (
     CONF_CONNECTION_TYPE,
+    CONF_DESTATIS_API_TOKEN,
     CONF_DISCOVER_TRADEREPUBLIC,
     CONF_DISCOVER_TRADING212,
     CONF_ENABLE_GRANULAR_ENTITIES,
     CONF_FETCH_TRANSACTIONS,
     CONF_INFLATION_MODE,
     CONF_INFLATION_RATE,
+    CONF_MACRO_SCAN_INTERVAL_DAYS,
     CONF_MARIADB_DATABASE,
     CONF_MARIADB_ENABLED,
     CONF_MARIADB_HOST,
@@ -42,6 +44,7 @@ from .const import (
     DEFAULT_FETCH_TRANSACTIONS,
     DEFAULT_INFLATION_MODE,
     DEFAULT_INFLATION_RATE,
+    DEFAULT_MACRO_SCAN_INTERVAL_DAYS,
     DEFAULT_MARIADB_DATABASE,
     DEFAULT_MARIADB_HOST,
     DEFAULT_MARIADB_PORT,
@@ -88,6 +91,10 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
                 ) or self._config_entry.options.get("REDACTED_SECRET_13436", "")
                 if existing_pw:
                     updated[CONF_MARIADB_PASSWORD] = existing_pw
+            if not updated.get(CONF_DESTATIS_API_TOKEN):
+                existing_destatis = self._config_entry.options.get(CONF_DESTATIS_API_TOKEN, "")
+                if existing_destatis:
+                    updated[CONF_DESTATIS_API_TOKEN] = existing_destatis
             if updated.get(CONF_INFLATION_MODE, DEFAULT_INFLATION_MODE) == "auto":
                 live_rate = await async_fetch_ecb_rate(self.hass, ECB_DE_HICP_URL)
                 if live_rate is not None:
@@ -338,6 +345,23 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
                 ),
             )
         ] = vol.All(vol.Coerce(int), vol.Range(min=0, max=36500))
+        schema_dict[
+            vol.Optional(
+                CONF_MACRO_SCAN_INTERVAL_DAYS,
+                default=int(
+                    self._config_entry.options.get(
+                        CONF_MACRO_SCAN_INTERVAL_DAYS, DEFAULT_MACRO_SCAN_INTERVAL_DAYS
+                    )
+                    or DEFAULT_MACRO_SCAN_INTERVAL_DAYS
+                ),
+            )
+        ] = vol.All(vol.Coerce(int), vol.Range(min=1, max=30))
+        schema_dict[
+            vol.Optional(
+                CONF_DESTATIS_API_TOKEN,
+                default="",
+            )
+        ] = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 
         return self.async_show_form(
             step_id="init",

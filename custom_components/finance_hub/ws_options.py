@@ -8,12 +8,14 @@ import voluptuous as vol
 
 from .const import (
     CONF_CONNECTION_TYPE,
+    CONF_DESTATIS_API_TOKEN,
     CONF_DISCOVER_TRADEREPUBLIC,
     CONF_DISCOVER_TRADING212,
     CONF_ENABLE_GRANULAR_ENTITIES,
     CONF_FETCH_TRANSACTIONS,
     CONF_INFLATION_MODE,
     CONF_INFLATION_RATE,
+    CONF_MACRO_SCAN_INTERVAL_DAYS,
     CONF_MARIADB_DATABASE,
     CONF_MARIADB_ENABLED,
     CONF_MARIADB_HOST,
@@ -31,6 +33,7 @@ from .const import (
     DEFAULT_FETCH_TRANSACTIONS,
     DEFAULT_INFLATION_MODE,
     DEFAULT_INFLATION_RATE,
+    DEFAULT_MACRO_SCAN_INTERVAL_DAYS,
     DEFAULT_MARIADB_DATABASE,
     DEFAULT_MARIADB_HOST,
     DEFAULT_MARIADB_PORT,
@@ -82,6 +85,7 @@ def _serialize_hub_entry(hass: HomeAssistant, entry: Any) -> dict[str, Any]:
         "has_tr_entries": bool(tr_entries),
         "has_t212_entries": bool(t212_entries),
         "mariadb_password_set": bool(opts.get(CONF_MARIADB_PASSWORD)),
+        "destatis_token_set": bool(opts.get(CONF_DESTATIS_API_TOKEN)),
         "options": {
             CONF_INCLUDED_FINTS_ENTRIES: list(
                 opts.get(CONF_INCLUDED_FINTS_ENTRIES, [f["entry_id"] for f in fints_entries])
@@ -101,6 +105,10 @@ def _serialize_hub_entry(hass: HomeAssistant, entry: Any) -> dict[str, Any]:
             ),
             CONF_MARIADB_USER: str(opts.get(CONF_MARIADB_USER, DEFAULT_MARIADB_USER)),
             CONF_RETENTION_DAYS: int(opts.get(CONF_RETENTION_DAYS, DEFAULT_RETENTION_DAYS) or 0),
+            CONF_MACRO_SCAN_INTERVAL_DAYS: int(
+                opts.get(CONF_MACRO_SCAN_INTERVAL_DAYS, DEFAULT_MACRO_SCAN_INTERVAL_DAYS)
+                or DEFAULT_MACRO_SCAN_INTERVAL_DAYS
+            ),
         },
     }
 
@@ -182,6 +190,8 @@ def async_register_options_ws(hass: HomeAssistant, websocket_api: Any) -> None:
 
         if not incoming.get(CONF_MARIADB_PASSWORD):
             incoming.pop(CONF_MARIADB_PASSWORD, None)
+        if not incoming.get(CONF_DESTATIS_API_TOKEN):
+            incoming.pop(CONF_DESTATIS_API_TOKEN, None)
         if CONF_SCAN_INTERVAL in incoming:
             incoming[CONF_SCAN_INTERVAL] = max(min_int, int(incoming[CONF_SCAN_INTERVAL]))
         if CONF_TRANSACTION_DAYS in incoming:
@@ -192,10 +202,18 @@ def async_register_options_ws(hass: HomeAssistant, websocket_api: Any) -> None:
             incoming[CONF_MARIADB_PORT] = max(1, min(65535, int(incoming[CONF_MARIADB_PORT])))
         if CONF_RETENTION_DAYS in incoming:
             incoming[CONF_RETENTION_DAYS] = max(0, min(36500, int(incoming[CONF_RETENTION_DAYS])))
+        if CONF_MACRO_SCAN_INTERVAL_DAYS in incoming:
+            incoming[CONF_MACRO_SCAN_INTERVAL_DAYS] = max(
+                1, min(30, int(incoming[CONF_MACRO_SCAN_INTERVAL_DAYS]))
+            )
 
         updated.update(incoming)
         hass.config_entries.async_update_entry(entry, options=updated)
-        safe_opts = {k: v for k, v in updated.items() if k != CONF_MARIADB_PASSWORD}
+        safe_opts = {
+            k: v
+            for k, v in updated.items()
+            if k not in (CONF_MARIADB_PASSWORD, CONF_DESTATIS_API_TOKEN)
+        }
         connection.send_result(msg["id"], {"ok": True, "entry_id": entry.entry_id, "options": safe_opts})
 
     test_db_schema: dict[Any, Any] = {
@@ -235,6 +253,25 @@ def async_register_options_ws(hass: HomeAssistant, websocket_api: Any) -> None:
         )
         connection.send_result(msg["id"], res)
 
+    @websocket_api.websocket_command({"type": "finance_hub/refresh_macro"})
+    @websocket_api.require_admin
+    @websocket_api.async_response
+    async def ws_refresh_macro(
+        hass: HomeAssistant,
+        connection: Any,
+        msg: dict[str, Any],
+    ) -> None:
+        from .hub_coordinator import HUB_COORDINATOR_KEY
+
+        hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
+        if hub is None:
+            connection.send_error(msg["id"], "not_ready", "Finance Hub is not loaded")
+            return
+        macro = await hub.async_refresh_macro(force=True)
+        await hub.async_recompute()
+        connection.send_result(msg["id"], {"ok": True, "macro": macro})
+
     websocket_api.async_register_command(hass, ws_get_all_options)
     websocket_api.async_register_command(hass, ws_update_entry_options)
     websocket_api.async_register_command(hass, ws_test_mariadb)
+    websocket_api.async_register_command(hass, ws_refresh_macro)

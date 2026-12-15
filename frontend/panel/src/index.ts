@@ -103,6 +103,7 @@ export class FinTSCopilotPanel extends LitElement {
   @state() private _allOptions: { hub: any; entries: any[] } | null = null;
   @state() private _expandedEntryId = "";
   @state() private _hubMariaPw = "";
+  @state() private _hubDestatisTok = "";
   @state() private _mariaTestMsg = "";
 
   // Trade Republic inline re-auth
@@ -953,7 +954,7 @@ export class FinTSCopilotPanel extends LitElement {
         <div class="kpi">
           <div class="k">Weighted Cash Yield</div>
           <div class="v">${Number(p?.weighted_cash_interest_rate || 0).toFixed(2)}%</div>
-          <div class="v-sub">ECB Deposit Rate: ${Number(p?.ecb_deposit_rate || 0).toFixed(2)}%</div>
+          <div class="v-sub">ECB Leitzins: ${Number(p?.ecb_deposit_rate || 0).toFixed(2)}%${(p as any)?.bundesbank_tagesgeld_rate != null ? ` · DE Ø: ${Number((p as any).bundesbank_tagesgeld_rate).toFixed(2)}%` : ""}</div>
         </div>
         <div class="kpi">
           <div class="k">Real Yield (After Inflation)</div>
@@ -961,6 +962,8 @@ export class FinTSCopilotPanel extends LitElement {
           <div class="v-sub">Inflation: ${Number(p?.inflation_rate || 0).toFixed(2)}% (${this._snap?.inflation_source || "ECB"})</div>
         </div>
       </div>
+
+      ${this._renderMacroBenchmarksCard()}
 
       <div class="card">
         <div class="card-head"><h3 class="card-title">Liquid Accounts & Interest Rates</h3></div>
@@ -1619,12 +1622,48 @@ export class FinTSCopilotPanel extends LitElement {
     `;
   }
 
+  private _renderMacroBenchmarksCard() {
+    const m = this._snap?.macro;
+    const v = m?.values ?? {};
+    const rows: Array<[string, string, string]> = [
+      ["ECB Deposit Rate (Leitzins)", v.ecb_deposit_rate != null ? `${v.ecb_deposit_rate.toFixed(2)}%` : "—", "ECB SDMX"],
+      ["ECB Main Refinancing (MRR)", v.ecb_main_refinancing_rate != null ? `${v.ecb_main_refinancing_rate.toFixed(2)}%` : "—", "ECB SDMX"],
+      ["EURIBOR 3M / 12M", v.euribor_3m != null ? `${v.euribor_3m.toFixed(2)}% / ${v.euribor_12m != null ? v.euribor_12m.toFixed(2) + "%" : "—"}` : "—", "ECB SDMX"],
+      ["€STR Overnight", v.ester_rate != null ? `${v.ester_rate.toFixed(2)}%` : "—", "ECB SDMX"],
+      ["DE Tagesgeld Ø (Households)", v.bundesbank_tagesgeld_rate != null ? `${v.bundesbank_tagesgeld_rate.toFixed(2)}%` : "—", "Deutsche Bundesbank"],
+      ["DE Festgeld ≤1Y Ø", v.bundesbank_festgeld_1y_rate != null ? `${v.bundesbank_festgeld_1y_rate.toFixed(2)}%` : "—", "Deutsche Bundesbank"],
+      ["Eurozone 10Y AAA Yield", v.ea_10y_aaa_yield != null ? `${v.ea_10y_aaa_yield.toFixed(2)}%` : "—", "ECB SDMX"],
+      ["DE Inflation (VPI / HICP)", v.de_inflation_rate != null ? `${v.de_inflation_rate.toFixed(2)}%` : "—", m?.sources?.de_inflation_rate || "Eurostat / ECB"],
+      ["Eurozone HICP / Core", v.eurostat_hicp_ea != null ? `${v.eurostat_hicp_ea.toFixed(2)}% / ${v.eurostat_hicp_core_ea != null ? v.eurostat_hicp_core_ea.toFixed(2) + "%" : "—"}` : "—", "Eurostat"],
+      ["ECB FX (EUR/USD · EUR/CHF)", v.ecb_eur_usd != null ? `${v.ecb_eur_usd.toFixed(4)} · ${v.ecb_eur_chf != null ? v.ecb_eur_chf.toFixed(4) : "—"}` : "—", "ECB SDMX"],
+    ];
+    return html`
+      <div class="card">
+        <div class="card-head">
+          <h3 class="card-title">Macro &amp; Interest Benchmarks ${infoTip("Official rates from ECB Data Portal, Deutsche Bundesbank, Eurostat, and optional Destatis GENESIS (default refresh: 7d).")}</h3>
+          <button class="sm" ?disabled=${this._busy} @click=${() => this._callAction({ type: "finance_hub/refresh_macro" }, "Macro benchmarks refreshed.")}>Refresh Macro</button>
+        </div>
+        <div class="grid-2">
+          ${rows.map(([label, val, src]) => html`
+            <div class="row-item">
+              <span><strong>${label}</strong> <span class="sub">(${src})</span></span>
+              <strong>${val}</strong>
+            </div>
+          `)}
+        </div>
+      </div>
+    `;
+  }
+
   private async _saveEntryOptions(entryId: string, options: Record<string, unknown>, label: string) {
     const ok = await this._callAction(
       { type: "finance_hub/update_entry_options", entry_id: entryId, options },
       `${label} synced 1:1 with HA Config Flow.`,
     );
-    if (ok) this._hubMariaPw = "";
+    if (ok) {
+      this._hubMariaPw = "";
+      this._hubDestatisTok = "";
+    }
   }
 
   private _renderLiveConfigSection() {
@@ -1722,6 +1761,14 @@ export class FinTSCopilotPanel extends LitElement {
                       .value=${String(hubOpts.retention_days ?? 0)}
                       @input=${(e: Event) => (hubOpts.retention_days = Number((e.target as HTMLInputElement).value))} />
                   </div>
+                  <div class="form-grid" style="margin-top:0;">
+                    <input type="number" min="1" max="30" placeholder="Macro refresh days (default 7)"
+                      .value=${String(hubOpts.macro_scan_interval_days ?? 7)}
+                      @input=${(e: Event) => (hubOpts.macro_scan_interval_days = Number((e.target as HTMLInputElement).value))} />
+                    <input type="password" placeholder=${hub.destatis_token_set ? "Destatis token (saved — leave blank)" : "Destatis GENESIS token (optional)"}
+                      .value=${this._hubDestatisTok}
+                      @input=${(e: Event) => (this._hubDestatisTok = (e.target as HTMLInputElement).value)} />
+                  </div>
                   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
                     <button class="sm" ?disabled=${this._busy} @click=${async () => {
                       if (!this.hass) return;
@@ -1748,6 +1795,7 @@ export class FinTSCopilotPanel extends LitElement {
                       @click=${() => this._saveEntryOptions(hub.entry_id, {
                         ...hubOpts,
                         ...(this._hubMariaPw ? { mariadb_password: this._hubMariaPw } : {}),
+                        ...(this._hubDestatisTok ? { destatis_api_token: this._hubDestatisTok } : {}),
                       }, "Hub options")}>Save Hub Settings</button>
                   </div>
                   ${this._mariaTestMsg ? html`<div class="sub">${this._mariaTestMsg}</div>` : nothing}

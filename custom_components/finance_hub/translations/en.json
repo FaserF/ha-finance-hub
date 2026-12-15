@@ -198,7 +198,9 @@
           "mariadb_database": "MariaDB database",
           "mariadb_user": "MariaDB username",
           "mariadb_password": "MariaDB password (leave blank to keep existing)",
-          "retention_days": "History retention in days (0 = unlimited with MariaDB)"
+          "retention_days": "History retention in days (0 = unlimited with MariaDB)",
+          "macro_scan_interval_days": "Macro & interest rate refresh interval in days (default 7)",
+          "destatis_api_token": "Destatis GENESIS API token or user:password (optional)"
         }
       }
     }

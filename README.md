@@ -53,6 +53,7 @@ A unified, privacy-focused Home Assistant **Finance & Banking Hub** (`finance_hu
 - **Privacy & Security**: IBANs are masked (`DE89 **** **** **** **12 34`), credentials scrubbed from diagnostics/logs, and live Alpaca orders gated by an explicit `confirm_live: true` guard.
 - **Recommended MariaDB Persistence (`core_mariadb`)**: Recommended for large datasets, many banks/brokers, and **unlimited historical retention** (`retention_days = 0`). Persists all transactions, daily snapshots, positions, manual accounts, budgets, category rules, X-Ray cache, MoneyManager data, and all provider offline caches/tokens (`fints_kv_store`) with automatic startup hydration.
 - **Live 1:1 Config Flow ↔ Web UI Sync**: Every Hub and per-connection setting can be viewed and edited live in both Home Assistant's Options Flow and the Web UI (`Accounts & Import` → `Live Settings`).
+- **Official Macroeconomic & Interest Rate Benchmarks**: Curated 7-day cached (configurable `1`–`30` days) indicators from **ECB Data Portal (SDMX 2.1)**, **Deutsche Bundesbank SDMX API**, **Eurostat Dissemination API**, and optional **Destatis GENESIS** (ECB Leitzins, EURIBOR 3M/12M, €STR, DE Tagesgeld/Festgeld Ø, 10Y AAA Yield, DE/EA Inflation & Core, EUR/USD & EUR/CHF).
 
 ---
 
@@ -290,3 +291,7 @@ action:
 
 - **[Home Assistant Core `fints`](https://www.home-assistant.io/integrations/fints/)** — Original Home Assistant FinTS 3.0 / HBCI integration concept.
 - **[SurfHost/ha-enablebanking](https://github.com/SurfHost/ha-enablebanking)** — Basis and inspiration for the PSD2 / Open Banking (Enable Banking) integration, RS256 JWT authentication, ASPSP consent flow, and `ITAV > CLBD` balance priority logic.
+- **[ECB Data Portal (SDMX 2.1 REST API)](https://data.ecb.europa.eu/)** — Official ECB key policy interest rates (`DFR`, `MRR`, `MLF`), EURIBOR, €STR, Eurozone AAA 10Y yields, HICP, and daily reference exchange rates (`EXR`).
+- **[Deutsche Bundesbank SDMX API](https://api.statistiken.bundesbank.de/)** — Official German household MFI deposit interest rate statistics (`BBIM1`: *Tagesgeld Ø* & *Festgeld ≤1J Ø*).
+- **[Eurostat Dissemination API](https://ec.europa.eu/eurostat/web/main/data/web-services)** — Official European & German HICP and Core HICP inflation series (`prc_hicp_minr`).
+- **[Statistisches Bundesamt (Destatis / GENESIS)](https://genesis.destatis.de/)** — Optional official German national Consumer Price Index (*Verbraucherpreisindex*, `61111-0001`).

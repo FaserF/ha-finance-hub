@@ -14,10 +14,12 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from .analytics import compute_cashflow_analytics
 from .const import (
     CONF_CONNECTION_TYPE,
+    CONF_DESTATIS_API_TOKEN,
     CONF_DISCOVER_TRADEREPUBLIC,
     CONF_DISCOVER_TRADING212,
     CONF_INFLATION_MODE,
     CONF_INFLATION_RATE,
+    CONF_MACRO_SCAN_INTERVAL_DAYS,
     CONF_MARIADB_DATABASE,
     CONF_MARIADB_ENABLED,
     CONF_MARIADB_HOST,
@@ -28,6 +30,7 @@ from .const import (
     CONNECTION_TYPE_HUB,
     DEFAULT_INFLATION_MODE,
     DEFAULT_INFLATION_RATE,
+    DEFAULT_MACRO_SCAN_INTERVAL_DAYS,
     DEFAULT_MARIADB_DATABASE,
     DEFAULT_MARIADB_HOST,
     DEFAULT_MARIADB_PORT,
@@ -38,6 +41,7 @@ from .const import (
 from .dedup import deduplicate_transactions
 from .discovery import discover_external_brokers
 from .history_store import FinTSHistoryStore
+from .macro_client import MacroDataClient
 from .mariadb_sync import async_load_history_from_mariadb, async_sync_mariadb
 from .moneymanager_sync import (
     compute_multi_year_summary,
@@ -102,6 +106,7 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         self.history_store = FinTSHistoryStore(hass, "portfolio_hub")
         self.xray_engine = FinTSXRayEngine(hass)
+        self.macro_client = MacroDataClient(hass)
         self._mariadb_hydrated = False
 
     def _get_bank_coordinators(self) -> list[tuple[str, Any]]:
@@ -172,6 +177,20 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return manual_rate, "manual"
         return await self._async_get_cached_ecb_rate(
             "inflation_cache", ECB_DE_HICP_URL, "ECB (DE HICP)", manual_rate
+        )
+
+    async def async_refresh_macro(self, *, force: bool = False) -> dict[str, Any]:
+        """Fetch or return cached macroeconomic indicators from ECB/Bundesbank/Eurostat/Destatis."""
+        options = self._get_hub_options()
+        refresh_days = int(
+            options.get(CONF_MACRO_SCAN_INTERVAL_DAYS, DEFAULT_MACRO_SCAN_INTERVAL_DAYS)
+            or DEFAULT_MACRO_SCAN_INTERVAL_DAYS
+        )
+        destatis_token = str(options.get(CONF_DESTATIS_API_TOKEN, "") or "")
+        return await self.macro_client.async_get_macro_data(
+            refresh_days=refresh_days,
+            destatis_token=destatis_token,
+            force_refresh=force,
         )
 
     async def _async_get_ecb_deposit_rate(self) -> float:
@@ -332,8 +351,26 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             include_trading212=bool(options.get(CONF_DISCOVER_TRADING212, True)),
         )
 
-        inflation_rate, inflation_source = await self._async_get_inflation_rate(options)
-        ecb_deposit_rate = await self._async_get_ecb_deposit_rate()
+        macro_data = await self.async_refresh_macro(force=False)
+        macro_vals = macro_data.get("values") or {}
+        macro_sources = macro_data.get("sources") or {}
+
+        if (
+            options.get(CONF_INFLATION_MODE, DEFAULT_INFLATION_MODE) == "auto"
+            and macro_vals.get("de_inflation_rate") is not None
+        ):
+            inflation_rate = float(macro_vals["de_inflation_rate"])
+            inflation_source = str(
+                macro_sources.get("de_inflation_rate") or "Eurostat/ECB (DE HICP)"
+            )
+        else:
+            inflation_rate, inflation_source = await self._async_get_inflation_rate(options)
+
+        ecb_deposit_rate = (
+            float(macro_vals["ecb_deposit_rate"])
+            if macro_vals.get("ecb_deposit_rate") is not None
+            else await self._async_get_ecb_deposit_rate()
+        )
         portfolio = compute_portfolio_analytics(
             fints_accounts=merged_accounts,
             fints_holdings_accounts=merged_holdings,
@@ -343,6 +380,12 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             inflation_rate=inflation_rate,
             ecb_deposit_rate=ecb_deposit_rate,
         )
+        if macro_vals.get("bundesbank_tagesgeld_rate") is not None:
+            bbk_tg = round(float(macro_vals["bundesbank_tagesgeld_rate"]), 2)
+            portfolio["bundesbank_tagesgeld_rate"] = bbk_tg
+            portfolio["tagesgeld_spread_vs_bundesbank"] = round(
+                float(portfolio.get("weighted_cash_interest_rate") or 0.0) - bbk_tg, 2
+            )
 
         materialize_recurring_transactions(self.history_store, dry_run=False)
         all_txs = deduplicate_transactions(
@@ -465,6 +508,7 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "manual_accounts": dict(self.history_store.data.get("manual_accounts", {})),
             "snapshots_30d": self.history_store.get_recent_snapshots(30),
             "inflation_source": inflation_source,
+            "macro": macro_data,
             "transactions": all_txs,
             "own_ibans": sorted(own_ibans),
             "own_names": sorted(own_names),

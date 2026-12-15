@@ -22,6 +22,7 @@ from .hub_coordinator import (
     HUB_ENTITIES_ADDED_KEY,
     FinTSPortfolioHubCoordinator,
 )
+from .macro_client import build_macro_sensor_descriptions
 
 
 def get_portfolio_hub_device_info(
@@ -567,7 +568,10 @@ def build_analytics_sensors(
     domain_data[HUB_ENTITIES_ADDED_KEY] = True
     entities: list[SensorEntity] = [
         FinTSAnalyticsSensor(hub_coord, version, desc)
-        for desc in ANALYTICS_SENSOR_DESCRIPTIONS
+        for desc in (
+            *ANALYTICS_SENSOR_DESCRIPTIONS,
+            *build_macro_sensor_descriptions(FinTSAnalyticsSensorDescription),
+        )
     ]
     entities.extend(
         [
