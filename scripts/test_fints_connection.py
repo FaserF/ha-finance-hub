@@ -100,7 +100,9 @@ def main() -> None:
         print(f"[AUTH ERROR] Invalid credentials or PIN ({type(err).__name__})")
         sys.exit(2)
     except FinTSSCARequiredError as err:
-        print(f"[SCA REQUIRED] Two-step TAN authentication required ({type(err).__name__})")
+        print(
+            f"[SCA REQUIRED] Two-step TAN authentication required ({type(err).__name__})"
+        )
         sys.exit(3)
     except FinTSConnectionError as err:
         print(f"[CONNECTION ERROR] Failed to connect to server: {err}")

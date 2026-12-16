@@ -231,9 +231,7 @@ class HubStore:
                         lambda: _kv_save_sync(cfg, self.key, serialized)
                     )
                 except Exception as err:  # noqa: BLE001
-                    _LOGGER.debug(
-                        "MariaDB KV backfill failed (%s)", type(err).__name__
-                    )
+                    _LOGGER.debug("MariaDB KV backfill failed (%s)", type(err).__name__)
             else:
                 db_path = get_local_db_path(self.hass)
                 if db_path:
