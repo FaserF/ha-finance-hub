@@ -391,18 +391,29 @@ class FinTSAnalyticsSensor(
         )
 
     @property
-    def native_value(self) -> float | int | None:
+    def available(self) -> bool:
+        """Return True whenever Hub coordinator has data."""
+        return self.coordinator.data is not None
+
+    @property
+    def native_value(self) -> float | int | str | None:
         """Return the current sensor value."""
         if not self.coordinator.data:
             return None
-        return self.entity_description.value_fn(self.coordinator.data)
+        val = self.entity_description.value_fn(self.coordinator.data)
+        if val is None and self.entity_description.state_class is not None:
+            return (
+                0 if self.entity_description.native_unit_of_measurement is None else 0.0
+            )
+        return val
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Return additional analytics attributes."""
+        """Return additional analytics attributes without null values."""
         if not self.coordinator.data or not self.entity_description.attrs_fn:
             return {}
-        return self.entity_description.attrs_fn(self.coordinator.data)
+        raw = self.entity_description.attrs_fn(self.coordinator.data)
+        return {k: v for k, v in raw.items() if v is not None}
 
 
 class FinTSGranularPositionSensor(

@@ -474,41 +474,59 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 except Exception as err:
                     _LOGGER.debug("Could not update Hub device metadata: %s", err)
 
-        if options.get(CONF_MARIADB_ENABLED, False):
-            await async_sync_mariadb(
-                self.hass,
-                host=str(options.get(CONF_MARIADB_HOST, DEFAULT_MARIADB_HOST)),
-                port=int(options.get(CONF_MARIADB_PORT, DEFAULT_MARIADB_PORT)),
-                database=str(
-                    options.get(CONF_MARIADB_DATABASE, DEFAULT_MARIADB_DATABASE)
-                ),
-                user=str(options.get(CONF_MARIADB_USER, DEFAULT_MARIADB_USER)),
-                password=str(options.get(CONF_MARIADB_PASSWORD, "")),
-                portfolio=portfolio,
-                transactions=all_txs,
-                own_ibans=own_ibans,
-                own_names=own_names,
-                manual_accounts=self.history_store.data.get("manual_accounts", {}),
-                category_rules=self.history_store.data.get("category_rules", []),
-                budgets=self.history_store.data.get("budgets", {}),
-                asset_overrides=self.history_store.data.get("asset_overrides", {}),
-                inflation_cache=self.history_store.data.get("inflation_cache"),
-                retention_days=retention_days,
-            )
-        else:
-            await async_sync_local_db(
-                self.hass,
-                portfolio=portfolio,
-                transactions=all_txs,
-                own_ibans=own_ibans,
-                own_names=own_names,
-                manual_accounts=self.history_store.data.get("manual_accounts", {}),
-                category_rules=self.history_store.data.get("category_rules", []),
-                budgets=self.history_store.data.get("budgets", {}),
-                asset_overrides=self.history_store.data.get("asset_overrides", {}),
-                inflation_cache=self.history_store.data.get("inflation_cache"),
-                retention_days=retention_days,
-            )
+        async def _run_db_sync() -> None:
+            try:
+                if options.get(CONF_MARIADB_ENABLED, False):
+                    await async_sync_mariadb(
+                        self.hass,
+                        host=str(options.get(CONF_MARIADB_HOST, DEFAULT_MARIADB_HOST)),
+                        port=int(options.get(CONF_MARIADB_PORT, DEFAULT_MARIADB_PORT)),
+                        database=str(
+                            options.get(CONF_MARIADB_DATABASE, DEFAULT_MARIADB_DATABASE)
+                        ),
+                        user=str(options.get(CONF_MARIADB_USER, DEFAULT_MARIADB_USER)),
+                        password=str(options.get(CONF_MARIADB_PASSWORD, "")),
+                        portfolio=portfolio,
+                        transactions=all_txs,
+                        own_ibans=own_ibans,
+                        own_names=own_names,
+                        manual_accounts=self.history_store.data.get(
+                            "manual_accounts", {}
+                        ),
+                        category_rules=self.history_store.data.get(
+                            "category_rules", []
+                        ),
+                        budgets=self.history_store.data.get("budgets", {}),
+                        asset_overrides=self.history_store.data.get(
+                            "asset_overrides", {}
+                        ),
+                        inflation_cache=self.history_store.data.get("inflation_cache"),
+                        retention_days=retention_days,
+                    )
+                else:
+                    await async_sync_local_db(
+                        self.hass,
+                        portfolio=portfolio,
+                        transactions=all_txs,
+                        own_ibans=own_ibans,
+                        own_names=own_names,
+                        manual_accounts=self.history_store.data.get(
+                            "manual_accounts", {}
+                        ),
+                        category_rules=self.history_store.data.get(
+                            "category_rules", []
+                        ),
+                        budgets=self.history_store.data.get("budgets", {}),
+                        asset_overrides=self.history_store.data.get(
+                            "asset_overrides", {}
+                        ),
+                        inflation_cache=self.history_store.data.get("inflation_cache"),
+                        retention_days=retention_days,
+                    )
+            except Exception as err:
+                _LOGGER.warning("Background DB sync failed: %s", err)
+
+        self.hass.async_create_task(_run_db_sync(), name="finance_hub_db_sync")
 
         snapshots_365d = self.history_store.get_recent_snapshots(365)
         xray_payload = await self.xray_engine.async_compute(

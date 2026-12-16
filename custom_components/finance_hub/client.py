@@ -17,10 +17,7 @@ from fints.exceptions import (
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
-from homeassistant.helpers.update_coordinator import (
-    UpdateFailed,
-    UpdateFailedUnreachable,
-)
+from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from .const import (
     DEFAULT_FETCH_TRANSACTIONS,
@@ -119,9 +116,7 @@ class FinTSClient:
             ) from err
         except FinTSConnectionError as err:
             _LOGGER.error("FinTS connection error: %s", err)
-            raise UpdateFailedUnreachable(
-                f"Cannot connect to FinTS server: {err}"
-            ) from err
+            raise UpdateFailed(f"Cannot connect to FinTS server: {err}") from err
         except FinTSError as err:
             _LOGGER.error("FinTS error during setup verification: %s", err)
             raise UpdateFailed(f"FinTS error: {err}") from err
@@ -471,9 +466,7 @@ class FinTSClient:
             }
         except FinTSConnectionError as err:
             _LOGGER.error("FinTS connection error: %s", err)
-            raise UpdateFailedUnreachable(
-                f"FinTS server connection error: {err}"
-            ) from err
+            raise UpdateFailed(f"FinTS server connection error: {err}") from err
         except FinTSError as err:
             detail = f"{err} ({err.__cause__})" if err.__cause__ else str(err)
             _LOGGER.error("FinTS library error: %s", detail)

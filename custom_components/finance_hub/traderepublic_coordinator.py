@@ -14,7 +14,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import (
     DataUpdateCoordinator,
-    UpdateFailedUnreachable,
+    UpdateFailed,
 )
 
 from .const import (
@@ -27,6 +27,7 @@ from .const import (
     DEFAULT_TR_SCAN_INTERVAL,
     DOMAIN,
     MIN_TR_SCAN_INTERVAL,
+    TR_STARTUP_CACHE_GRACE_SECONDS,
 )
 from .mariadb_kv import HubStore
 from .traderepublic_api import (
@@ -92,7 +93,8 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             and not self._has_fetched_live
             and self._last_success is not None
             and self.data
-            and (datetime.now(UTC) - self._last_success) < timedelta(minutes=2)
+            and (datetime.now(UTC) - self._last_success)
+            < timedelta(seconds=TR_STARTUP_CACHE_GRACE_SECONDS)
             and (
                 self.data.get("net_value", 0.0) > 0.0
                 or self.data.get("available_cash", 0.0) > 0.0
@@ -159,40 +161,53 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 await self.store.async_save(data)
                 return data
             except InvalidAuthError as err:
-                if keeper is not None:
-                    with contextlib.suppress(Exception):
-                        if await keeper.async_rotate_now(force=True):
-                            await client.close()
-                            client = TradeRepublicAPIClient(
-                                self.phone_number,
-                                pin,
-                                session_token=keeper.session_token,
-                            )
-                            await client.connect()
-                            if await client.verify_session():
-                                if keeper is not None:
-                                    keeper.last_ok = True
-                                interest = float(
-                                    self.config_entry.options.get(
+                if keeper is not None and keeper.refresh_token:
+                    try:
+                        rotated = await keeper.async_rotate_now(force=True)
+                    except CannotConnectError as conn_err:
+                        self._consecutive_failures += 1
+                        wait_min = min(60, 5 * (2 ** (self._consecutive_failures - 1)))
+                        self._backoff_until = datetime.now(UTC) + timedelta(
+                            minutes=wait_min
+                        )
+                        if self.data:
+                            return self.data
+                        raise UpdateFailed(
+                            f"Trade Republic refresh temporarily unavailable: {conn_err}"
+                        ) from conn_err
+                    except InvalidAuthError:
+                        rotated = False
+                    if rotated:
+                        await client.close()
+                        client = TradeRepublicAPIClient(
+                            self.phone_number,
+                            pin,
+                            session_token=keeper.session_token,
+                        )
+                        await client.connect()
+                        if await client.verify_session():
+                            keeper.last_ok = True
+                            interest = float(
+                                self.config_entry.options.get(
+                                    CONF_TR_INTEREST_RATE,
+                                    self.config_entry.data.get(
                                         CONF_TR_INTEREST_RATE,
-                                        self.config_entry.data.get(
-                                            CONF_TR_INTEREST_RATE,
-                                            DEFAULT_TR_INTEREST_RATE,
-                                        ),
-                                    )
+                                        DEFAULT_TR_INTEREST_RATE,
+                                    ),
                                 )
-                                data = await client.fetch_portfolio_data(
-                                    interest_rate=interest,
-                                    include_positions=True,
-                                    include_timeline=True,
-                                )
-                                self._consecutive_failures = 0
-                                self._backoff_until = None
-                                self._last_success = datetime.now(UTC)
-                                self._has_fetched_live = True
-                                data["last_success"] = self._last_success.isoformat()
-                                await self.store.async_save(data)
-                                return data
+                            )
+                            data = await client.fetch_portfolio_data(
+                                interest_rate=interest,
+                                include_positions=True,
+                                include_timeline=True,
+                            )
+                            self._consecutive_failures = 0
+                            self._backoff_until = None
+                            self._last_success = datetime.now(UTC)
+                            self._has_fetched_live = True
+                            data["last_success"] = self._last_success.isoformat()
+                            await self.store.async_save(data)
+                            return data
                 _LOGGER.warning(
                     "Trade Republic authentication failed (%s). Re-authentication required.",
                     err,
@@ -230,7 +245,7 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self._backoff_until = datetime.now(UTC) + timedelta(minutes=wait_min)
                 if self.data:
                     return self.data
-                raise UpdateFailedUnreachable(
+                raise UpdateFailed(
                     f"Error communicating with Trade Republic: {err}"
                 ) from err
             finally:
