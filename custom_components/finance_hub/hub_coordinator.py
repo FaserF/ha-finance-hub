@@ -60,7 +60,8 @@ from .plus_features import (
     compute_yield_and_tax_summary,
 )
 from .portfolio import compute_portfolio_analytics
-from .providers import CONNECTION_TYPE_MONEYMANAGER
+from .provider_cache import ProviderCacheManager, repair_corrupted_snapshots
+from .providers import CONNECTION_TYPE_FINANZFLUSS, CONNECTION_TYPE_MONEYMANAGER
 from .providers.moneymanager import (
     extract_moneymanager_accounts,
     extract_moneymanager_transactions,
@@ -251,6 +252,8 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     if r.get("pattern") not in existing_pats:
                         self.history_store.data["category_rules"].append(r)
 
+        cache_mgr = ProviderCacheManager(self.history_store.data)
+        repair_corrupted_snapshots(self.history_store.data.setdefault("snapshots", {}))
         bank_coords = self._get_bank_coordinators()
         excluded_ids: set[str] = set(options.get("excluded_fints_entries") or [])
 
@@ -283,16 +286,18 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         for entry_id, coord in bank_coords:
             if entry_id in excluded_ids:
                 continue
-            if not coord.data:
-                continue
             coord_entry = getattr(coord, "entry", None) or getattr(
                 coord, "config_entry", None
             )
             entry_title = (
                 getattr(coord_entry, "title", None) if coord_entry is not None else None
             )
+            bank_label = str(entry_title or getattr(coord, "connection_type", None) or entry_id)
+            coord_data = cache_mgr.resolve_fints_entry(entry_id, bank_label, coord)
+            if not coord_data:
+                continue
             bank_name = str(
-                coord.data.get("bank_name")
+                coord_data.get("bank_name")
                 or entry_title
                 or getattr(coord, "connection_type", None)
                 or "Finance Hub"
@@ -303,7 +308,7 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     **(coord_entry.data.get("account_names") or {}),
                     **(coord_entry.options.get("account_names") or {}),
                 }
-            raw_accounts = coord.data.get("accounts")
+            raw_accounts = coord_data.get("accounts")
             if isinstance(raw_accounts, dict):
                 acc_items = list(raw_accounts.items())
             elif isinstance(raw_accounts, list):
@@ -344,7 +349,7 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     self.history_store.upsert_transactions(
                         iban or acc_key, txs, source="fints"
                     )
-            raw_holdings = coord.data.get("holdings_accounts")
+            raw_holdings = coord_data.get("holdings_accounts")
             if isinstance(raw_holdings, dict):
                 for dep_key, dep in raw_holdings.items():
                     if isinstance(dep, dict):
@@ -358,10 +363,12 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if m_iban:
                 own_ibans.add(m_iban)
 
-        external_data = discover_external_brokers(
-            self.hass,
-            include_traderepublic=bool(options.get(CONF_DISCOVER_TRADEREPUBLIC, True)),
-            include_trading212=bool(options.get(CONF_DISCOVER_TRADING212, True)),
+        external_data = cache_mgr.resolve_external_brokers(
+            discover_external_brokers(
+                self.hass,
+                include_traderepublic=bool(options.get(CONF_DISCOVER_TRADEREPUBLIC, True)),
+                include_trading212=bool(options.get(CONF_DISCOVER_TRADING212, True)),
+            )
         )
 
         macro_data = await self.async_refresh_macro(force=False)
@@ -426,23 +433,32 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.history_store.data.get("recurring_rules") or []
         )
 
-        ff_backfill = bool(options.get(CONF_FF_BACKFILL_ENABLED, False))
+        has_ff = any(
+            getattr(c, "connection_type", None) == CONNECTION_TYPE_FINANZFLUSS
+            for eid, c in domain_data.items()
+            if not str(eid).startswith("_")
+        )
+        ff_backfill = bool(options.get(CONF_FF_BACKFILL_ENABLED, has_ff))
         merge_backfill_monthly_series(
             analytics,
             self.hass,
             ff_backfill_enabled=ff_backfill,
         )
 
-        self.history_store.record_daily_snapshot(
-            {
-                "net_worth": portfolio["total_net_worth"],
-                "total_cash": portfolio["total_cash"],
-                "total_depot": portfolio["total_depot"],
-                "etfs_total": portfolio["etfs_total"],
-                "stocks_total": portfolio["stocks_total"],
-                "crypto_total": portfolio["crypto_total"],
-            }
-        )
+        if cache_mgr.should_record_snapshot(
+            self.history_store.data.get("snapshots", {}),
+            float(portfolio["total_net_worth"]),
+        ):
+            self.history_store.record_daily_snapshot(
+                {
+                    "net_worth": portfolio["total_net_worth"],
+                    "total_cash": portfolio["total_cash"],
+                    "total_depot": portfolio["total_depot"],
+                    "etfs_total": portfolio["etfs_total"],
+                    "stocks_total": portfolio["stocks_total"],
+                    "crypto_total": portfolio["crypto_total"],
+                }
+            )
         backfill_historical_snapshots(
             self.hass,
             self.history_store,
@@ -526,7 +542,7 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             except Exception as err:
                 _LOGGER.warning("Background DB sync failed: %s", err)
 
-        self.hass.async_create_task(_run_db_sync(), name="finance_hub_db_sync")
+        self.hass.async_create_background_task(_run_db_sync(), name="finance_hub_db_sync")
 
         snapshots_365d = self.history_store.get_recent_snapshots(365)
         xray_payload = await self.xray_engine.async_compute(
@@ -581,6 +597,7 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "transactions": all_txs,
             "own_ibans": sorted(own_ibans),
             "own_names": sorted(own_names),
+            "degraded_providers": cache_mgr.degraded_providers,
         }
         self.async_set_updated_data(payload)
         return payload

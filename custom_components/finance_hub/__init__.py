@@ -225,10 +225,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         domain_data[HUB_COORDINATOR_KEY] = FinTSPortfolioHubCoordinator(hass)
     hub_coord: FinTSPortfolioHubCoordinator = domain_data[HUB_COORDINATOR_KEY]
 
-    hass.async_create_task(async_migrate_legacy_integrations(hass))
+    entry.async_create_background_task(
+        hass, async_migrate_legacy_integrations(hass), f"{DOMAIN}_legacy_migration"
+    )
     if not domain_data.get(_MARKETPLACE_CHECKED_KEY):
         domain_data[_MARKETPLACE_CHECKED_KEY] = True
-        hass.async_create_task(async_ensure_marketplace_repo(hass))
+        entry.async_create_background_task(
+            hass, async_ensure_marketplace_repo(hass), f"{DOMAIN}_marketplace_check"
+        )
 
     if entry.data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_HUB:
         # Consolidate any legacy/duplicate portfolio_hub devices & entities onto the standalone Hub entry
@@ -309,13 +313,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 )
         ff_coord = FinanzflussCoordinator(hass, entry)
         await ff_coord.async_load_cache()
-        try:
-            await ff_coord.async_config_entry_first_refresh()
-        except (ConfigEntryAuthFailed, UpdateFailed):
-            if entry.options.get("keep_cached_on_unavailable", True) and ff_coord.data:
-                ff_coord.data["stale"] = True
-            else:
-                raise
+        if ff_coord.data:
+            entry.async_create_background_task(
+                hass, ff_coord.async_refresh(), f"{DOMAIN}_ff_first_refresh_{entry.entry_id}"
+            )
+        else:
+            try:
+                await ff_coord.async_config_entry_first_refresh()
+            except (ConfigEntryAuthFailed, UpdateFailed):
+                if entry.options.get("keep_cached_on_unavailable", True) and ff_coord.data:
+                    ff_coord.data["stale"] = True
+                else:
+                    raise
         domain_data[entry.entry_id] = ff_coord
     elif ctype == CONNECTION_TYPE_MONEYMANAGER:
         mm_coord = MoneyManagerCoordinator(hass, entry)
@@ -348,58 +357,66 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 device_id=tr_device_id,
             )
             await keeper.async_load_tokens()
-            if keeper.refresh_token:
-                try:
-                    await keeper.async_rotate_now()
-                except Exception as err:  # noqa: BLE001
-                    _LOGGER.warning("TR startup token rotation deferred: %s", err)
             domain_data[f"{entry.entry_id}_tr_keeper"] = keeper
             entry.async_on_unload(keeper.async_stop)
-        try:
-            await tr_coord.async_config_entry_first_refresh()
-        except (ConfigEntryAuthFailed, UpdateFailed) as err:
-            if entry.options.get("keep_cached_on_unavailable", True) and tr_coord.data:
-                _LOGGER.warning(
-                    "Trade Republic initial refresh failed (%s); keeping cached portfolio data",
-                    err,
-                )
-                tr_coord.data["stale"] = True
-                if isinstance(err, ConfigEntryAuthFailed):
-                    entry.async_start_reauth(hass)
-            else:
-                raise
+        if tr_coord.data:
+            entry.async_create_background_task(
+                hass, tr_coord.async_refresh(), f"{DOMAIN}_tr_first_refresh_{entry.entry_id}"
+            )
+        else:
+            try:
+                await tr_coord.async_config_entry_first_refresh()
+            except (ConfigEntryAuthFailed, UpdateFailed) as err:
+                if entry.options.get("keep_cached_on_unavailable", True) and tr_coord.data:
+                    _LOGGER.warning(
+                        "Trade Republic initial refresh failed (%s); keeping cached portfolio data",
+                        err,
+                    )
+                    tr_coord.data["stale"] = True
+                    if isinstance(err, ConfigEntryAuthFailed):
+                        entry.async_start_reauth(hass)
+                else:
+                    raise
         domain_data[entry.entry_id] = tr_coord
         if keeper is not None:
             keeper.start()
     else:
         coordinator = FinTSDataUpdateCoordinator(hass, entry)
         if not await coordinator.async_try_load_psd2_cache():
-            try:
-                await coordinator.async_config_entry_first_refresh()
-            except (ConfigEntryAuthFailed, UpdateFailed) as err:
-                if (
-                    entry.options.get("keep_cached_on_unavailable", True)
-                    and coordinator.data
-                ):
-                    _LOGGER.warning(
-                        "Bank initial refresh failed (%s); keeping cached data", err
-                    )
-                    coordinator.data["stale"] = True
-                else:
-                    raise
+            if entry.options.get("keep_cached_on_unavailable", True):
+                entry.async_create_background_task(
+                    hass,
+                    coordinator.async_refresh(),
+                    f"{DOMAIN}_fints_first_refresh_{entry.entry_id}",
+                )
+            else:
+                try:
+                    await coordinator.async_config_entry_first_refresh()
+                except (ConfigEntryAuthFailed, UpdateFailed) as err:
+                    if coordinator.data:
+                        _LOGGER.warning(
+                            "Bank initial refresh failed (%s); keeping cached data", err
+                        )
+                        coordinator.data["stale"] = True
+                    else:
+                        raise
         domain_data[entry.entry_id] = coordinator
 
-    await hub_coord.async_recompute()
+    entry.async_create_background_task(
+        hass, hub_coord.async_recompute(), f"{DOMAIN}_hub_recompute_{entry.entry_id}"
+    )
 
     # Ensure standalone Wealth & Portfolio Hub entry exists once across all banks
     if not any(
         e.data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_HUB
         for e in hass.config_entries.async_entries(DOMAIN)
     ):
-        hass.async_create_task(
+        entry.async_create_background_task(
+            hass,
             hass.config_entries.flow.async_init(
                 DOMAIN, context={"source": "hub"}, data={}
-            )
+            ),
+            f"{DOMAIN}_init_hub",
         )
 
     await async_setup_services(hass)
