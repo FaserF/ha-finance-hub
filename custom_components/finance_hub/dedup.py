@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from datetime import date
 from typing import Any
 
 SOURCE_PRIORITY: dict[str, int] = {
@@ -180,6 +181,7 @@ def deduplicate_transactions(
     """Deduplicate transactions across sources (FinTS > PSD2 > Import > MoneyManager) and flag PayPal pass-throughs."""
     primary_sigs: list[tuple[str, float]] = []
     primary_by_bank: list[tuple[str, str, float, str]] = []
+    non_mm_by_ord: dict[int, list[tuple[bool, float, str, dict[str, Any]]]] = {}
     seen_ids: set[str] = set()
     kept: list[dict[str, Any]] = []
 
@@ -211,34 +213,30 @@ def deduplicate_transactions(
             mm_pay = str(tx.get("payment_method") or tx.get("account_id") or "").lower()
             is_mm_paypal = "paypal" in mm_pay
             matched_primary: dict[str, Any] | None = None
-            ordered_cands = sorted(
-                kept,
-                key=lambda c: (
-                    0
-                    if is_mm_paypal
-                    and (
-                        "paypal" in str(c.get("account_id") or "").lower()
-                        or "paypal" in str(c.get("bank_name") or "").lower()
-                    )
-                    else 1
-                ),
-            )
-            for cand in ordered_cands:
-                if str(cand.get("source") or "").lower() == "moneymanager":
-                    continue
-                c_dt = str(cand.get("date") or "")[:10]
-                c_amt = round(float(cand.get("amount") or 0.0), 2)
-                if not c_dt:
-                    continue
-                dd = abs(_date_diff_days(c_dt, date_str))
-                if abs(c_amt - amt) <= 0.01 and dd <= 2:
-                    matched_primary = cand
-                    break
-                if abs(c_amt - amt) <= 0.50 and dd <= 4 and mm_tokens:
-                    c_txt = f"{cand.get('applicant_name', '')} {cand.get('purpose', '')}".lower()
-                    if any(tok in c_txt for tok in mm_tokens):
+            try:
+                target_ord = date.fromisoformat(date_str).toordinal()
+            except ValueError:
+                target_ord = None
+
+            if target_ord is not None:
+                window_cands: list[tuple[int, float, str, dict[str, Any]]] = []
+                for d_ord in range(target_ord - 4, target_ord + 5):
+                    for is_pp, c_amt, c_txt, cand in non_mm_by_ord.get(d_ord, ()):
+                        pp_rank = 0 if (is_mm_paypal and is_pp) else 1
+                        window_cands.append((pp_rank, c_amt, c_txt, cand))
+                if is_mm_paypal and len(window_cands) > 1:
+                    window_cands.sort(key=lambda item: item[0])
+
+                for _, c_amt, c_txt, cand in window_cands:
+                    c_dt = str(cand.get("date") or "")[:10]
+                    dd = abs(_date_diff_days(c_dt, date_str))
+                    if abs(c_amt - amt) <= 0.01 and dd <= 2:
                         matched_primary = cand
                         break
+                    if abs(c_amt - amt) <= 0.50 and dd <= 4 and mm_tokens:
+                        if any(tok in c_txt for tok in mm_tokens):
+                            matched_primary = cand
+                            break
             if matched_primary is not None:
                 c_app = str(matched_primary.get("applicant_name") or "").strip()
                 if mm_name and (not c_app or c_app.upper().startswith(("DE", "VISA"))):
@@ -275,6 +273,20 @@ def deduplicate_transactions(
         if tx_id:
             seen_ids.add(tx_id)
         kept.append(tx)
+        if src != "moneymanager" and date_str:
+            try:
+                c_ord = date.fromisoformat(date_str).toordinal()
+            except ValueError:
+                c_ord = None
+            if c_ord is not None:
+                is_pp = (
+                    "paypal" in str(tx.get("account_id") or "").lower()
+                    or "paypal" in str(tx.get("bank_name") or "").lower()
+                )
+                c_txt = (
+                    f"{tx.get('applicant_name', '')} {tx.get('purpose', '')}".lower()
+                )
+                non_mm_by_ord.setdefault(c_ord, []).append((is_pp, amt, c_txt, tx))
 
     # Flag PayPal pass-through bank debits when matching PayPal transaction exists within +-3 days
     paypal_debits: list[tuple[str, float]] = [

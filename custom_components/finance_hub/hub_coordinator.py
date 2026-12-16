@@ -292,7 +292,9 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             entry_title = (
                 getattr(coord_entry, "title", None) if coord_entry is not None else None
             )
-            bank_label = str(entry_title or getattr(coord, "connection_type", None) or entry_id)
+            bank_label = str(
+                entry_title or getattr(coord, "connection_type", None) or entry_id
+            )
             coord_data = cache_mgr.resolve_fints_entry(entry_id, bank_label, coord)
             if not coord_data:
                 continue
@@ -366,7 +368,9 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         external_data = cache_mgr.resolve_external_brokers(
             discover_external_brokers(
                 self.hass,
-                include_traderepublic=bool(options.get(CONF_DISCOVER_TRADEREPUBLIC, True)),
+                include_traderepublic=bool(
+                    options.get(CONF_DISCOVER_TRADEREPUBLIC, True)
+                ),
                 include_trading212=bool(options.get(CONF_DISCOVER_TRADING212, True)),
             )
         )
@@ -413,8 +417,9 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
 
         materialize_recurring_transactions(self.history_store, dry_run=False)
-        all_txs = deduplicate_transactions(
-            self.history_store.get_all_transactions() + mm_transactions
+        all_txs = await self.hass.async_add_executor_job(
+            deduplicate_transactions,
+            self.history_store.get_all_transactions() + mm_transactions,
         )
         analytics = compute_cashflow_analytics(
             all_txs,
@@ -542,7 +547,9 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             except Exception as err:
                 _LOGGER.warning("Background DB sync failed: %s", err)
 
-        self.hass.async_create_background_task(_run_db_sync(), name="finance_hub_db_sync")
+        self.hass.async_create_background_task(
+            _run_db_sync(), name="finance_hub_db_sync"
+        )
 
         snapshots_365d = self.history_store.get_recent_snapshots(365)
         xray_payload = await self.xray_engine.async_compute(
