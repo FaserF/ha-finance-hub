@@ -179,6 +179,9 @@
       "reauth_successful": "Reauthentication was successful.",
       "missing_parameters": "Missing required banking parameters for YAML import.",
       "invalid_auth": "Invalid bank credentials or PIN rejected by the bank."
+    },
+    "progress": {
+      "connecting": "Connecting and validating configuration..."
     }
   },
   "options": {

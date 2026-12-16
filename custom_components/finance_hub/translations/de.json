@@ -179,6 +179,9 @@
       "reauth_successful": "Die erneute Authentifizierung war erfolgreich.",
       "missing_parameters": "Erforderliche Bankparameter für den YAML-Import fehlen.",
       "invalid_auth": "Ungültige Zugangsdaten oder falsche PIN von der Bank abgewiesen."
+    },
+    "progress": {
+      "connecting": "Verbindung wird hergestellt und Konfiguration wird geprüft..."
     }
   },
   "options": {
