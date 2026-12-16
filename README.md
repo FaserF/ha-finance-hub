@@ -1,15 +1,26 @@
-<p align="center">
-  <img src="https://raw.githubusercontent.com/FaserF/ha-finance-hub/main/brand/banner.png" alt="Finance & Banking Hub Banner" width="840">
-</p>
-
-# Finance & Banking Hub for Home Assistant
+<!-- readme:header-start -->
+# ha-finance-hub
 
 <!-- ha-marketplace:exclude-start -->
-[![GitHub Release](https://img.shields.io/github/release/FaserF/ha-finance-hub.svg?style=flat-square)](https://github.com/FaserF/ha-finance-hub/releases)
-[![Downloads (Current release)](https://img.shields.io/github/downloads/FaserF/ha-finance-hub/latest/finance_hub.zip?label=Downloads%20(Current%20release)&style=flat-square)](https://github.com/FaserF/ha-finance-hub/releases)
+[![CI](https://github.com/FaserF/ha-finance-hub/actions/workflows/ci.yml/badge.svg)](https://github.com/FaserF/ha-finance-hub/actions/workflows/ci.yml)
+[![Downloads (Current release)](https://img.shields.io/github/downloads/FaserF/ha-finance-hub/latest/fints.zip?label=Downloads%20(Current%20release)&style=flat-square)](https://github.com/FaserF/ha-finance-hub/releases)
+[![GitHub Release](https://img.shields.io/github/v/release/FaserF/ha-finance-hub?style=flat-square)](https://github.com/FaserF/ha-finance-hub/releases)
 [![License](https://img.shields.io/github/license/FaserF/ha-finance-hub.svg?style=flat-square)](LICENSE)
-[![Home Assistant Marketplace (fka HACS)](https://img.shields.io/badge/Home_Assistant-Marketplace-41BDF5.svg?style=flat-square&logo=homeassistant&logoColor=white)](https://www.home-assistant.io)
-[![CI Orchestrator](https://github.com/FaserF/ha-finance-hub/actions/workflows/ci-orchestrator.yml/badge.svg)](https://github.com/FaserF/ha-finance-hub/actions/workflows/ci-orchestrator.yml)
+[![Home Assistant Marketplace (fka HACS)](https://img.shields.io/badge/HA-Marketplace-blue.svg?style=flat-square)](https://my.home-assistant.io/redirect/marketplace_repository/?repository=FaserF/ha-finance-hub&category=integration)
+[![Add to Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=fints)
+[![Documentation](https://img.shields.io/badge/docs-Material--MkDocs-blue.svg?style=flat-square)](https://faserf.github.io/ha-finance-hub/)
+<!-- ha-marketplace:exclude-end -->
+
+## 🧭 Quick Links
+
+| | | | |
+| :--- | :--- | :--- | :--- |
+| [📖 Docs](https://faserf.github.io/ha-finance-hub/) | [✨ Features](#-features) | [📦 Installation](#-installation) | [🐛 Issues](https://github.com/FaserF/ha-finance-hub/issues) |
+| [🛡️ Security](SECURITY.md) | [🤝 Contributing](#-contributing) | [❤️ Support](#-support-this-project) | [📄 License](#-license) |
+<!-- readme:header-end -->
+
+<!-- readme:custom-start -->
+<!-- ha-marketplace:exclude-start -->
 <!-- ha-marketplace:exclude-end -->
 
 A unified, privacy-focused Home Assistant **Finance & Banking Hub** (`finance_hub`) combining German/Austrian **FinTS 3.0 / HBCI**, European **PSD2 / Open Banking** (Enable Banking — including **PayPal**, **Klarna**, Revolut, N26, C24, Wise, bunq, Tomorrow, Qonto, SumUp & 2,500+ EU institutions), **Trade Republic** (Native v2 API + WebSocket keep-alive), **Trading 212**, **Alpaca Markets** (Paper & Live with `confirm_live` guard), and **Finanzfluss Copilot** — powered by a 5-tier dynamic cross-source deduplication engine and the **Finance Copilot** embedded UI.
@@ -94,7 +105,6 @@ Connect **PayPal**, **Klarna**, **Revolut**, **N26**, **C24 Bank**, **Wise**, **
 2. **Start the Finance & Banking Hub Setup:**
    - Click the button below (or go to **Settings → Devices & Services → Add Integration → Finance & Banking Hub**):
 
-   [![Open your Home Assistant instance and start setting up Finance & Banking Hub.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=finance_hub)
 
 3. **Select Your Provider & Upload `.pem` Key:**
    - Pick **PayPal**, **Klarna**, **Revolut**, **N26**, or **Other European Bank (PSD2)** (or type the bank name in the search box).
@@ -143,8 +153,6 @@ Connect **PayPal**, **Klarna**, **Revolut**, **N26**, **C24 Bank**, **Wise**, **
 
 ### Home Assistant Marketplace (fka HACS) (Recommended)
 
-[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=FaserF&repository=ha-finance-hub&category=integration)
-[![Open your Home Assistant instance and start setting up Finance & Banking Hub.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=finance_hub)
 
 1. Click the **Open in Marketplace** button above (or add `https://github.com/FaserF/ha-finance-hub` under **Marketplace → ⋮ → Custom repositories**, Category: **Integration**).
 2. Click **Download** and **Restart Home Assistant**.
@@ -295,3 +303,49 @@ action:
 - **[Deutsche Bundesbank SDMX API](https://api.statistiken.bundesbank.de/)** — Official German household MFI deposit interest rate statistics (`BBIM1`: *Tagesgeld Ø* & *Festgeld ≤1J Ø*).
 - **[Eurostat Dissemination API](https://ec.europa.eu/eurostat/web/main/data/web-services)** — Official European & German HICP and Core HICP inflation series (`prc_hicp_minr`).
 - **[Statistisches Bundesamt (Destatis / GENESIS)](https://genesis.destatis.de/)** — Optional official German national Consumer Price Index (*Verbraucherpreisindex*, `61111-0001`).
+<!-- readme:custom-end -->
+
+<!-- readme:install-start -->
+<!-- ha-marketplace:exclude-start -->
+## 📦 Installation
+
+### Home Assistant Marketplace (fka HACS) (Recommended)
+
+1. Open **Home Assistant Marketplace** (or **HACS**) in Home Assistant.
+2. Search for **ha-finance-hub** (or add `https://github.com/FaserF/ha-finance-hub` as a custom repository).
+3. Download the integration and restart Home Assistant.
+4. Add the integration via **Settings → Devices & Services → Add Integration** (`fints`).
+
+<!-- ha-marketplace:exclude-end -->
+<!-- readme:install-end -->
+
+<!-- readme:support-start -->
+## ❤️ Support This Project
+
+> I maintain this project in my **free time** — bug hunting, new features, and testing on real hardware. Every donation helps keep open-source projects independent and 100% free.
+
+<div align="center">
+
+[![GitHub Sponsors](https://img.shields.io/badge/Sponsor%20on-GitHub-%23EA4AAA?style=for-the-badge&logo=github-sponsors&logoColor=white)](https://github.com/sponsors/FaserF)&nbsp;&nbsp;
+[![PayPal](https://img.shields.io/badge/Donate%20via-PayPal-%2300457C?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/FaserF)
+
+</div>
+<!-- readme:support-end -->
+
+<!-- readme:footer-start -->
+## 🤖 Autonomous Agent Commands
+
+Interact with `faserf-hermes-agent[bot]` in issues and pull requests:
+
+- `@faserf-hermes-agent review` — Request an on-demand automated code review.
+- `@faserf-hermes-agent resolve` — Request autonomous investigation and bugfix PR generation.
+- `@faserf-hermes-agent help` — Display supported commands and capabilities.
+
+## 🤝 Contributing
+
+Contributions, issues, and feature requests are welcome via the [issues page](https://github.com/FaserF/ha-finance-hub/issues).
+
+## 📄 License
+
+Distributed under the [MIT License](LICENSE).
+<!-- readme:footer-end -->
