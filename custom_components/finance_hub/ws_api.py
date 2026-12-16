@@ -6,6 +6,7 @@ import base64
 import json
 import logging
 import time
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
@@ -235,15 +236,64 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
                 )
 
         snapshots = hub.history_store.get_recent_snapshots(3650)
-        raw_txs = (
-            data.get("transactions") or hub.history_store.get_all_transactions()
-        )[:200]
+        all_raw_txs = data.get("transactions") or hub.history_store.get_all_transactions()
+        own_ibans = set(data.get("own_ibans") or [])
+        own_names = set(data.get("own_names") or [])
+        custom_rules = list(hub.history_store.data.get("category_rules") or [])
+        raw_txs = all_raw_txs[:250]
         txs = enrich_transactions(
             raw_txs,
-            own_ibans=set(data.get("own_ibans") or []),
-            own_names=set(data.get("own_names") or []),
-            custom_rules=list(hub.history_store.data.get("category_rules") or []),
+            own_ibans=own_ibans,
+            own_names=own_names,
+            custom_rules=custom_rules,
         )
+        now_utc = datetime.now(UTC)
+        range_cutoffs = {
+            "1D": (now_utc - timedelta(days=1)).strftime("%Y-%m-%d"),
+            "7D": (now_utc - timedelta(days=7)).strftime("%Y-%m-%d"),
+            "30D": (now_utc - timedelta(days=30)).strftime("%Y-%m-%d"),
+            "90D": (now_utc - timedelta(days=90)).strftime("%Y-%m-%d"),
+            "YTD": f"{now_utc.year}-01-01",
+            "1Y": (now_utc - timedelta(days=365)).strftime("%Y-%m-%d"),
+            "MAX": "",
+        }
+        analytics_payload = dict(data.get("analytics") or {})
+        enriched_all = enrich_transactions(
+            all_raw_txs,
+            own_ibans=own_ibans,
+            own_names=own_names,
+            custom_rules=custom_rules,
+        )
+        cashflow_by_range: dict[str, dict[str, float]] = {}
+        for r_key, cutoff in range_cutoffs.items():
+            inc = 0.0
+            exp = 0.0
+            for t in enriched_all:
+                if t.get("is_internal"):
+                    continue
+                if cutoff and str(t.get("date") or "") < cutoff:
+                    continue
+                amt = float(t.get("amount") or 0.0)
+                if amt > 0:
+                    inc += amt
+                elif amt < 0:
+                    exp += abs(amt)
+            # Supplement with monthly_series if transaction history doesn't cover full range
+            if inc == 0.0 and exp == 0.0 and r_key in ("1Y", "MAX", "YTD"):
+                m_cutoff = cutoff[:7] if cutoff else ""
+                for m in analytics_payload.get("monthly_series") or []:
+                    ym = str(m.get("month") or "")
+                    if not m_cutoff or ym >= m_cutoff:
+                        inc += float(m.get("income") or 0.0)
+                        exp += float(m.get("expenses") or 0.0)
+            sav_pct = ((inc - exp) / inc * 100.0) if inc > 0 else 0.0
+            cashflow_by_range[r_key] = {
+                "income": round(inc, 2),
+                "expenses": round(exp, 2),
+                "net": round(inc - exp, 2),
+                "savings_rate": round(sav_pct, 1),
+            }
+        analytics_payload["cashflow_by_range"] = cashflow_by_range
         manual_accounts = [
             {
                 **acc,
@@ -256,7 +306,7 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
             msg["id"],
             {
                 "portfolio": data.get("portfolio", {}),
-                "analytics": data.get("analytics", {}),
+                "analytics": analytics_payload,
                 "xray": data.get("xray", {}),
                 "plus": data.get("plus", {}),
                 "inflation_source": data.get("inflation_source", ""),
@@ -271,6 +321,7 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
                 "connections": connections,
                 "traderepublic": tr_status,
                 "transactions": txs,
+                "degraded_providers": list(data.get("degraded_providers") or []),
                 "reviewed_tx_ids": list(
                     hub.history_store.data.get("reviewed_tx_ids") or []
                 ),

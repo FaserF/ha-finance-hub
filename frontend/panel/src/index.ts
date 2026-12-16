@@ -1,7 +1,7 @@
 import { LitElement, html, nothing, svg } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import type { CopilotSnapshot, HassLike, PositionItem, XRayDimensionItem } from "../../shared/types";
-import { fmtDate, fmtEur, fmtPct, infoTip, renderDonutChart, renderHorizontalBars, renderIncomeExpenseBars, renderNetWorthChart, renderTwrorChart, sliceSnapshots } from "./charts";
+import { fmtDate, fmtEur, fmtPct, infoTip, type NetWorthSeriesToggle, renderDonutChart, renderHorizontalBars, renderIncomeExpenseBars, renderNetWorthChart, renderTwrorChart, sliceSnapshots } from "./charts";
 import { type Lang, resolveLang, tr } from "./i18n";
 import repoMeta from "virtual:ha-repo-meta";
 import {
@@ -51,6 +51,9 @@ export class FinTSCopilotPanel extends LitElement {
   @state() private _cfg: ConfigViewState = { values: {} };
   @state() private _range: RangeId = "90D";
   @state() private _hoverIdx: number | null = null;
+  @state() private _chartSeries: NetWorthSeriesToggle = { net_worth: true, depot: false, cash: false };
+  @state() private _barRange: "12M" | "ALL" = "12M";
+  @state() private _hideDegradedBanner = false;
   @state() private _snap?: CopilotSnapshot;
   @state() private _busy = false;
   @state() private _filterOpen = false;
@@ -509,9 +512,16 @@ export class FinTSCopilotPanel extends LitElement {
     const rangeTxs = (this._snap?.transactions ?? []).filter(
       (t) => !t.is_internal && (!cutoffIso || String(t.date || "") >= cutoffIso),
     );
-    const rangeInc = rangeTxs.filter((t) => Number(t.amount || 0) > 0).reduce((s, t) => s + Number(t.amount || 0), 0);
-    const rangeExp = rangeTxs.filter((t) => Number(t.amount || 0) < 0).reduce((s, t) => s + Math.abs(Number(t.amount || 0)), 0);
-    const rangeSavingsPct = rangeInc > 0 ? ((rangeInc - rangeExp) / rangeInc) * 100 : 0;
+    const backendCf = this._snap?.analytics?.cashflow_by_range?.[this._range];
+    const rangeInc = backendCf
+      ? Number(backendCf.income || 0)
+      : rangeTxs.filter((t) => Number(t.amount || 0) > 0).reduce((s, t) => s + Number(t.amount || 0), 0);
+    const rangeExp = backendCf
+      ? Number(backendCf.expenses || 0)
+      : rangeTxs.filter((t) => Number(t.amount || 0) < 0).reduce((s, t) => s + Math.abs(Number(t.amount || 0)), 0);
+    const rangeSavingsPct = backendCf
+      ? Number(backendCf.savings_rate || 0)
+      : (rangeInc > 0 ? ((rangeInc - rangeExp) / rangeInc) * 100 : 0);
     const locale = this._locale();
     const lang = this._lang();
     const rangeLabel = spanDays > 0 && rangeTargetDays[this._range] > spanDays
@@ -545,7 +555,19 @@ export class FinTSCopilotPanel extends LitElement {
             )}
           </div>
         </div>
-        ${renderNetWorthChart(slice, this._hoverIdx, (i) => (this._hoverIdx = i))}
+        ${(this._snap?.degraded_providers?.length && !this._hideDegradedBanner)
+          ? html`
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 12px;margin-bottom:10px;border-radius:10px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.3);font-size:0.78rem;">
+                <span>⚠️ Cached fallback active for: <strong>${this._snap.degraded_providers.map((d) => d.name).join(", ")}</strong> (protecting graph from API outage)</span>
+                <button type="button" class="sm" @click=${() => (this._hideDegradedBanner = true)}>×</button>
+              </div>
+            `
+          : ""}
+        ${renderNetWorthChart(slice, this._hoverIdx, (i) => (this._hoverIdx = i), this._chartSeries, (key) => {
+          const next = { ...this._chartSeries, [key]: !this._chartSeries[key] };
+          if (!next.net_worth && !next.depot && !next.cash) next.net_worth = true;
+          this._chartSeries = next;
+        })}
       </div>
 
       <div class="grid">
@@ -1427,10 +1449,20 @@ export class FinTSCopilotPanel extends LitElement {
 
       <div class="card">
         <div class="card-head">
-          <h3 class="card-title">Einnahmen &amp; Ausgaben ${infoTip("Monthly income vs expenses bar chart across available transaction history.")}</h3>
-          <span class="sub">Kontostand: <strong>${fmtEur(this._snap?.portfolio?.total_cash, 2)}</strong></span>
+          <h3 class="card-title">Einnahmen &amp; Ausgaben ${infoTip("Monthly income vs expenses bar chart across available transaction & Finanzfluss history.")}</h3>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <div class="pills">
+              <button type="button" class="sm ${this._barRange === "12M" ? "active" : ""}" @click=${() => { this._barRange = "12M"; this._barMonthIdx = null; }}>12M</button>
+              <button type="button" class="sm ${this._barRange === "ALL" ? "active" : ""}" @click=${() => { this._barRange = "ALL"; this._barMonthIdx = null; }}>Alle (${(a?.monthly_series ?? []).length}M)</button>
+            </div>
+            <span class="sub">Kontostand: <strong>${fmtEur(this._snap?.portfolio?.total_cash, 2)}</strong></span>
+          </div>
         </div>
-        ${renderIncomeExpenseBars(a?.monthly_series ?? [], this._barMonthIdx, (idx) => (this._barMonthIdx = idx))}
+        ${renderIncomeExpenseBars(
+          this._barRange === "12M" ? (a?.monthly_series ?? []).slice(-12) : (a?.monthly_series ?? []),
+          this._barMonthIdx,
+          (idx) => (this._barMonthIdx = idx),
+        )}
       </div>
 
       <div class="card">

@@ -359,8 +359,6 @@ def _collect_alpaca(hass: HomeAssistant) -> dict[str, Any]:
         if e.disabled_by is None
     ]
     for ent_domain, entry in native + legacy:
-        if str(entry.data.get("trading_mode") or "paper").lower() == "paper":
-            continue
         coord = _extract_coordinator(hass, ent_domain, entry)
         data = getattr(coord, "data", None) if coord is not None else None
         if not isinstance(data, dict):
@@ -427,8 +425,6 @@ def _collect_finanzfluss(hass: HomeAssistant) -> dict[str, Any]:
         if e.disabled_by is None
     ]
     for ent_domain, entry in native + legacy:
-        if str(entry.data.get("trading_mode") or "paper").lower() == "paper":
-            continue
         coord = _extract_coordinator(hass, ent_domain, entry)
         data = getattr(coord, "data", None) if coord is not None else None
         if not isinstance(data, dict):
@@ -525,6 +521,7 @@ def discover_external_brokers(
                 "cash": round(t212["cash"], 2),
                 "depot_value": round(t212["depot_value"], 2),
                 "positions_count": len(t212["positions"]),
+                "stale": any(bool(a.get("stale")) for a in t212["accounts"]),
             }
             total_cash += t212["cash"]
             total_depot += t212["depot_value"]
@@ -537,6 +534,7 @@ def discover_external_brokers(
             "cash": round(alp["cash"], 2),
             "depot_value": round(alp["depot_value"], 2),
             "positions_count": len(alp["positions"]),
+            "stale": any(bool(a.get("stale")) for a in alp["accounts"]),
         }
         total_cash += alp["cash"]
         total_depot += alp["depot_value"]
@@ -549,6 +547,7 @@ def discover_external_brokers(
             "cash": round(ff["cash"], 2),
             "depot_value": round(ff["depot_value"], 2),
             "positions_count": len(ff["positions"]),
+            "stale": any(bool(a.get("stale")) for a in ff["accounts"]),
         }
         total_cash += ff["cash"]
         total_depot += ff["depot_value"]

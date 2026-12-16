@@ -63,16 +63,24 @@ export class FinTSNetWorthCard extends LitElement {
   protected render() {
     const bank = typeof this._config.bank === "string" ? this._config.bank : "";
     const href = bank ? `/finance-hub?bank=${encodeURIComponent(bank)}` : "/finance-hub";
+    const nw = this._num("_net_worth");
+    const depot = this._num("_total_depot");
+    const cash = this._num("_total_cash");
+    const tot = Math.max(depot + cash, 1);
     return html`
       <ha-card>
         <div class="hdr">
           <span class="title-wrap">${prismIcon()} ${(this._config.title as string) || "Net Worth"}</span>
           <a class="link-pill" href=${href}>Open Copilot →</a>
         </div>
-        <div class="hero">${fmtEur(this._num("_net_worth"))}</div>
+        <div class="hero">${fmtEur(nw)}</div>
+        <div style="display:flex;height:6px;border-radius:999px;overflow:hidden;background:var(--secondary-background-color);margin-bottom:10px;">
+          <div style="width:${((depot / tot) * 100).toFixed(1)}%;background:#6366f1;"></div>
+          <div style="width:${((cash / tot) * 100).toFixed(1)}%;background:#06b6d4;"></div>
+        </div>
         <div class="grid">
-          <div class="box"><div class="k">Depot</div><div class="v">${fmtEur(this._num("_total_depot"))}</div></div>
-          <div class="box"><div class="k">Cash</div><div class="v">${fmtEur(this._num("_total_cash"))}</div></div>
+          <div class="box"><div class="k">Depot (${Math.round((depot / tot) * 100)}%)</div><div class="v">${fmtEur(depot)}</div></div>
+          <div class="box"><div class="k">Cash (${Math.round((cash / tot) * 100)}%)</div><div class="v">${fmtEur(cash)}</div></div>
         </div>
       </ha-card>
     `;

@@ -20,6 +20,8 @@ export interface SnapshotPoint {
   etfs_total?: number;
   stocks_total?: number;
   crypto_total?: number;
+  interpolated?: boolean;
+  backfilled?: boolean;
 }
 
 export interface TRStatus {
@@ -166,6 +168,7 @@ export interface CopilotSnapshot {
     categories?: Record<string, number>;
     excluded_internal_transfers?: number;
     monthly_series?: Array<{ month: string; income: number; expenses: number }>;
+    cashflow_by_range?: Record<string, { income: number; expenses: number; net: number; savings_rate: number }>;
     multi_year_summary?: Array<{ year: string; income: number; expenses: number; balance: number; savings_rate: number; tx_count: number }>;
     recurring_rules?: Array<{ id: string; name: string; tx_type: string; amount: number; cadence: string; start_date: string; category: string; account: string }>;
     bookings?: {
@@ -248,6 +251,7 @@ export interface CopilotSnapshot {
   budgets?: Record<string, number>;
   connections?: Array<{ entry_id: string; title: string; type: string; online: boolean }>;
   traderepublic?: TRStatus | null;
+  degraded_providers?: Array<{ name: string; reason: string; cached_at?: string }>;
   reviewed_tx_ids?: string[];
   transactions: Array<{
     id?: string;

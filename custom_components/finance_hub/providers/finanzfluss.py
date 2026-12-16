@@ -120,6 +120,10 @@ class FinanzflussClient:
                 if isinstance(raw_hist, list)
                 else (
                     raw_hist.get("history")
+                    or raw_hist.get("wealthHistory")
+                    or raw_hist.get("series")
+                    or raw_hist.get("chart")
+                    or raw_hist.get("items")
                     or raw_hist.get("data")
                     or raw_hist.get("points")
                     or raw_hist.get("values")
@@ -130,8 +134,16 @@ class FinanzflussClient:
                 for pt in pts:
                     if not isinstance(pt, dict):
                         continue
-                    dt = str(pt.get("date") or pt.get("timestamp") or "")[:10]
-                    val = pt.get("netWorth") or pt.get("totalValue") or pt.get("value")
+                    dt = str(pt.get("date") or pt.get("timestamp") or pt.get("day") or "")[:10]
+                    val = (
+                        pt.get("netWorth")
+                        if pt.get("netWorth") is not None
+                        else pt.get("totalValue")
+                        if pt.get("totalValue") is not None
+                        else pt.get("wealth")
+                        if pt.get("wealth") is not None
+                        else pt.get("value")
+                    )
                     if dt and val is not None:
                         history_points.append(
                             {"date": dt, "net_worth": round(float(val), 2)}

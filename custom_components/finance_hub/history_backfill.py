@@ -55,6 +55,16 @@ def _iter_provider_data(hass: HomeAssistant, conn_type: str) -> list[dict[str, A
     return out
 
 
+def _can_backfill_slot(snaps: dict[str, dict[str, Any]], ds: str) -> bool:
+    """Return True if a snapshot date is missing, zero/empty, or previously backfilled."""
+    if ds not in snaps:
+        return True
+    cur = snaps[ds]
+    if float(cur.get("net_worth") or 0.0) <= 0.0:
+        return True
+    return bool(cur.get("backfilled") or cur.get("incomplete"))
+
+
 def backfill_historical_snapshots(
     hass: HomeAssistant,
     history_store: Any,
@@ -65,7 +75,7 @@ def backfill_historical_snapshots(
     portfolio: dict[str, Any],
     ff_backfill_enabled: bool = False,
 ) -> None:
-    """Backfill missing past snapshots from MoneyManager, transactions, and optional Finanzfluss."""
+    """Backfill missing or zero past snapshots from MoneyManager, transactions, and Finanzfluss."""
     snaps: dict[str, dict[str, Any]] = history_store.data.setdefault("snapshots", {})
     cur_cash = float(portfolio.get("total_cash") or 0.0)
     cur_depot = float(portfolio.get("total_depot") or 0.0)
@@ -82,7 +92,7 @@ def backfill_historical_snapshots(
                 continue
             dt = _parse_mm_month(str(pt.get("month") or ""))
             val = float(pt.get("assetMoney") or 0.0)
-            if dt and val > 0 and dt not in snaps:
+            if dt and val > 0 and _can_backfill_slot(snaps, dt):
                 snaps[dt] = {
                     "date": dt,
                     "net_worth": round(val, 2),
@@ -91,6 +101,7 @@ def backfill_historical_snapshots(
                     "etfs_total": 0.0,
                     "stocks_total": 0.0,
                     "crypto_total": 0.0,
+                    "backfilled": True,
                 }
 
     # 2. Finanzfluss explicit wealth history points (if available)
@@ -98,7 +109,7 @@ def backfill_historical_snapshots(
         for pt in ff_data.get("history_points") or []:
             dt = str(pt.get("date") or "")[:10]
             nw = float(pt.get("net_worth") or 0.0)
-            if len(dt) == 10 and nw > 0 and dt not in snaps:
+            if len(dt) == 10 and nw > 0 and _can_backfill_slot(snaps, dt):
                 snaps[dt] = {
                     "date": dt,
                     "net_worth": round(nw, 2),
@@ -107,10 +118,11 @@ def backfill_historical_snapshots(
                     "etfs_total": float(portfolio.get("etfs_total") or 0.0),
                     "stocks_total": float(portfolio.get("stocks_total") or 0.0),
                     "crypto_total": float(portfolio.get("crypto_total") or 0.0),
+                    "backfilled": True,
                 }
 
-    # 3. Daily backwards reconstruction from stored transactions
-    if all_txs:
+    # 3. Daily backwards reconstruction from stored transactions (only when base_nw > 0)
+    if all_txs and base_nw > 0:
         daily_flow: dict[str, float] = {}
         earliest: str | None = None
         for tx in all_txs:
@@ -134,7 +146,7 @@ def backfill_historical_snapshots(
                 cur_dt = today_dt
                 while cur_dt >= start_dt:
                     ds = cur_dt.isoformat()
-                    if ds not in snaps:
+                    if _can_backfill_slot(snaps, ds):
                         snaps[ds] = {
                             "date": ds,
                             "net_worth": round(max(0.0, run_cash + cur_depot), 2),
@@ -143,18 +155,20 @@ def backfill_historical_snapshots(
                             "etfs_total": float(portfolio.get("etfs_total") or 0.0),
                             "stocks_total": float(portfolio.get("stocks_total") or 0.0),
                             "crypto_total": float(portfolio.get("crypto_total") or 0.0),
+                            "backfilled": True,
                         }
                     run_cash -= daily_flow.get(ds, 0.0)
                     cur_dt -= timedelta(days=1)
             except ValueError:
                 pass
 
-    # 4. Optional 42-month Finanzfluss cashflow_periods snapshot backfill (24h rate-limited)
-    if not ff_backfill_enabled:
+    # 4. 42-month Finanzfluss cashflow_periods snapshot backfill with daily interpolation
+    if not ff_backfill_enabled or base_nw <= 0:
         return
     now = datetime.now(UTC)
+    has_zero_gaps = any(float(v.get("net_worth") or 0.0) <= 0.0 for v in snaps.values())
     last_raw = history_store.data.get("ff_backfill_last_run")
-    if isinstance(last_raw, str):
+    if isinstance(last_raw, str) and not has_zero_gaps:
         try:
             if now - datetime.fromisoformat(last_raw) < timedelta(hours=24):
                 return
@@ -168,23 +182,53 @@ def backfill_historical_snapshots(
         return
 
     run_nw = base_nw
+    anchors: list[tuple[str, float]] = []
     for p in sorted(periods, key=lambda x: str(x.get("month") or ""), reverse=True):
         ym = str(p.get("month") or "")
         if len(ym) != 7:
             continue
         ds = f"{ym}-01"
-        if ds not in snaps:
+        anchors.append((ds, round(max(0.0, run_nw), 2)))
+        net_delta = float(p.get("income") or 0.0) - float(p.get("expenses") or 0.0)
+        run_nw -= net_delta
+
+    anchors.sort(key=lambda item: item[0])
+    for idx, (ds, nw_val) in enumerate(anchors):
+        if _can_backfill_slot(snaps, ds):
             snaps[ds] = {
                 "date": ds,
-                "net_worth": round(max(0.0, run_nw), 2),
-                "total_cash": round(cur_cash, 2),
-                "total_depot": round(max(0.0, run_nw - cur_cash), 2),
+                "net_worth": nw_val,
+                "total_cash": round(min(cur_cash, nw_val), 2),
+                "total_depot": round(max(0.0, nw_val - cur_cash), 2),
                 "etfs_total": float(portfolio.get("etfs_total") or 0.0),
                 "stocks_total": float(portfolio.get("stocks_total") or 0.0),
                 "crypto_total": float(portfolio.get("crypto_total") or 0.0),
+                "backfilled": True,
             }
-        net_delta = float(p.get("income") or 0.0) - float(p.get("expenses") or 0.0)
-        run_nw -= net_delta
+        # Interpolate daily points between consecutive monthly anchors for smooth 1Y/MAX charts
+        if idx + 1 < len(anchors):
+            next_ds, next_nw = anchors[idx + 1]
+            try:
+                d0 = datetime.fromisoformat(ds).date()
+                d1 = datetime.fromisoformat(next_ds).date()
+                span = (d1 - d0).days
+                if 1 < span <= 35:
+                    for offset in range(1, span):
+                        cur_ds = (d0 + timedelta(days=offset)).isoformat()
+                        if _can_backfill_slot(snaps, cur_ds):
+                            interp_nw = round(nw_val + (next_nw - nw_val) * (offset / span), 2)
+                            snaps[cur_ds] = {
+                                "date": cur_ds,
+                                "net_worth": interp_nw,
+                                "total_cash": round(min(cur_cash, interp_nw), 2),
+                                "total_depot": round(max(0.0, interp_nw - cur_cash), 2),
+                                "etfs_total": float(portfolio.get("etfs_total") or 0.0),
+                                "stocks_total": float(portfolio.get("stocks_total") or 0.0),
+                                "crypto_total": float(portfolio.get("crypto_total") or 0.0),
+                                "backfilled": True,
+                            }
+            except ValueError:
+                pass
     history_store.data["ff_backfill_last_run"] = now.isoformat()
 
 
