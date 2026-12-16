@@ -236,16 +236,24 @@ class TradeRepublicNativeSensor(
         )
 
     @property
+    def available(self) -> bool:
+        """Return True whenever coordinator has live or cached data."""
+        return self.coordinator.data is not None
+
+    @property
     def native_value(self) -> Any:
         if not self.coordinator.data:
             return None
-        return self.coordinator.data.get(self._key)
+        val = self.coordinator.data.get(self._key)
+        if val is None:
+            return 0 if self._key == "savings_plans_count" else 0.0
+        return val
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
         if self._key == "net_value" and self.coordinator.data:
             return {
                 "positions": list(self.coordinator.data.get("positions") or [])[:30],
-                "last_success": self.coordinator.data.get("last_success"),
+                "last_success": self.coordinator.data.get("last_success") or "Never",
             }
         return None

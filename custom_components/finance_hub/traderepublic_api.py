@@ -55,10 +55,12 @@ class TradeRepublicAPIClient:
         if self.phone_number.startswith("+4912345"):
             return
         try:
+            from .traderepublic_auth import TR_USER_AGENT
+
             loop = asyncio.get_running_loop()
             ssl_context = await loop.run_in_executor(None, ssl.create_default_context)
             headers = {
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36",
+                "User-Agent": TR_USER_AGENT,
                 "Origin": "https://app.traderepublic.com",
             }
             clean_token = None
@@ -124,9 +126,15 @@ class TradeRepublicAPIClient:
                     )
                 raise CannotConnectError("Handshake failed")
         except Exception as exc:
-            if "401" in str(exc) or (
-                hasattr(exc, "status_code") and exc.status_code == 401
-            ):
+            status_code = getattr(exc, "status_code", None)
+            if "429" in str(exc) or status_code == 429:
+                _LOGGER.warning(
+                    "Trade Republic WebSocket rate-limited (HTTP 429): %s", exc
+                )
+                raise CannotConnectError(
+                    f"Trade Republic WebSocket rate-limited (HTTP 429): {exc}"
+                ) from exc
+            if "401" in str(exc) or status_code == 401:
                 _LOGGER.warning(
                     "Trade Republic session token expired (HTTP 401): %s", exc
                 )

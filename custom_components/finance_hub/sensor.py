@@ -256,16 +256,17 @@ class FinTSTotalBalanceSensor(
         if not self.coordinator.data:
             return {}
         accounts = self.coordinator.data.get("accounts", {})
-        return {
+        raw = {
             ATTR_BANK_CODE: self.coordinator.data.get("bank_code"),
             ATTR_BANK_NAME: self.coordinator.data.get("bank_name"),
             "account_count": len(accounts),
             ATTR_LAST_UPDATE: (
                 self.coordinator.last_update.isoformat()
                 if self.coordinator.last_update
-                else None
+                else "Never"
             ),
         }
+        return {k: v for k, v in raw.items() if v is not None}
 
 
 class FinTSTotalHoldingsSensor(
@@ -313,15 +314,16 @@ class FinTSTotalHoldingsSensor(
         if not self.coordinator.data:
             return {}
         holdings_accs = self.coordinator.data.get("holdings_accounts", {})
-        return {
+        raw = {
             ATTR_BANK_NAME: self.coordinator.data.get("bank_name"),
             "depot_count": len(holdings_accs),
             ATTR_LAST_UPDATE: (
                 self.coordinator.last_update.isoformat()
                 if self.coordinator.last_update
-                else None
+                else "Never"
             ),
         }
+        return {k: v for k, v in raw.items() if v is not None}
 
 
 class FinTSNetWorthSensor(CoordinatorEntity[FinTSDataUpdateCoordinator], SensorEntity):
@@ -491,7 +493,7 @@ class FinTSAccountBalanceSensor(
             ATTR_TRANSACTION_COUNT: len(txs),
             ATTR_SCHEDULED_DEBITS_COUNT: acc.get("scheduled_debits_count", 0),
         }
-        return attrs
+        return {k: v for k, v in attrs.items() if v is not None}
 
 
 class FinTSHoldingsAccountSensor(

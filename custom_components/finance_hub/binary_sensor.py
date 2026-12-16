@@ -112,7 +112,7 @@ class FinTSConnectionBinarySensor(
         data = self.coordinator.data
         tan_required = bool(data.get("tan_required", False))
         auth = data.get("auth", {})
-        return {
+        raw = {
             "connection_type": data.get("connection_type", "fints"),
             ATTR_BANK_NAME: data.get("bank_name"),
             ATTR_BANK_CODE: data.get("bank_code"),
@@ -134,6 +134,7 @@ class FinTSConnectionBinarySensor(
             ATTR_LAST_UPDATE: (
                 self.coordinator.last_update.isoformat()
                 if self.coordinator.last_update
-                else None
+                else "Never"
             ),
         }
+        return {k: v for k, v in raw.items() if v is not None}
