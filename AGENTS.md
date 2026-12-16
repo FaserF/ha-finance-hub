@@ -1,4 +1,4 @@
-# AI Agent Reference for ha-fints
+# AI Agent Reference for ha-finance-hub
 
 ---
 
@@ -23,16 +23,16 @@ These rules apply to **every response** without exception:
 
 | Area | Path |
 |---|---|
-| Integration Entry | `custom_components/fints/__init__.py` |
-| Coordinator | `custom_components/fints/coordinator.py` |
-| FinTS Client Wrapper | `custom_components/fints/client.py` |
-| Helpers & Privacy | `custom_components/fints/helpers.py` |
-| Config & Options Flow | `custom_components/fints/config_flow.py` |
-| Sensors & Monetary | `custom_components/fints/sensor.py` |
-| Binary Sensors | `custom_components/fints/binary_sensor.py` |
-| Button | `custom_components/fints/button.py` |
-| Diagnostics & Redaction | `custom_components/fints/diagnostics.py` |
-| Services & Actions | `custom_components/fints/services.py`, `services.yaml` |
+| Integration Entry | `custom_components/finance_hub/__init__.py` |
+| Coordinator | `custom_components/finance_hub/coordinator.py` |
+| FinTS Client Wrapper | `custom_components/finance_hub/client.py` |
+| Helpers & Privacy | `custom_components/finance_hub/helpers.py` |
+| Config & Options Flow | `custom_components/finance_hub/config_flow.py` |
+| Sensors & Monetary | `custom_components/finance_hub/sensor.py` |
+| Binary Sensors | `custom_components/finance_hub/binary_sensor.py` |
+| Button | `custom_components/finance_hub/button.py` |
+| Diagnostics & Redaction | `custom_components/finance_hub/diagnostics.py` |
+| Services & Actions | `custom_components/finance_hub/services.py`, `services.yaml` |
 | Tests | `tests/` |
 | Workflows | `.github/workflows/` |
 | Scripts | `.github/scripts/` |
@@ -46,7 +46,7 @@ These rules apply to **every response** without exception:
 | Run tests | `pytest` | Root |
 | Ruff linter | `ruff check . --fix` | Root |
 | Ruff format | `ruff format .` | Root |
-| mypy linter | `mypy --config-file mypy.ini custom_components/fints` | Root |
+| mypy linter | `mypy --config-file mypy.ini custom_components/finance_hub` | Root |
 
 ---
 

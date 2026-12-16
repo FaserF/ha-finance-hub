@@ -52,6 +52,8 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._last_success: datetime | None = None
         self._force_update: bool = False
         self._has_fetched_live: bool = False
+        self._reauth_notified: bool = False
+        self._failed_token: str | None = None
         self.store: HubStore = HubStore(
             hass, 1, f"{DOMAIN}_tr_{self.phone_number.replace('+', '')}"
         )
@@ -115,6 +117,16 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 or self.config_entry.data.get("session_token")
             )
         )
+        if (
+            not self._force_update
+            and getattr(self, "_reauth_notified", False)
+            and session_token == getattr(self, "_failed_token", None)
+            and self.config_entry.options.get("keep_cached_on_unavailable", True)
+            and self.data
+        ):
+            cached = dict(self.data)
+            cached["stale"] = True
+            return cached
 
         async with fetch_lock:
             is_first = self._last_success is None
@@ -157,6 +169,8 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self._backoff_until = None
                 self._last_success = datetime.now(UTC)
                 self._has_fetched_live = True
+                self._reauth_notified = False
+                self._failed_token = None
                 data["last_success"] = self._last_success.isoformat()
                 await self.store.async_save(data)
                 return data
@@ -205,14 +219,24 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                             self._backoff_until = None
                             self._last_success = datetime.now(UTC)
                             self._has_fetched_live = True
+                            self._reauth_notified = False
+                            self._failed_token = None
                             data["last_success"] = self._last_success.isoformat()
                             await self.store.async_save(data)
                             return data
-                _LOGGER.warning(
-                    "Trade Republic authentication failed (%s). Re-authentication required.",
-                    err,
-                )
-                self.config_entry.async_start_reauth(self.hass)
+                if not getattr(self, "_reauth_notified", False):
+                    _LOGGER.warning(
+                        "Trade Republic authentication failed (%s). Re-authentication required.",
+                        err,
+                    )
+                    self.config_entry.async_start_reauth(self.hass)
+                    self._reauth_notified = True
+                else:
+                    _LOGGER.debug(
+                        "Trade Republic still awaiting re-authentication (%s).",
+                        err,
+                    )
+                self._failed_token = session_token
                 if (
                     self.config_entry.options.get("keep_cached_on_unavailable", True)
                     and self.data
@@ -224,11 +248,19 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     "Trade Republic authentication failed. Please re-authenticate."
                 ) from err
             except OTPRequiredError as err:
-                _LOGGER.warning(
-                    "Trade Republic authentication failed (%s). Re-authentication required.",
-                    err,
-                )
-                self.config_entry.async_start_reauth(self.hass)
+                if not getattr(self, "_reauth_notified", False):
+                    _LOGGER.warning(
+                        "Trade Republic authentication failed (%s). Re-authentication required.",
+                        err,
+                    )
+                    self.config_entry.async_start_reauth(self.hass)
+                    self._reauth_notified = True
+                else:
+                    _LOGGER.debug(
+                        "Trade Republic still awaiting re-authentication (%s).",
+                        err,
+                    )
+                self._failed_token = session_token
                 if (
                     self.config_entry.options.get("keep_cached_on_unavailable", True)
                     and self.data

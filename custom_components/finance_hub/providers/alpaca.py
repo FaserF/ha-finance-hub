@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import timedelta
 from typing import Any
@@ -82,10 +83,12 @@ class AlpacaClient:
         return data if isinstance(data, dict) else {}
 
     async def fetch_all(self) -> dict[str, Any]:
-        account = await self._request("GET", "/account")
-        positions = await self._request("GET", "/positions")
-        orders = await self._request("GET", "/orders?status=open")
-        clock = await self._request("GET", "/clock")
+        account, positions, orders, clock = await asyncio.gather(
+            self._request("GET", "/account"),
+            self._request("GET", "/positions"),
+            self._request("GET", "/orders?status=open"),
+            self._request("GET", "/clock"),
+        )
 
         acc = account if isinstance(account, dict) else {}
         pos = positions if isinstance(positions, list) else []
@@ -196,15 +199,18 @@ class AlpacaCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 cached["stale"] = True
                 return cached
             raise ConfigEntryAuthFailed(str(err)) from err
-        except UpdateFailed:
+        except (UpdateFailed, TimeoutError, aiohttp.ClientError) as err:
             if (
                 self.config_entry.options.get("keep_cached_on_unavailable", True)
                 and self.data
             ):
+                _LOGGER.debug("Alpaca update failed (%s); returning cached data", err)
                 cached = dict(self.data)
                 cached["stale"] = True
                 return cached
-            raise
+            if isinstance(err, UpdateFailed):
+                raise
+            raise UpdateFailed(f"Error communicating with Alpaca: {err}") from err
 
 
 ALPACA_SENSOR_SPECS: tuple[
