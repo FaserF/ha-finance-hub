@@ -47,6 +47,9 @@ async def test_config_flow_user_success(mock_hass):
         AsyncMock(return_value=[]),
     ):
         result = await flow.async_step_fints_setup(user_input)
+        assert result["type"] == "form"
+        assert result["step_id"] == "privacy"
+        result = await flow.async_step_privacy({"privacy_accepted": True})
         assert result["type"] == "create_entry"
         assert result["title"] == "FinTS 37050198 (te****er)"
         assert result["data"][CONF_BANK_CODE] == "37050198"

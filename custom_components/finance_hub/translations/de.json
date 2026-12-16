@@ -150,6 +150,13 @@
         "data": {
           "otp_code": "OTP-Code"
         }
+      },
+      "privacy": {
+        "title": "Datenverarbeitung & Datenschutz",
+        "description": "**{integration_name}** — Transparenz-Übersicht:\n\n- **Verarbeitete Daten:** {data_scope}\n- **Ziel:** {destination}\n- **Aktualisierung:** {frequency}\n- **Lokale Speicherung:** {storage}",
+        "data": {
+          "privacy_accepted": "Ich habe die Datenverarbeitung verstanden und akzeptiere sie"
+        }
       }
     },
     "error": {
@@ -164,7 +171,8 @@
       "unknown": "Unerwarteter Fehler aufgetreten. Bitte prüfen Sie die Systemprotokolle.",
       "invalid_pin": "PIN muss 4-6 Ziffern lang sein.",
       "invalid_code": "Ungültiger Bestätigungscode.",
-      "approval_pending": "Anmeldung noch nicht in der Trade Republic App bestätigt."
+      "approval_pending": "Anmeldung noch nicht in der Trade Republic App bestätigt.",
+      "privacy_required": "Bitte bestätige den Datenschutzhinweis, um fortzufahren."
     },
     "abort": {
       "already_configured": "Dieses Bankkonto bzw. dieser Benutzer ist bereits eingerichtet.",

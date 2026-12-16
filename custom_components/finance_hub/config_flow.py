@@ -22,6 +22,7 @@ from homeassistant.helpers.selector import (
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from .client import FinTSClient
+from .config_flow_base import BaseConfigFlow
 from .const import (
     CONF_BANK_CODE,
     CONF_BLZ,
@@ -74,7 +75,7 @@ class FinTSConfigFlow(
     ProvidersFlowMixin,
     TradeRepublicFlowMixin,
     EnableBankingFlowMixin,
-    config_entries.ConfigFlow,
+    BaseConfigFlow,
     domain=DOMAIN,
 ):
     """Handle a config flow for FinTS Banking & PSD2 Open Banking."""
@@ -105,7 +106,7 @@ class FinTSConfigFlow(
         """Auto-create the single standalone Wealth & Portfolio Hub entry."""
         await self.async_set_unique_id("portfolio_hub")
         self._abort_if_unique_id_configured()
-        return self.async_create_entry(
+        return await self.async_finish_with_privacy(
             title="Wealth & Portfolio Hub",
             data={CONF_CONNECTION_TYPE: CONNECTION_TYPE_HUB},
         )
@@ -377,7 +378,7 @@ class FinTSConfigFlow(
                     errors["base"] = "unknown"
                 else:
                     label = self._fints_preset_name or f"FinTS {bank_code}"
-                    return self.async_create_entry(
+                    return await self.async_finish_with_privacy(
                         title=f"{label} ({mask_login(login)})",
                         data={
                             CONF_CONNECTION_TYPE: CONNECTION_TYPE_FINTS,
@@ -446,14 +447,14 @@ class FinTSConfigFlow(
             opts = dict(raw_opts) if isinstance(raw_opts, dict) else {}
             await self.async_set_unique_id(uid)
             self._abort_if_unique_id_configured()
-            return self.async_create_entry(title=title, data=data_copy, options=opts)
+            return await self.async_finish_with_privacy(title=title, data=data_copy, options=opts)
         if import_data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_TR_NATIVE:
             phone = str(import_data.get(CONF_TR_PHONE_NUMBER) or "").strip()
             if not phone:
                 return self.async_abort(reason="missing_parameters")
             await self.async_set_unique_id(f"tr_{phone}")
             self._abort_if_unique_id_configured()
-            return self.async_create_entry(
+            return await self.async_finish_with_privacy(
                 title=f"Trade Republic ({phone})",
                 data=dict(import_data),
             )
@@ -533,9 +534,10 @@ class FinTSConfigFlow(
                 err,
             )
 
-        return self.async_create_entry(
+        return await self.async_finish_with_privacy(
             title=f"FinTS {bank_code} ({mask_login(login)})",
             data=entry_data,
+            inline_accepted=True,
         )
 
     async def async_step_reauth(

@@ -150,6 +150,13 @@
         "data": {
           "otp_code": "OTP Code"
         }
+      },
+      "privacy": {
+        "title": "Data Processing & Privacy",
+        "description": "**{integration_name}** — Transparency Summary:\n\n- **Data processed:** {data_scope}\n- **Destination:** {destination}\n- **Update frequency:** {frequency}\n- **Local storage:** {storage}",
+        "data": {
+          "privacy_accepted": "I understand and accept this data processing"
+        }
       }
     },
     "error": {
@@ -164,7 +171,8 @@
       "unknown": "An unexpected error occurred. Please check the logs.",
       "invalid_pin": "PIN must be 4-6 digits.",
       "invalid_code": "Invalid verification code.",
-      "approval_pending": "Login not yet approved in the Trade Republic app."
+      "approval_pending": "Login not yet approved in the Trade Republic app.",
+      "privacy_required": "Please confirm the data processing notice to continue."
     },
     "abort": {
       "already_configured": "This bank account / login is already configured.",
