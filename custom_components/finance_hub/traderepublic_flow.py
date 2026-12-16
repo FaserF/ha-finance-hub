@@ -22,6 +22,7 @@ from .const import (
     CONF_CONNECTION_TYPE,
     CONF_PIN,
     CONF_SCAN_INTERVAL,
+    CONF_TR_DEVICE_ID,
     CONF_TR_INTEREST_RATE,
     CONF_TR_PHONE_NUMBER,
     CONF_TR_REFRESH_TOKEN,
@@ -37,7 +38,11 @@ from .traderepublic_api import (
     OTPRequiredError,
     TradeRepublicAPIClient,
 )
-from .traderepublic_auth import async_web_login_init, async_web_login_verify
+from .traderepublic_auth import (
+    async_web_login_init,
+    async_web_login_verify,
+    generate_device_id,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -50,6 +55,7 @@ class TradeRepublicFlowMixin:
         _reauth_entry: config_entries.ConfigEntry | None
         _tr_phone: str
         _tr_pin: str
+        _tr_device_id: str
         _tr_process_id: str | None
         _tr_required_action: str
 
@@ -108,18 +114,30 @@ class TradeRepublicFlowMixin:
             self._tr_phone = str(self._reauth_entry.data.get(CONF_TR_PHONE_NUMBER, ""))
         return await self.async_step_tr_native(user_input)
 
+    def _get_or_create_tr_device_id(self) -> str:
+        """Return existing device_id from reauth entry or generate a persistent one."""
+        dev_id = getattr(self, "_tr_device_id", "")
+        if not dev_id and self._reauth_entry is not None:
+            dev_id = str(self._reauth_entry.data.get(CONF_TR_DEVICE_ID) or "")
+        if not dev_id:
+            dev_id = generate_device_id()
+        self._tr_device_id = dev_id
+        return dev_id
+
     async def _async_finish_tr_native(
         self,
         session_token: str,
         refresh_token: str = "",
     ) -> config_entries.ConfigFlowResult:
         """Persist native Trade Republic credentials for setup or reauth."""
+        device_id = self._get_or_create_tr_device_id()
         if self._reauth_entry is not None:
             new_data = {
                 **self._reauth_entry.data,
                 CONF_CONNECTION_TYPE: CONNECTION_TYPE_TR_NATIVE,
                 CONF_TR_PHONE_NUMBER: self._tr_phone,
                 CONF_TR_SESSION_TOKEN: session_token,
+                CONF_TR_DEVICE_ID: device_id,
             }
             if self._tr_pin:
                 new_data[CONF_PIN] = self._tr_pin
@@ -132,7 +150,9 @@ class TradeRepublicFlowMixin:
                 f"{self._reauth_entry.entry_id}_tr_keeper"
             )
             if keeper is not None:
-                keeper.update_tokens(session_token, refresh_token or None)
+                keeper.update_tokens(
+                    session_token, refresh_token or None, device_id=device_id
+                )
                 await keeper.async_save_tokens()
             else:
                 from .mariadb_kv import HubStore
@@ -144,6 +164,7 @@ class TradeRepublicFlowMixin:
                     {
                         CONF_TR_SESSION_TOKEN: session_token,
                         CONF_TR_REFRESH_TOKEN: refresh_token,
+                        CONF_TR_DEVICE_ID: device_id,
                     }
                 )
             await self.hass.config_entries.async_reload(self._reauth_entry.entry_id)
@@ -156,6 +177,7 @@ class TradeRepublicFlowMixin:
             CONF_TR_PHONE_NUMBER: self._tr_phone,
             CONF_PIN: self._tr_pin,
             CONF_TR_SESSION_TOKEN: session_token,
+            CONF_TR_DEVICE_ID: device_id,
             CONF_SCAN_INTERVAL: DEFAULT_TR_SCAN_INTERVAL,
             CONF_TR_INTEREST_RATE: DEFAULT_TR_INTEREST_RATE,
         }
@@ -215,7 +237,10 @@ class TradeRepublicFlowMixin:
                 elif pin:
                     try:
                         res = await async_web_login_init(
-                            async_get_clientsession(self.hass), phone, pin
+                            async_get_clientsession(self.hass),
+                            phone,
+                            pin,
+                            device_id=self._get_or_create_tr_device_id(),
                         )
                         self._tr_process_id = str(res["processId"])
                         self._tr_required_action = str(
@@ -280,6 +305,7 @@ class TradeRepublicFlowMixin:
                     async_get_clientsession(self.hass),
                     self._tr_process_id,
                     code,
+                    device_id=self._get_or_create_tr_device_id(),
                 )
                 self._tr_process_id = None
                 return await self._async_finish_tr_native(

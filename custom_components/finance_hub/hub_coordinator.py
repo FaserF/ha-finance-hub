@@ -490,10 +490,16 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         transactions=all_txs,
                         own_ibans=own_ibans,
                         own_names=own_names,
-                        manual_accounts=self.history_store.data.get("manual_accounts", {}),
-                        category_rules=self.history_store.data.get("category_rules", []),
+                        manual_accounts=self.history_store.data.get(
+                            "manual_accounts", {}
+                        ),
+                        category_rules=self.history_store.data.get(
+                            "category_rules", []
+                        ),
                         budgets=self.history_store.data.get("budgets", {}),
-                        asset_overrides=self.history_store.data.get("asset_overrides", {}),
+                        asset_overrides=self.history_store.data.get(
+                            "asset_overrides", {}
+                        ),
                         inflation_cache=self.history_store.data.get("inflation_cache"),
                         retention_days=retention_days,
                     )
@@ -504,10 +510,16 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         transactions=all_txs,
                         own_ibans=own_ibans,
                         own_names=own_names,
-                        manual_accounts=self.history_store.data.get("manual_accounts", {}),
-                        category_rules=self.history_store.data.get("category_rules", []),
+                        manual_accounts=self.history_store.data.get(
+                            "manual_accounts", {}
+                        ),
+                        category_rules=self.history_store.data.get(
+                            "category_rules", []
+                        ),
                         budgets=self.history_store.data.get("budgets", {}),
-                        asset_overrides=self.history_store.data.get("asset_overrides", {}),
+                        asset_overrides=self.history_store.data.get(
+                            "asset_overrides", {}
+                        ),
                         inflation_cache=self.history_store.data.get("inflation_cache"),
                         retention_days=retention_days,
                     )

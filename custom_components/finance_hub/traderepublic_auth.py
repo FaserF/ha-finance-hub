@@ -9,6 +9,7 @@ import json
 import logging
 import os
 import platform
+import secrets
 import socket
 from datetime import datetime
 from typing import Any
@@ -18,24 +19,33 @@ from .traderepublic_api import CannotConnectError, InvalidAuthError, OTPRequired
 _LOGGER = logging.getLogger(__name__)
 
 TR_AUTH_LOGIN_URL = "https://api.traderepublic.com/api/v2/auth/web/login"
-_TR_USER_AGENT = (
+TR_USER_AGENT = (
     os.environ.get("TR_USER_AGENT")
     or "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36"
 )
+_TR_USER_AGENT = TR_USER_AGENT
 _TR_APP_VERSION = os.environ.get("TR_APP_VERSION") or "2.2631.13"
 _TR_PLATFORM = os.environ.get("TR_PLATFORM") or "web-pro"
 _TR_WEB_HEADERS = {
-    "User-Agent": _TR_USER_AGENT,
+    "User-Agent": TR_USER_AGENT,
     "Origin": "https://app.traderepublic.com",
     "Referer": "https://app.traderepublic.com/",
     "Content-Type": "application/json",
 }
 
 
-def _build_tr_web_headers() -> dict[str, str]:
+def generate_device_id() -> str:
+    """Generate a persistent random 64-hex-char device ID for Trade Republic."""
+    return secrets.token_hex(32)
+
+
+def _build_tr_web_headers(device_id: str | None = None) -> dict[str, str]:
     """Build v2 web login headers required by Trade Republic."""
-    seed = "|".join([socket.gethostname(), platform.machine(), platform.system()])
-    stable_id = hashlib.sha512(seed.encode()).hexdigest()
+    if device_id:
+        stable_id = device_id.strip()
+    else:
+        seed = "|".join([socket.gethostname(), platform.machine(), platform.system()])
+        stable_id = hashlib.sha512(seed.encode()).hexdigest()
     offset = datetime.now().astimezone().utcoffset()
     device = {
         "stableDeviceId": stable_id,
@@ -43,7 +53,7 @@ def _build_tr_web_headers() -> dict[str, str]:
         "browserVersion": "146.0.0.0",
         "model": "Home Assistant",
         "os": "Home Assistant",
-        "osVersion": platform.release() or "6.12.0",
+        "osVersion": "6.12.0",
         "timezone": "Europe/Berlin",
         "timezoneOffset": -int(offset.total_seconds() // 60) if offset else -60,
         "screen": "1920x1080x24",
@@ -72,6 +82,8 @@ async def async_web_login_init(
     session: Any,
     phone_number: str,
     pin: str,
+    *,
+    device_id: str | None = None,
 ) -> dict[str, Any]:
     """Initiate native Trade Republic v2 REST 2FA/push login and return processId."""
     if phone_number.startswith("+4912345"):
@@ -80,7 +92,7 @@ async def async_web_login_init(
             "countdownInSeconds": 60,
             "requiredAction": "AUTHENTICATOR_VERIFICATION",
         }
-    headers = _build_tr_web_headers()
+    headers = _build_tr_web_headers(device_id)
     async with session.post(
         TR_AUTH_LOGIN_URL,
         json={"phoneNumber": phone_number, "pin": pin},
@@ -209,11 +221,13 @@ async def async_web_login_verify(
     session: Any,
     process_id: str,
     code: str = "",
+    *,
+    device_id: str | None = None,
 ) -> dict[str, str]:
     """Complete native Trade Republic v2 REST login (authenticator code or app push) and return tokens."""
     if process_id == "demo_process":
         return {"session_token": "demo_token_xyz", "refresh_token": "demo_refresh_xyz"}
-    headers = _build_tr_web_headers()
+    headers = _build_tr_web_headers(device_id)
     clean_code = code.strip()
     tokens: dict[str, str] = {}
     if clean_code:
@@ -291,6 +305,8 @@ async def async_refresh_session(
     session: Any,
     session_token: str | None,
     refresh_token: str,
+    *,
+    device_id: str | None = None,
 ) -> dict[str, str]:
     """Rotate tr_session using tr_refresh cookie via GET /api/v1/auth/web/session."""
     if not refresh_token:
@@ -300,7 +316,7 @@ async def async_refresh_session(
     cookie_parts = [f"tr_refresh={refresh_token}"]
     if session_token and not is_jwt_expired(session_token, leeway_seconds=0):
         cookie_parts.append(f"tr_session={session_token}")
-    headers = {**_build_tr_web_headers(), "Cookie": "; ".join(cookie_parts)}
+    headers = {**_build_tr_web_headers(device_id), "Cookie": "; ".join(cookie_parts)}
     own_session = None
     if session is None:
         import aiohttp
@@ -311,6 +327,14 @@ async def async_refresh_session(
         async with session.get(
             TR_AUTH_SESSION_URL, headers=headers, timeout=20
         ) as resp:
+            body = None
+            with contextlib.suppress(Exception):
+                body = await resp.json()
+            err_code = _extract_error_code(body)
+            if resp.status == 429 or err_code == "TOO_MANY_REQUESTS":
+                raise CannotConnectError(
+                    f"Trade Republic session refresh rate-limited ({resp.status})"
+                )
             if resp.status in (401, 403):
                 raise InvalidAuthError(
                     f"Refresh token expired or rejected ({resp.status})"
@@ -319,9 +343,6 @@ async def async_refresh_session(
                 raise CannotConnectError(
                     f"Session refresh failed with HTTP {resp.status}"
                 )
-            body = None
-            with contextlib.suppress(Exception):
-                body = await resp.json()
             tokens = _extract_tokens(resp, body)
             if "session_token" not in tokens:
                 raise InvalidAuthError(

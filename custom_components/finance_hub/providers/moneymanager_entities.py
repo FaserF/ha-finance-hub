@@ -273,8 +273,16 @@ class MoneyManagerMetricSensor(
         self._attr_device_info = _mm_device_info(coordinator, entry)
 
     @property
+    def available(self) -> bool:
+        """Return True whenever MoneyManager coordinator has data."""
+        return self.coordinator.data is not None
+
+    @property
     def native_value(self) -> Any:
-        return self._spec.extractor(self.coordinator.data or {}, self.coordinator)
+        val = self._spec.extractor(self.coordinator.data or {}, self.coordinator)
+        if val is None and self._spec.state_class is not None:
+            return 0 if self._spec.unit is None else 0.0
+        return val
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -282,7 +290,7 @@ class MoneyManagerMetricSensor(
             "last_sync": (
                 self.coordinator.last_sync.isoformat()
                 if self.coordinator.last_sync
-                else None
+                else "Never"
             ),
             "server_available": self.coordinator.server_available,
         }

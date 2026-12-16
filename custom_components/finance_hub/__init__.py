@@ -17,6 +17,7 @@ from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from .const import (
     CONF_CONNECTION_TYPE,
+    CONF_TR_DEVICE_ID,
     CONF_TR_PHONE_NUMBER,
     CONF_TR_REFRESH_TOKEN,
     CONF_TR_SESSION_TOKEN,
@@ -334,6 +335,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             or entry.data.get("refresh_token")
             or ""
         )
+        tr_device_id = str(entry.data.get(CONF_TR_DEVICE_ID) or "")
         keeper = None
         if tr_session or tr_refresh:
             keeper = TradeRepublicWSKeeper(
@@ -343,13 +345,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 tr_session,
                 entry=entry,
                 refresh_token=tr_refresh,
+                device_id=tr_device_id,
             )
             await keeper.async_load_tokens()
             if keeper.refresh_token:
                 try:
                     await keeper.async_rotate_now()
                 except Exception as err:  # noqa: BLE001
-                    _LOGGER.debug("TR startup token rotation skipped: %s", err)
+                    _LOGGER.warning("TR startup token rotation deferred: %s", err)
             domain_data[f"{entry.entry_id}_tr_keeper"] = keeper
             entry.async_on_unload(keeper.async_stop)
         try:
