@@ -207,7 +207,7 @@ class HubStore:
                 if found:
                     return data
             except Exception as err:  # noqa: BLE001
-                _LOGGER.debug("MariaDB KV load failed for %s: %s", self.key, err)
+                _LOGGER.debug("MariaDB KV load failed (%s)", type(err).__name__)
         else:
             db_path = get_local_db_path(self.hass)
             if db_path:
@@ -219,7 +219,7 @@ class HubStore:
                         return data
                 except Exception as err:  # noqa: BLE001
                     _LOGGER.debug(
-                        "Local SQLite KV load failed for %s: %s", self.key, err
+                        "Local SQLite KV load failed (%s)", type(err).__name__
                     )
 
         local_data = await self._local.async_load()
@@ -232,7 +232,7 @@ class HubStore:
                     )
                 except Exception as err:  # noqa: BLE001
                     _LOGGER.debug(
-                        "MariaDB KV backfill failed for %s: %s", self.key, err
+                        "MariaDB KV backfill failed (%s)", type(err).__name__
                     )
             else:
                 db_path = get_local_db_path(self.hass)
@@ -243,7 +243,7 @@ class HubStore:
                         )
                     except Exception as err:  # noqa: BLE001
                         _LOGGER.debug(
-                            "Local SQLite KV backfill failed for %s: %s", self.key, err
+                            "Local SQLite KV backfill failed (%s)", type(err).__name__
                         )
         return local_data
 
