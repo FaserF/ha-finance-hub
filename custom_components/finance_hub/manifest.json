@@ -16,7 +16,8 @@
   ],
   "dependencies": [
     "file_upload",
-    "http"
+    "http",
+    "panel_custom"
   ],
   "documentation": "https://github.com/FaserF/ha-finance-hub",
   "iot_class": "cloud_polling",

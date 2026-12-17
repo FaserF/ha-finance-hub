@@ -5,6 +5,9 @@ import { fmtDate, fmtEur, fmtPct, infoTip, type NetWorthSeriesToggle, renderDonu
 import { type Lang, resolveLang, tr } from "./i18n";
 import repoMeta from "virtual:ha-repo-meta";
 import {
+  resolveInitialPanelRoute,
+  reloadIntegrationConfigEntry,
+  extractFlowValues,
   type AboutViewState,
   type ConfigViewState,
   type HaNavItem,
@@ -2628,15 +2631,43 @@ export class FinTSCopilotPanel extends LitElement {
     }
   }
 
-  private async _saveConfig(): Promise<void> {
+  private async _saveConfig(overrideValues?: Record<string, unknown>): Promise<void> {
     const flowId = this._cfg.flow?.flow_id;
-    if (!this.hass?.callApi || !flowId) return;
+    if (!this.hass || !flowId) return;
     this._cfg = { ...this._cfg, saving: true, error: "", savedMsg: "" };
     try {
-      await submitIntegrationOptionsFlow(this.hass as Required<Pick<HassLike, "callApi">>, flowId, this._cfg.values);
-      this._cfg = { ...this._cfg, saving: false, savedMsg: "Options saved." };
+      const next = await submitIntegrationOptionsFlow(
+        this.hass as any,
+        flowId,
+        overrideValues ?? this._cfg.values,
+      );
+      if (next.type === "form" || next.type === "menu") {
+        const hist = [...(this._cfg.stepHistory ?? []), next.step_id || next.type];
+        this._cfg = {
+          ...this._cfg,
+          saving: false,
+          flow: next,
+          stepHistory: hist,
+          values: next.type === "form" ? extractFlowValues(next) : this._cfg.values,
+        };
+      } else {
+        this._cfg = { ...this._cfg, saving: false, flow: next, savedMsg: "Options saved." };
+      }
     } catch (err) {
       this._cfg = { ...this._cfg, saving: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
+  private async _reloadEntry(entryId: string): Promise<void> {
+    if (!this.hass) return;
+    this._cfg = { ...this._cfg, reloadingEntry: true, error: "" };
+    try {
+      await reloadIntegrationConfigEntry(this.hass as any, entryId);
+      await this._loadConfig(entryId);
+    } catch (err) {
+      this._cfg = { ...this._cfg, error: err instanceof Error ? err.message : String(err) };
+    } finally {
+      this._cfg = { ...this._cfg, reloadingEntry: false };
     }
   }
 
