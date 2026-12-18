@@ -20,7 +20,7 @@ import {
   renderSkeletonCards,
   renderSkeletonRows,
   submitIntegrationOptionsFlow,
-} from "../../shared/ha-ui";
+} from "@faserf/ha-ui";
 import { panelStyles } from "./styles";
 
 type TabId = "overview" | "banking" | "portfolio" | "cash" | "cashflow" | "accounts" | "system";

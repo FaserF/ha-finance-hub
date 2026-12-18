@@ -81,6 +81,41 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 except (ValueError, TypeError):
                     self._last_success = None
 
+    def _try_psd2_fallback(self) -> dict[str, Any] | None:
+        """Synthesize portfolio data from a paired Trade Republic PSD2 (Enable Banking) entry."""
+        domain_data = self.hass.data.get(DOMAIN, {})
+        if not isinstance(domain_data, dict):
+            return None
+        for entry in self.hass.config_entries.async_entries(DOMAIN):
+            if "trade republic" not in (entry.title or "").lower():
+                continue
+            if entry.entry_id == self.config_entry.entry_id:
+                continue
+            coord = domain_data.get(entry.entry_id)
+            if coord is None or not getattr(coord, "data", None):
+                continue
+            eb_data = coord.data
+            if not isinstance(eb_data, dict):
+                continue
+            accounts = eb_data.get("accounts") or []
+            cash = float(
+                eb_data.get("total_balance")
+                or sum(float(a.get("balance") or 0.0) for a in accounts)
+            )
+            cached = dict(self.data) if isinstance(self.data, dict) else {}
+            depot = float(cached.get("total_depot") or 0.0)
+            return {
+                **cached,
+                "cash_balance": cash,
+                "total_cash": cash,
+                "total_depot": depot,
+                "total_net_worth": round(cash + depot, 2),
+                "psd2_fallback": True,
+                "stale": False,
+                "last_success": datetime.now(UTC).isoformat(),
+            }
+        return None
+
     async def _async_update_data(self) -> dict[str, Any]:
         """Fetch updated Trade Republic portfolio data with anti-ban protection."""
         if (
@@ -224,6 +259,13 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                             data["last_success"] = self._last_success.isoformat()
                             await self.store.async_save(data)
                             return data
+                if (psd2_data := self._try_psd2_fallback()) is not None:
+                    _LOGGER.info(
+                        "Trade Republic native session expired (%s); using PSD2 (Enable Banking) fallback.",
+                        err,
+                    )
+                    self._failed_token = session_token
+                    return psd2_data
                 if not getattr(self, "_reauth_notified", False):
                     _LOGGER.warning(
                         "Trade Republic authentication failed (%s). Re-authentication required.",
@@ -248,6 +290,13 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     "Trade Republic authentication failed. Please re-authenticate."
                 ) from err
             except OTPRequiredError as err:
+                if (psd2_data := self._try_psd2_fallback()) is not None:
+                    _LOGGER.info(
+                        "Trade Republic native session expired (%s); using PSD2 (Enable Banking) fallback.",
+                        err,
+                    )
+                    self._failed_token = session_token
+                    return psd2_data
                 if not getattr(self, "_reauth_notified", False):
                     _LOGGER.warning(
                         "Trade Republic authentication failed (%s). Re-authentication required.",

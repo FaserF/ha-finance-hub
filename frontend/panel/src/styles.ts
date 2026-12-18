@@ -1,5 +1,5 @@
 import { css } from "lit";
-import { haAboutStyles, haConfigStyles, haPanelShellStyles, haUiPrimitiveStyles, haUiTokens } from "../../shared/ha-ui";
+import { haAboutStyles, haConfigStyles, haPanelShellStyles, haUiPrimitiveStyles, haUiTokens } from "@faserf/ha-ui";
 
 export const panelStyles = [
   haUiTokens,
