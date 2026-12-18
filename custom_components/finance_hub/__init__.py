@@ -315,13 +315,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await ff_coord.async_load_cache()
         if ff_coord.data:
             entry.async_create_background_task(
-                hass, ff_coord.async_refresh(), f"{DOMAIN}_ff_first_refresh_{entry.entry_id}"
+                hass,
+                ff_coord.async_refresh(),
+                f"{DOMAIN}_ff_first_refresh_{entry.entry_id}",
             )
         else:
             try:
                 await ff_coord.async_config_entry_first_refresh()
             except (ConfigEntryAuthFailed, UpdateFailed):
-                if entry.options.get("keep_cached_on_unavailable", True) and ff_coord.data:
+                if (
+                    entry.options.get("keep_cached_on_unavailable", True)
+                    and ff_coord.data
+                ):
                     ff_coord.data["stale"] = True
                 else:
                     raise
@@ -361,13 +366,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             entry.async_on_unload(keeper.async_stop)
         if tr_coord.data:
             entry.async_create_background_task(
-                hass, tr_coord.async_refresh(), f"{DOMAIN}_tr_first_refresh_{entry.entry_id}"
+                hass,
+                tr_coord.async_refresh(),
+                f"{DOMAIN}_tr_first_refresh_{entry.entry_id}",
             )
         else:
             try:
                 await tr_coord.async_config_entry_first_refresh()
             except (ConfigEntryAuthFailed, UpdateFailed) as err:
-                if entry.options.get("keep_cached_on_unavailable", True) and tr_coord.data:
+                if (
+                    entry.options.get("keep_cached_on_unavailable", True)
+                    and tr_coord.data
+                ):
                     _LOGGER.warning(
                         "Trade Republic initial refresh failed (%s); keeping cached portfolio data",
                         err,

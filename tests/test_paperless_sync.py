@@ -16,7 +16,9 @@ class _DummyHistoryStore:
     def get_all_transactions(self) -> list[dict]:
         return list(self._txs)
 
-    def upsert_transactions(self, account_id: str, txs: list[dict], source: str = "") -> None:
+    def upsert_transactions(
+        self, account_id: str, txs: list[dict], source: str = ""
+    ) -> None:
         by_id = {t["id"]: t for t in self._txs}
         for tx in txs:
             by_id[tx["id"]] = tx

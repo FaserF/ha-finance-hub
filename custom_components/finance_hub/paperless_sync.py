@@ -11,9 +11,7 @@ import aiohttp
 
 _LOGGER = logging.getLogger(__name__)
 
-_AMOUNT_LABELS = (
-    r"(?:gesamtbetrag|rechnungsbetrag|endbetrag|zu\s*zahlender\s*betrag|summe|total(?:\s*amount)?|amount\s*due|betrag)"
-)
+_AMOUNT_LABELS = r"(?:gesamtbetrag|rechnungsbetrag|endbetrag|zu\s*zahlender\s*betrag|summe|total(?:\s*amount)?|amount\s*due|betrag)"
 _AMOUNT_PATTERN = re.compile(
     rf"{_AMOUNT_LABELS}[^\d\-]{{0,24}}([+-]?\d{{1,3}}(?:[.\s]\d{{3}})*[.,]\d{{2}}|[+-]?\d+[.,]\d{{2}})\s*(EUR|€|USD|\$|GBP|£)?",
     re.IGNORECASE,
@@ -29,11 +27,17 @@ _REF_PATTERN = re.compile(
 
 
 def _parse_amount(raw: str) -> float | None:
-    cleaned = raw.replace(" ", "").replace("€", "").replace("$", "").replace("£", "").strip()
+    cleaned = (
+        raw.replace(" ", "").replace("€", "").replace("$", "").replace("£", "").strip()
+    )
     if not cleaned:
         return None
     if "," in cleaned and "." in cleaned:
-        cleaned = cleaned.replace(".", "").replace(",", ".") if cleaned.rfind(",") > cleaned.rfind(".") else cleaned.replace(",", "")
+        cleaned = (
+            cleaned.replace(".", "").replace(",", ".")
+            if cleaned.rfind(",") > cleaned.rfind(".")
+            else cleaned.replace(",", "")
+        )
     elif "," in cleaned:
         cleaned = cleaned.replace(",", ".")
     try:
@@ -47,16 +51,38 @@ def detect_payment_method(text: str) -> str:
     low = text.lower()
     if "paypal" in low:
         return "paypal"
-    if any(k in low for k in ("kreditkarte", "credit card", "visa", "mastercard", "amex", "american express")):
+    if any(
+        k in low
+        for k in (
+            "kreditkarte",
+            "credit card",
+            "visa",
+            "mastercard",
+            "amex",
+            "american express",
+        )
+    ):
         return "credit_card"
-    if any(k in low for k in ("lastschrift", "sepa-lastschrift", "direct debit", "einzugsermächtigung")):
+    if any(
+        k in low
+        for k in (
+            "lastschrift",
+            "sepa-lastschrift",
+            "direct debit",
+            "einzugsermächtigung",
+        )
+    ):
         return "direct_debit"
-    if any(k in low for k in ("überweisung", "bank transfer", "vorkasse", "iban", "sepa")):
+    if any(
+        k in low for k in ("überweisung", "bank transfer", "vorkasse", "iban", "sepa")
+    ):
         return "sepa_transfer"
     return "unknown"
 
 
-def extract_invoice_metadata(doc: dict[str, Any], base_url: str) -> dict[str, Any] | None:
+def extract_invoice_metadata(
+    doc: dict[str, Any], base_url: str
+) -> dict[str, Any] | None:
     """Extract structured invoice/order metadata from a Paperless-ngx document dict."""
     doc_id = doc.get("id")
     if doc_id is None:
@@ -83,7 +109,10 @@ def extract_invoice_metadata(doc: dict[str, Any], base_url: str) -> dict[str, An
     if raw_amount is None or raw_amount == 0:
         return None
 
-    is_refund = any(k in combined.lower() for k in ("gutschrift", "rückerstattung", "refund", "credit note"))
+    is_refund = any(
+        k in combined.lower()
+        for k in ("gutschrift", "rückerstattung", "refund", "credit note")
+    )
     signed_amount = abs(raw_amount) if is_refund else -abs(raw_amount)
 
     raw_date = str(doc.get("created") or doc.get("added") or "")[:10]
@@ -94,7 +123,11 @@ def extract_invoice_metadata(doc: dict[str, Any], base_url: str) -> dict[str, An
 
     ref_match = _REF_PATTERN.search(combined)
     invoice_ref = ref_match.group(1) if ref_match else ""
-    merchant = correspondent if correspondent and not correspondent.isdigit() else title.split("-")[0].strip()
+    merchant = (
+        correspondent
+        if correspondent and not correspondent.isdigit()
+        else title.split("-")[0].strip()
+    )
 
     return {
         "paperless_doc_id": int(doc_id),
@@ -110,7 +143,11 @@ def extract_invoice_metadata(doc: dict[str, Any], base_url: str) -> dict[str, An
 
 
 def _tokens(text: str) -> set[str]:
-    return {t for t in re.findall(r"[a-z0-9]{3,}", text.lower()) if t not in ("gmbh", "inc", "ltd", "paypal", "europe", "rechnung")}
+    return {
+        t
+        for t in re.findall(r"[a-z0-9]{3,}", text.lower())
+        if t not in ("gmbh", "inc", "ltd", "paypal", "europe", "rechnung")
+    }
 
 
 def _settlement_window(payment_method: str) -> tuple[int, int]:
@@ -129,7 +166,9 @@ def find_matching_transaction(
     """Find best settled transaction matching `invoice` across PayPal, CC, and delayed SEPA."""
     inv_amount = float(invoice["amount"])
     inv_date = date.fromisoformat(invoice["date"])
-    before_days, after_days = _settlement_window(invoice.get("payment_method", "unknown"))
+    before_days, after_days = _settlement_window(
+        invoice.get("payment_method", "unknown")
+    )
     min_d = inv_date - timedelta(days=before_days)
     max_d = inv_date + timedelta(days=after_days)
     inv_tokens = _tokens(f"{invoice.get('merchant', '')} {invoice.get('title', '')}")
@@ -180,7 +219,12 @@ def reconcile_invoices_with_history(
         if tx.get("paperless_doc_id") is not None:
             by_doc_id[int(tx["paperless_doc_id"])] = tx
 
-    stats = {"analyzed": len(invoices), "matched": 0, "pending_created": 0, "already_linked": 0}
+    stats = {
+        "analyzed": len(invoices),
+        "matched": 0,
+        "pending_created": 0,
+        "already_linked": 0,
+    }
     updates_by_acct: dict[str, list[dict[str, Any]]] = {}
 
     for inv in invoices:
@@ -224,7 +268,9 @@ def reconcile_invoices_with_history(
 
     if not dry_run:
         for acct, txs in updates_by_acct.items():
-            history_store.upsert_transactions(acct, txs, source=txs[0].get("source", "paperless"))
+            history_store.upsert_transactions(
+                acct, txs, source=txs[0].get("source", "paperless")
+            )
         if hasattr(history_store, "async_save"):
             # Caller awaits async_save if available
             stats["needs_save"] = True
@@ -242,7 +288,9 @@ async def async_fetch_paperless_documents(
     headers = {"Authorization": f"Token {api_token}"}
     base = base_url.rstrip("/")
     docs: list[dict[str, Any]] = []
-    async with aiohttp.ClientSession(headers=headers, timeout=aiohttp.ClientTimeout(total=20)) as session:
+    async with aiohttp.ClientSession(
+        headers=headers, timeout=aiohttp.ClientTimeout(total=20)
+    ) as session:
         if document_id is not None:
             async with session.get(f"{base}/api/documents/{document_id}/") as resp:
                 resp.raise_for_status()

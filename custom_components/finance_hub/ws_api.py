@@ -236,7 +236,9 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
                 )
 
         snapshots = hub.history_store.get_recent_snapshots(3650)
-        all_raw_txs = data.get("transactions") or hub.history_store.get_all_transactions()
+        all_raw_txs = (
+            data.get("transactions") or hub.history_store.get_all_transactions()
+        )
         own_ibans = set(data.get("own_ibans") or [])
         own_names = set(data.get("own_names") or [])
         custom_rules = list(hub.history_store.data.get("category_rules") or [])

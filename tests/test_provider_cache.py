@@ -47,10 +47,17 @@ def test_lkg_cache_fallback_and_dip_guard() -> None:
     mgr1 = ProviderCacheManager(store_data)
     live_ext = {
         "brokers": {
-            "finanzfluss": {"cash": 16000.0, "depot_value": 445000.0, "positions_count": 4, "stale": False}
+            "finanzfluss": {
+                "cash": 16000.0,
+                "depot_value": 445000.0,
+                "positions_count": 4,
+                "stale": False,
+            }
         },
         "accounts": [{"id": "ff_1", "broker": "Finanzfluss", "balance": 16000.0}],
-        "positions": [{"name": "MSCI World", "broker": "Finanzfluss", "market_value": 445000.0}],
+        "positions": [
+            {"name": "MSCI World", "broker": "Finanzfluss", "market_value": 445000.0}
+        ],
         "total_cash": 16000.0,
         "total_depot": 445000.0,
     }
@@ -61,7 +68,13 @@ def test_lkg_cache_fallback_and_dip_guard() -> None:
     # Simulate Finanzfluss temporarily returning empty/vanished on next poll
     mgr2 = ProviderCacheManager(store_data)
     resolved2 = mgr2.resolve_external_brokers(
-        {"brokers": {}, "accounts": [], "positions": [], "total_cash": 0.0, "total_depot": 0.0}
+        {
+            "brokers": {},
+            "accounts": [],
+            "positions": [],
+            "total_cash": 0.0,
+            "total_depot": 0.0,
+        }
     )
     assert resolved2["total_depot"] == 445000.0
     assert resolved2["total_cash"] == 16000.0
@@ -70,9 +83,16 @@ def test_lkg_cache_fallback_and_dip_guard() -> None:
 
     # Dip guard prevents overwriting healthy today snapshot when unrecovered provider fails
     mgr3 = ProviderCacheManager({})
-    mgr3.degraded_providers = [{"name": "Finanzfluss", "reason": "unavailable_no_cache", "cached_at": ""}]
+    mgr3.degraded_providers = [
+        {"name": "Finanzfluss", "reason": "unavailable_no_cache", "cached_at": ""}
+    ]
     today = datetime.now(UTC).strftime("%Y-%m-%d")
-    assert mgr3.should_record_snapshot({today: {"date": today, "net_worth": 460000.0}}, 20000.0) is False
+    assert (
+        mgr3.should_record_snapshot(
+            {today: {"date": today, "net_worth": 460000.0}}, 20000.0
+        )
+        is False
+    )
 
 
 def test_collect_finanzfluss_does_not_skip_when_trading_mode_unset() -> None:
@@ -86,8 +106,18 @@ def test_collect_finanzfluss_does_not_skip_when_trading_mode_unset() -> None:
         last_update_success=True,
         data={
             "accounts": [
-                {"name": "Giro", "bank_name": "ING", "balance": 5000.0, "is_depot": False},
-                {"name": "Depot", "bank_name": "ING", "balance": 100000.0, "is_depot": True},
+                {
+                    "name": "Giro",
+                    "bank_name": "ING",
+                    "balance": 5000.0,
+                    "is_depot": False,
+                },
+                {
+                    "name": "Depot",
+                    "bank_name": "ING",
+                    "balance": 100000.0,
+                    "is_depot": True,
+                },
             ],
             "positions": [{"name": "ETF", "market_value": 100000.0}],
             "exemption_total": 1000.0,
@@ -133,7 +163,11 @@ def test_backfill_overwrites_zero_snapshots_with_ff_periods() -> None:
         all_txs=[],
         own_ibans=set(),
         own_names=set(),
-        portfolio={"total_net_worth": 100000.0, "total_cash": 10000.0, "total_depot": 90000.0},
+        portfolio={
+            "total_net_worth": 100000.0,
+            "total_cash": 10000.0,
+            "total_depot": 90000.0,
+        },
         ff_backfill_enabled=True,
     )
     snaps = history_store.data["snapshots"]

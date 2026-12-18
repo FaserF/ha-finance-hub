@@ -499,6 +499,7 @@ async def async_setup_services(hass: HomeAssistant) -> None:
             }
         ),
     )
+
     async def async_handle_sync_paperless(call: ServiceCall) -> dict[str, Any]:
         from .paperless_sync import (
             async_fetch_paperless_documents,
@@ -513,9 +514,15 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         token = str(call.data["api_token"])
         doc_id = call.data.get("document_id")
         dry_run = bool(call.data.get("dry_run", False))
-        docs = await async_fetch_paperless_documents(base_url, token, document_id=doc_id)
-        invoices = [m for d in docs if (m := extract_invoice_metadata(d, base_url)) is not None]
-        stats = reconcile_invoices_with_history(invoices, hub.history_store, dry_run=dry_run)
+        docs = await async_fetch_paperless_documents(
+            base_url, token, document_id=doc_id
+        )
+        invoices = [
+            m for d in docs if (m := extract_invoice_metadata(d, base_url)) is not None
+        ]
+        stats = reconcile_invoices_with_history(
+            invoices, hub.history_store, dry_run=dry_run
+        )
         if stats.pop("needs_save", False) and not dry_run:
             await hub.history_store.async_save()
         return stats

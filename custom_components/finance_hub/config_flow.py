@@ -447,7 +447,9 @@ class FinTSConfigFlow(
             opts = dict(raw_opts) if isinstance(raw_opts, dict) else {}
             await self.async_set_unique_id(uid)
             self._abort_if_unique_id_configured()
-            return await self.async_finish_with_privacy(title=title, data=data_copy, options=opts)
+            return await self.async_finish_with_privacy(
+                title=title, data=data_copy, options=opts
+            )
         if import_data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_TR_NATIVE:
             phone = str(import_data.get(CONF_TR_PHONE_NUMBER) or "").strip()
             if not phone:

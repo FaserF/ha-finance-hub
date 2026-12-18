@@ -22,7 +22,9 @@ def _parse_iso(ts: Any) -> datetime | None:
 class ProviderCacheManager:
     """Manage LKG provider caches and protect net-worth snapshots from API outage dips."""
 
-    def __init__(self, store_data: dict[str, Any], ttl_hours: int = DEFAULT_LKG_TTL_HOURS) -> None:
+    def __init__(
+        self, store_data: dict[str, Any], ttl_hours: int = DEFAULT_LKG_TTL_HOURS
+    ) -> None:
         self._store = store_data
         self._ttl = timedelta(hours=max(1, ttl_hours))
         self._cache: dict[str, Any] = self._store.setdefault("provider_lkg_cache", {})
@@ -42,7 +44,11 @@ class ProviderCacheManager:
         now = datetime.now(UTC)
         fints_cache: dict[str, Any] = self._cache.setdefault("fints", {})
         data = getattr(coord, "data", None) if coord is not None else None
-        online = bool(getattr(coord, "last_update_success", True)) if coord is not None else False
+        online = (
+            bool(getattr(coord, "last_update_success", True))
+            if coord is not None
+            else False
+        )
 
         has_accounts = isinstance(data, dict) and bool(data.get("accounts"))
         if isinstance(data, dict) and has_accounts and online:
@@ -113,8 +119,16 @@ class ProviderCacheManager:
             has_value = (b_cash > 0 or b_depot > 0 or b_pos_cnt > 0) and b_avail
 
             if has_value and not b_stale:
-                b_accs = [a for a in accounts if _broker_key(str(a.get("broker") or "")) == b_key]
-                b_pos = [p for p in positions if _broker_key(str(p.get("broker") or "")) == b_key]
+                b_accs = [
+                    a
+                    for a in accounts
+                    if _broker_key(str(a.get("broker") or "")) == b_key
+                ]
+                b_pos = [
+                    p
+                    for p in positions
+                    if _broker_key(str(p.get("broker") or "")) == b_key
+                ]
                 ext_cache[b_key] = {
                     "updated_at": now.isoformat(),
                     "info": copy.deepcopy(b_info),
@@ -127,8 +141,16 @@ class ProviderCacheManager:
                     c_info = copy.deepcopy(cached.get("info") or {})
                     c_info["stale"] = True
                     brokers[b_key] = c_info
-                    accounts = [a for a in accounts if _broker_key(str(a.get("broker") or "")) != b_key]
-                    positions = [p for p in positions if _broker_key(str(p.get("broker") or "")) != b_key]
+                    accounts = [
+                        a
+                        for a in accounts
+                        if _broker_key(str(a.get("broker") or "")) != b_key
+                    ]
+                    positions = [
+                        p
+                        for p in positions
+                        if _broker_key(str(p.get("broker") or "")) != b_key
+                    ]
                     accounts.extend(copy.deepcopy(cached.get("accounts") or []))
                     positions.extend(copy.deepcopy(cached.get("positions") or []))
                     self.degraded_providers.append(
@@ -157,7 +179,11 @@ class ProviderCacheManager:
 
         # Also restore any previously cached broker that completely vanished (e.g. startup race)
         for b_key, cached in ext_cache.items():
-            if b_key in brokers or not isinstance(cached, dict) or not self._is_fresh(cached, now):
+            if (
+                b_key in brokers
+                or not isinstance(cached, dict)
+                or not self._is_fresh(cached, now)
+            ):
                 continue
             c_info = copy.deepcopy(cached.get("info") or {})
             c_info["stale"] = True
@@ -200,7 +226,11 @@ class ProviderCacheManager:
         if isinstance(existing_today, dict):
             existing_nw = float(existing_today.get("net_worth") or 0.0)
             # Never overwrite a healthy today snapshot with a >25% drop when any provider is degraded
-            if existing_nw > 1000 and candidate_nw < existing_nw * 0.75 and self.degraded_providers:
+            if (
+                existing_nw > 1000
+                and candidate_nw < existing_nw * 0.75
+                and self.degraded_providers
+            ):
                 return False
 
         # Compare against the most recent healthy snapshot before today
@@ -222,7 +252,14 @@ def repair_corrupted_snapshots(snapshots: dict[str, dict[str, Any]]) -> int:
         return 0
     keys = sorted(snapshots.keys())
     repaired = 0
-    fields = ("net_worth", "total_cash", "total_depot", "etfs_total", "stocks_total", "crypto_total")
+    fields = (
+        "net_worth",
+        "total_cash",
+        "total_depot",
+        "etfs_total",
+        "stocks_total",
+        "crypto_total",
+    )
 
     # Find maximal runs of 1..3 consecutive dipped days bounded by healthy days
     i = 1

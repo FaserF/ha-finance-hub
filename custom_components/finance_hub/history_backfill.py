@@ -216,15 +216,21 @@ def backfill_historical_snapshots(
                     for offset in range(1, span):
                         cur_ds = (d0 + timedelta(days=offset)).isoformat()
                         if _can_backfill_slot(snaps, cur_ds):
-                            interp_nw = round(nw_val + (next_nw - nw_val) * (offset / span), 2)
+                            interp_nw = round(
+                                nw_val + (next_nw - nw_val) * (offset / span), 2
+                            )
                             snaps[cur_ds] = {
                                 "date": cur_ds,
                                 "net_worth": interp_nw,
                                 "total_cash": round(min(cur_cash, interp_nw), 2),
                                 "total_depot": round(max(0.0, interp_nw - cur_cash), 2),
                                 "etfs_total": float(portfolio.get("etfs_total") or 0.0),
-                                "stocks_total": float(portfolio.get("stocks_total") or 0.0),
-                                "crypto_total": float(portfolio.get("crypto_total") or 0.0),
+                                "stocks_total": float(
+                                    portfolio.get("stocks_total") or 0.0
+                                ),
+                                "crypto_total": float(
+                                    portfolio.get("crypto_total") or 0.0
+                                ),
                                 "backfilled": True,
                             }
             except ValueError:

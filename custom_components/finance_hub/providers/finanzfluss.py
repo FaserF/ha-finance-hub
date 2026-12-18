@@ -134,7 +134,9 @@ class FinanzflussClient:
                 for pt in pts:
                     if not isinstance(pt, dict):
                         continue
-                    dt = str(pt.get("date") or pt.get("timestamp") or pt.get("day") or "")[:10]
+                    dt = str(
+                        pt.get("date") or pt.get("timestamp") or pt.get("day") or ""
+                    )[:10]
                     val = (
                         pt.get("netWorth")
                         if pt.get("netWorth") is not None
