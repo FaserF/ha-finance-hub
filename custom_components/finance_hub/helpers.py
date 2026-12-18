@@ -76,7 +76,7 @@ def mask_sensitive_data(data: Any) -> Any:
         "pin",
         "password",
         "passwd",
-        "mariadb_password",
+        "REDACTED_SECRET_06928",
         "destatis_api_token",
         "redacted_secret_13436",
         "token",
