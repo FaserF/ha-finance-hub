@@ -23,6 +23,7 @@ from .const import (
     SERVICE_SET_BUDGET,
     SERVICE_SET_CATEGORY_RULE,
     SERVICE_SYNC,
+    SERVICE_SYNC_PAPERLESS,
     SERVICE_UPSERT_MANUAL_ACCOUNT,
 )
 from .coordinator import FinTSDataUpdateCoordinator
@@ -498,6 +499,41 @@ async def async_setup_services(hass: HomeAssistant) -> None:
             }
         ),
     )
+    async def async_handle_sync_paperless(call: ServiceCall) -> dict[str, Any]:
+        from .paperless_sync import (
+            async_fetch_paperless_documents,
+            extract_invoice_metadata,
+            reconcile_invoices_with_history,
+        )
+
+        hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
+        if hub is None or not hasattr(hub, "history_store"):
+            raise HomeAssistantError("Finance Hub coordinator not ready")
+        base_url = str(call.data["paperless_url"])
+        token = str(call.data["api_token"])
+        doc_id = call.data.get("document_id")
+        dry_run = bool(call.data.get("dry_run", False))
+        docs = await async_fetch_paperless_documents(base_url, token, document_id=doc_id)
+        invoices = [m for d in docs if (m := extract_invoice_metadata(d, base_url)) is not None]
+        stats = reconcile_invoices_with_history(invoices, hub.history_store, dry_run=dry_run)
+        if stats.pop("needs_save", False) and not dry_run:
+            await hub.history_store.async_save()
+        return stats
+
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_SYNC_PAPERLESS,
+        async_handle_sync_paperless,
+        schema=vol.Schema(
+            {
+                vol.Required("paperless_url"): cv.string,
+                vol.Required("api_token"): cv.string,
+                vol.Optional("document_id"): vol.Coerce(int),
+                vol.Optional("dry_run", default=False): cv.boolean,
+            }
+        ),
+        supports_response=SupportsResponse.OPTIONAL,
+    )
     hass.services.async_register(
         DOMAIN,
         "alpaca_place_order",
@@ -585,6 +621,7 @@ async def async_unload_services(hass: HomeAssistant) -> None:
             SERVICE_SET_CATEGORY_RULE,
             SERVICE_SET_BUDGET,
             SERVICE_SET_ASSET_OVERRIDE,
+            SERVICE_SYNC_PAPERLESS,
             *BROKER_SERVICES,
         ):
             hass.services.async_remove(DOMAIN, svc)

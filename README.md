@@ -105,7 +105,6 @@ Connect **PayPal**, **Klarna**, **Revolut**, **N26**, **C24 Bank**, **Wise**, **
 2. **Start the Finance & Banking Hub Setup:**
    - Click the button below (or go to **Settings → Devices & Services → Add Integration → Finance & Banking Hub**):
 
-
 3. **Select Your Provider & Upload `.pem` Key:**
    - Pick **PayPal**, **Klarna**, **Revolut**, **N26**, or **Other European Bank (PSD2)** (or type the bank name in the search box).
    - Upload your `<APP_UUID>.pem` file — the **Application ID** is **auto-detected** from the filename!
@@ -152,7 +151,6 @@ Connect **PayPal**, **Klarna**, **Revolut**, **N26**, **C24 Bank**, **Wise**, **
 ## 🚀 Installation
 
 ### Home Assistant Marketplace (fka HACS) (Recommended)
-
 
 1. Click the **Open in Marketplace** button above (or add `https://github.com/FaserF/ha-finance-hub` under **Marketplace → ⋮ → Custom repositories**, Category: **Integration**).
 2. Click **Download** and **Restart Home Assistant**.

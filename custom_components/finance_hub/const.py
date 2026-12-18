@@ -120,6 +120,7 @@ SERVICE_UPSERT_MANUAL_ACCOUNT = "upsert_manual_account"
 SERVICE_SET_CATEGORY_RULE = "set_category_rule"
 SERVICE_SET_BUDGET = "set_budget"
 SERVICE_SET_ASSET_OVERRIDE = "set_asset_override"
+SERVICE_SYNC_PAPERLESS = "sync_paperless"
 
 # Trade Republic Native API keys & defaults
 CONF_TR_PHONE_NUMBER = "phone_number"
