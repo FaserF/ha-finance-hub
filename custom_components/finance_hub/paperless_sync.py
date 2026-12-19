@@ -11,7 +11,7 @@ import aiohttp
 
 _LOGGER = logging.getLogger(__name__)
 
-_AMOUNT_LABELS = r"(?:gesamtbetrag|rechnungsbetrag|endbetrag|zu\s*zahlender\s*betrag|summe|total(?:\s*amount)?|amount\s*due|betrag)"
+_AMOUNT_LABELS = r"(?:(?<!netto[\s\-])gesamtbetrag|rechnungsbetrag|endbetrag|zu\s*zahlender\s*betrag|summe|total(?:\s*amount)?|amount\s*due|(?<!netto[\s\-])betrag)"
 _AMOUNT_PATTERN = re.compile(
     rf"{_AMOUNT_LABELS}[^\d\-]{{0,24}}([+-]?\d{{1,3}}(?:[.\s]\d{{3}})*[.,]\d{{2}}|[+-]?\d+[.,]\d{{2}})\s*(EUR|€|USD|\$|GBP|£)?",
     re.IGNORECASE,
@@ -21,7 +21,7 @@ _FALLBACK_EUR_PATTERN = re.compile(
     re.IGNORECASE,
 )
 _REF_PATTERN = re.compile(
-    r"(?:rechnungs(?:nummer|nr\.?)|invoice\s*(?:no\.?|number|#)|bestell(?:nummer|nr\.?)|order\s*(?:no\.?|#))[:\s#]*([A-Z0-9\-/]{4,32})",
+    r"(?:rechnungs(?:nummer|nr\.?)|invoice\s*(?:no\.?|number|#)|bestell(?:nummer|nr\.?)|order\s*(?:no\.?|#))[:\s#]*((?=[A-Z0-9\-/]*\d)[A-Z0-9\-/]{4,32})",
     re.IGNORECASE,
 )
 
@@ -89,7 +89,12 @@ def extract_invoice_metadata(
         return None
     title = str(doc.get("title") or "")
     content = str(doc.get("content") or "")
-    correspondent = str(doc.get("correspondent_name") or doc.get("correspondent") or "")
+    correspondent_raw = doc.get("correspondent_name") or doc.get("correspondent")
+    correspondent = (
+        str(correspondent_raw)
+        if correspondent_raw and not isinstance(correspondent_raw, int) and not str(correspondent_raw).isdigit()
+        else ""
+    )
     combined = f"{title}\n{content}"
 
     raw_amount: float | None = None
@@ -246,6 +251,23 @@ def reconcile_invoices_with_history(
             continue
 
         if doc_id in by_doc_id:
+            existing_tx = by_doc_id[doc_id]
+            if (
+                existing_tx.get("source") == "paperless_pending"
+                and (
+                    existing_tx.get("amount") != inv["amount"]
+                    or existing_tx.get("purpose") != f"[Pending {inv['payment_method']}] {inv['title']} {inv['invoice_ref']}".strip()
+                )
+            ):
+                updated_tx = dict(existing_tx)
+                updated_tx["amount"] = inv["amount"]
+                updated_tx["date"] = inv["date"]
+                updated_tx["applicant_name"] = inv["merchant"]
+                updated_tx["purpose"] = f"[Pending {inv['payment_method']}] {inv['title']} {inv['invoice_ref']}".strip()
+                updated_tx["payment_method"] = inv["payment_method"]
+                updates_by_acct.setdefault("paperless:pending", []).append(updated_tx)
+                stats["pending_created"] += 1
+                continue
             stats["already_linked"] += 1
             continue
 
