@@ -88,9 +88,7 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
         if user_input is not None:
             updated = dict(user_input)
             if not updated.get(CONF_MARIADB_PASSWORD):
-                existing_pw = self._config_entry.options.get(
-                    CONF_MARIADB_PASSWORD
-                ) or self._config_entry.options.get("REDACTED_SECRET_13436", "")
+                existing_pw = self._config_entry.options.get(CONF_MARIADB_PASSWORD, "")
                 if existing_pw:
                     updated[CONF_MARIADB_PASSWORD] = existing_pw
             if not updated.get(CONF_DESTATIS_API_TOKEN):
