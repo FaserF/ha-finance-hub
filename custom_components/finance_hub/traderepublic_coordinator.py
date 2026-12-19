@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import logging
 import random
 from datetime import UTC, datetime, timedelta
@@ -170,10 +169,44 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             else:
                 self._force_update = False
 
-            if keeper is not None and is_jwt_expired(session_token, leeway_seconds=60):
-                with contextlib.suppress(Exception):
+            if keeper is not None and is_jwt_expired(session_token, leeway_seconds=120):
+                try:
                     if await keeper.async_rotate_now():
                         session_token = keeper.session_token
+                        self._reauth_notified = False
+                        self._failed_token = None
+                except CannotConnectError as conn_err:
+                    self._consecutive_failures += 1
+                    wait_min = min(60, 5 * (2 ** (self._consecutive_failures - 1)))
+                    self._backoff_until = datetime.now(UTC) + timedelta(
+                        minutes=wait_min
+                    )
+                    _LOGGER.warning(
+                        "Trade Republic proactive refresh temporarily unavailable (%s); backing off %d min and keeping cached data.",
+                        conn_err,
+                        wait_min,
+                    )
+                    if self.data:
+                        cached = dict(self.data)
+                        cached["stale"] = True
+                        return cached
+                    raise UpdateFailed(
+                        f"Trade Republic refresh temporarily unavailable: {conn_err}"
+                    ) from conn_err
+                except InvalidAuthError as rot_err:
+                    _LOGGER.warning(
+                        "Trade Republic proactive refresh rejected (%s); continuing to auth check.",
+                        rot_err,
+                    )
+                except Exception as rot_err:  # noqa: BLE001
+                    _LOGGER.warning(
+                        "Trade Republic proactive refresh failed unexpectedly (%s); keeping cached data.",
+                        rot_err,
+                    )
+                    if self.data:
+                        cached = dict(self.data)
+                        cached["stale"] = True
+                        return cached
 
             pin = str(self.config_entry.data.get(CONF_PIN, ""))
             client = TradeRepublicAPIClient(
