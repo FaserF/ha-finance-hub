@@ -28,6 +28,26 @@ from .helpers import fetch_fints_bank_extras, mask_iban, normalize_fints_tx
 
 _LOGGER = logging.getLogger(__name__)
 
+_BENIGN_FINTS_CODES = ("Dialog response: 3010 ", "Dialog response: 3060 ")
+
+
+class _FinTSBenignResponseFilter(logging.Filter):
+    """Suppress routine informational FinTS dialog codes logged at WARNING level."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        message = record.getMessage()
+        return not any(code in message for code in _BENIGN_FINTS_CODES)
+
+
+def _install_fints_log_filter() -> None:
+    """Attach the benign-response filter to fints.client once (idempotent)."""
+    fints_logger = logging.getLogger("fints.client")
+    if not any(isinstance(f, _FinTSBenignResponseFilter) for f in fints_logger.filters):
+        fints_logger.addFilter(_FinTSBenignResponseFilter())
+
+
+_install_fints_log_filter()
+
 
 class FinTSClient:
     """Async wrapper for the synchronous python-fints library."""
