@@ -11,9 +11,9 @@ import aiohttp
 
 _LOGGER = logging.getLogger(__name__)
 
-_AMOUNT_LABELS = r"(?:(?<!netto[\s\-])gesamtbetrag|rechnungsbetrag|endbetrag|zu\s*zahlender\s*betrag|summe|total(?:\s*amount)?|amount\s*due|(?<!netto[\s\-])betrag)"
+_AMOUNT_LABELS = r"(?<!netto[\s\-])\b(?:gesamtbetrag|rechnungsbetrag|endbetrag|zu\s*zahlender\s*betrag|summe|total(?:\s*amount)?|amount\s*due|betrag)\b"
 _AMOUNT_PATTERN = re.compile(
-    rf"{_AMOUNT_LABELS}[^\d\-]{{0,24}}([+-]?\d{{1,3}}(?:[.\s]\d{{3}})*[.,]\d{{2}}|[+-]?\d+[.,]\d{{2}})\s*(EUR|€|USD|\$|GBP|£)?",
+    rf"{_AMOUNT_LABELS}[^\d\-]{{0,45}}([+-]?\d{{1,3}}(?:[.\s]\d{{3}})*[.,]\d{{2}}|[+-]?\d+[.,]\d{{2}})\s*(EUR|€|USD|\$|GBP|£)?",
     re.IGNORECASE,
 )
 _FALLBACK_EUR_PATTERN = re.compile(
