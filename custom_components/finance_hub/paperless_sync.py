@@ -103,7 +103,9 @@ def _extract_custom_field_map(
         if not isinstance(entry, dict):
             continue
         fid = entry.get("field")
-        name = entry.get("field_name") or (defs.get(int(fid)) if fid is not None else None)
+        name = entry.get("field_name") or (
+            defs.get(int(fid)) if fid is not None else None
+        )
         if name:
             out[str(name).strip().lower()] = entry.get("value")
     return out
@@ -119,7 +121,12 @@ def _is_lohnabrechnung(doc: dict[str, Any], cf: dict[str, Any], combined: str) -
     low = combined.lower()
     return any(
         k in low
-        for k in ("lohnabrechnung", "gehaltsabrechnung", "entgeltabrechnung", "nettoauszahlung")
+        for k in (
+            "lohnabrechnung",
+            "gehaltsabrechnung",
+            "entgeltabrechnung",
+            "nettoauszahlung",
+        )
     )
 
 
@@ -136,21 +143,37 @@ def _is_kontoauszug(doc: dict[str, Any], combined: str) -> bool:
 def _extract_payroll_note_details(doc: dict[str, Any]) -> dict[str, Any]:
     """Extract tax/social/tax_class/payroll_month from beleg-ocr notes or content."""
     notes_text = "\n".join(
-        str(n.get("note") or "") for n in (doc.get("notes") or []) if isinstance(n, dict)
+        str(n.get("note") or "")
+        for n in (doc.get("notes") or [])
+        if isinstance(n, dict)
     )
     text = f"{notes_text}\n{doc.get('content') or ''}"
     details: dict[str, Any] = {}
     for key, pat in (
-        ("total_taxes", r"(?:steuern|lohnsteuer\s*gesamt|total_taxes)[:\s]*([+-]?\d+[.,]\d{2})"),
-        ("total_social", r"(?:sozialabgaben|sv-beiträge|total_social)[:\s]*([+-]?\d+[.,]\d{2})"),
+        (
+            "total_taxes",
+            r"(?:steuern|lohnsteuer\s*gesamt|total_taxes)[:\s]*([+-]?\d+[.,]\d{2})",
+        ),
+        (
+            "total_social",
+            r"(?:sozialabgaben|sv-beiträge|total_social)[:\s]*([+-]?\d+[.,]\d{2})",
+        ),
     ):
         m = re.search(pat, text, re.IGNORECASE)
         if m and (val := _parse_amount(m.group(1))) is not None:
             details[key] = abs(val)
-    tc = re.search(r"(?:steuerklasse|tax\s*class)[:\s]*([I1-6]{1,3}(?:/[I1-6])?)", text, re.IGNORECASE)
+    tc = re.search(
+        r"(?:steuerklasse|tax\s*class)[:\s]*([I1-6]{1,3}(?:/[I1-6])?)",
+        text,
+        re.IGNORECASE,
+    )
     if tc:
         details["tax_class"] = tc.group(1)
-    pm = re.search(r"(?:abrechnungsmonat|payroll\s*month|monat)[:\s]*(\d{2}\.\d{4}|\d{4}-\d{2})", text, re.IGNORECASE)
+    pm = re.search(
+        r"(?:abrechnungsmonat|payroll\s*month|monat)[:\s]*(\d{2}\.\d{4}|\d{4}-\d{2})",
+        text,
+        re.IGNORECASE,
+    )
     if pm:
         details["payroll_month"] = pm.group(1)
     return details
@@ -183,7 +206,9 @@ def extract_invoice_metadata(
     cf = _extract_custom_field_map(doc, custom_fields)
     is_salary = _is_lohnabrechnung(doc, cf, combined)
 
-    gross_cf, gross_cur = _parse_monetary(cf.get("bruttobetrag") or cf.get("gross amount"))
+    gross_cf, gross_cur = _parse_monetary(
+        cf.get("bruttobetrag") or cf.get("gross amount")
+    )
     net_cf, net_cur = _parse_monetary(cf.get("nettobetrag") or cf.get("net amount"))
     vat_cf, _ = _parse_monetary(cf.get("mwst-betrag") or cf.get("vat amount"))
 
@@ -364,7 +389,9 @@ def reconcile_invoices_with_history(
     by_doc_id: dict[int, dict[str, Any]] = {}
     pending_ids_by_doc: dict[int, str] = {}
     for tx in existing:
-        if str(tx.get("source") or "") == "paperless_pending" and str(tx.get("id") or "").startswith("paperless_"):
+        if str(tx.get("source") or "") == "paperless_pending" and str(
+            tx.get("id") or ""
+        ).startswith("paperless_"):
             try:
                 pending_ids_by_doc[int(str(tx["id"]).split("_", 1)[1])] = str(tx["id"])
             except ValueError:
