@@ -19,7 +19,7 @@
     "http",
     "panel_custom"
   ],
-  "documentation": "https://github.com/FaserF/ha-finance-hub",
+  "documentation": "https://faserf.github.io/ha-finance-hub/",
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/FaserF/ha-finance-hub/issues",
   "quality_scale": "platinum",

@@ -1,10 +1,8 @@
-# Hermes Fleet Configuration
 type: ha-integration
-
 ha_integration:
-  domain: fints
+  domain: finance_hub
   categories:
-    - finance
+  - finance
 profile: full
 openhands:
   enabled: true
@@ -15,23 +13,36 @@ code_review:
 releases:
   enabled: true
 permissions:
-  # admins: (optional — omit to auto-detect from repo owner + collaborator write/admin permissions)
-  # admins:
-  #   - FaserF
-  #   - Eidolf
   allow_collaborators: true
   public_actions:
-    - review
-    - help
+  - review
+  - help
   restricted_actions:
-    - resolve
-    - autofix
-    - pause
-  min_ha_version: "2026.9.0"
-
+  - resolve
+  - autofix
+  - pause
+  min_ha_version: 2026.9.0
 pages:
   enabled: true
-
 frontend:
   enabled: true
   mode: ha-panel
+deprecated: false
+sponsors:
+  enabled: true
+  github: FaserF
+  paypal: FaserF
+readme:
+  managed: true
+  owner: FaserF
+  repo_name: ha-finance-hub
+  title: Finance & Banking Hub
+  tagline: Unified Home Assistant Finance & Banking Hub (FinTS 3.0, PayPal & Klarna
+    via PSD2/Open Banking, Trade Republic, Trading 212, Alpaca Markets, Finanzfluss
+    Copilot) with dynamic deduplication & Finance Copilot UI
+  docs_url: https://faserf.github.io/ha-finance-hub/
+  banner:
+    mode: capsule
+  quick_links: true
+  show_support: true
+  show_agent_commands: true
