@@ -24,6 +24,11 @@ class _DummyHistoryStore:
             by_id[tx["id"]] = tx
         self._txs = list(by_id.values())
 
+    def remove_transactions(self, tx_ids: list[str]) -> int:
+        before = len(self._txs)
+        self._txs = [t for t in self._txs if t["id"] not in set(tx_ids)]
+        return before - len(self._txs)
+
 
 def test_extract_and_detect_payment_methods() -> None:
     doc = {
@@ -87,3 +92,120 @@ def test_reconcile_delayed_paypal_and_pending() -> None:
     by_id = {t["id"]: t for t in store.get_all_transactions()}
     assert by_id["fints_1"]["paperless_doc_id"] == 42
     assert by_id["paperless_43"]["status"] == "pending"
+
+
+def test_custom_fields_lohnabrechnung_and_stale_pending_cleanup() -> None:
+    cf_map = {
+        1: "Bruttobetrag",
+        2: "Nettobetrag",
+        3: "MwSt-Betrag",
+        4: "Rechnungsnummer",
+        5: "IBAN",
+        6: "USt-IdNr.",
+        7: "Beleg-OCR Status",
+    }
+    invoice_doc = {
+        "id": 79,
+        "title": "Oracle Cloud Infrastructure - Rechnung - 370280739",
+        "correspondent_name": "Oracle Deutschland B.V.",
+        "document_type_name": "Rechnung",
+        "created": "2026-11-30",
+        "content": "Credit Card Payment Submitted",
+        "custom_fields": [
+            {"field": 1, "value": "EUR0.88"},
+            {"field": 2, "value": "EUR0.74"},
+            {"field": 3, "value": "EUR0.14"},
+            {"field": 4, "value": "370280739"},
+            {"field": 5, "value": "DE93500109000051959047"},
+            {"field": 6, "value": "DE129430206"},
+            {"field": 7, "value": "verified"},
+        ],
+    }
+    inv_meta = extract_invoice_metadata(
+        invoice_doc, "https://docs.fabiseitz.de", custom_fields=cf_map
+    )
+    assert inv_meta is not None
+    assert inv_meta["amount"] == -0.88
+    assert inv_meta["gross_amount"] == 0.88
+    assert inv_meta["net_amount"] == 0.74
+    assert inv_meta["vat_amount"] == 0.14
+    assert inv_meta["invoice_ref"] == "370280739"
+    assert inv_meta["vendor_tax_id"] == "DE129430206"
+
+    salary_doc = {
+        "id": 88,
+        "title": "ACME GmbH - Lohnabrechnung - 11.2026",
+        "correspondent_name": "ACME GmbH",
+        "document_type_name": "Lohnabrechnung",
+        "created": "2026-11-28",
+        "content": "Abrechnungsmonat: 11.2026\nSteuerklasse: I\nSteuern: 650,00\nSozialabgaben: 550,00",
+        "custom_fields": [
+            {"field": 1, "value": "EUR4000.00"},
+            {"field": 2, "value": "EUR2800.00"},
+        ],
+    }
+    sal_meta = extract_invoice_metadata(
+        salary_doc, "https://docs.fabiseitz.de", custom_fields=cf_map
+    )
+    assert sal_meta is not None
+    assert sal_meta["amount"] == 2800.00
+    assert sal_meta["gross_salary"] == 4000.00
+    assert sal_meta["net_salary"] == 2800.00
+    assert sal_meta["total_taxes"] == 650.00
+    assert sal_meta["total_social"] == 550.00
+    assert sal_meta["tax_class"] == "I"
+
+    statement_doc = {
+        "id": 89,
+        "title": "DKB - Kontoauszug - 11/2026",
+        "document_type_name": "Kontoauszug",
+        "created": "2026-11-30",
+        "content": "Alter Saldo 1000,00 EUR Neuer Saldo 1200,00 EUR",
+    }
+    assert (
+        extract_invoice_metadata(
+            statement_doc, "https://docs.fabiseitz.de", custom_fields=cf_map
+        )
+        is None
+    )
+
+    store = _DummyHistoryStore(
+        [
+            {
+                "id": "paperless_79",
+                "account_id": "paperless:pending",
+                "date": "2026-11-30",
+                "amount": -0.74,
+                "currency": "EUR",
+                "source": "paperless_pending",
+                "paperless_doc_id": 79,
+            },
+            {
+                "id": "fints_oracle",
+                "account_id": "giro_1",
+                "date": "2026-12-01",
+                "amount": -0.88,
+                "currency": "EUR",
+                "applicant_name": "ORACLE",
+                "purpose": "370280739",
+                "source": "fints",
+            },
+            {
+                "id": "fints_salary",
+                "account_id": "giro_1",
+                "date": "2026-11-29",
+                "amount": 2800.00,
+                "currency": "EUR",
+                "applicant_name": "ACME GmbH",
+                "purpose": "GEHALT 11/2026",
+                "source": "fints",
+            },
+        ]
+    )
+    stats = reconcile_invoices_with_history([inv_meta, sal_meta], store)
+    assert stats["matched"] == 2
+    by_id = {t["id"]: t for t in store.get_all_transactions()}
+    assert "paperless_79" not in by_id
+    assert by_id["fints_oracle"]["gross_amount"] == 0.88
+    assert by_id["fints_salary"]["gross_salary"] == 4000.00
+    assert by_id["fints_salary"]["net_salary"] == 2800.00
