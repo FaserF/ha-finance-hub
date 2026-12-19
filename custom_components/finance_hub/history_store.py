@@ -214,6 +214,9 @@ class FinTSHistoryStore:
                 continue
             tx_id = str(raw.get("id") or compute_transaction_id(tx["account_id"], tx))
             tx["id"] = tx_id
+            for extra_k, extra_v in raw.items():
+                if extra_k not in tx and extra_v is not None:
+                    tx[extra_k] = extra_v
             if tx_id not in tx_map:
                 added += 1
             tx_map[tx_id] = tx
@@ -233,6 +236,16 @@ class FinTSHistoryStore:
             )[:MAX_TRANSACTIONS]
             self.data["transactions"] = dict(sorted_items)
         return added
+
+    def remove_transactions(self, tx_ids: list[str]) -> int:
+        """Remove transactions by ID and return count removed."""
+        tx_map: dict[str, dict[str, Any]] = self.data["transactions"]
+        removed = 0
+        for tx_id in tx_ids:
+            if tx_id in tx_map:
+                del tx_map[tx_id]
+                removed += 1
+        return removed
 
     def record_daily_snapshot(self, snapshot: dict[str, Any]) -> None:
         """Record or update today's portfolio & net-worth snapshot."""

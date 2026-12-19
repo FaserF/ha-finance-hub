@@ -80,10 +80,89 @@ def detect_payment_method(text: str) -> str:
     return "unknown"
 
 
+def _parse_monetary(raw: Any) -> tuple[float | None, str | None]:
+    """Parse Paperless monetary custom field (e.g. 'EUR12.34' or '12.34 EUR')."""
+    if raw is None:
+        return None, None
+    text = str(raw).strip()
+    if not text:
+        return None, None
+    cur_match = re.match(r"^([A-Z]{3})\s*([+-]?[\d.,]+)$", text, re.IGNORECASE)
+    if cur_match:
+        return _parse_amount(cur_match.group(2)), cur_match.group(1).upper()
+    return _parse_amount(text), None
+
+
+def _extract_custom_field_map(
+    doc: dict[str, Any], field_defs: dict[int, str] | None
+) -> dict[str, Any]:
+    """Map Paperless doc['custom_fields'] list into {field_name_lower: value}."""
+    out: dict[str, Any] = {}
+    defs = field_defs or {}
+    for entry in doc.get("custom_fields") or []:
+        if not isinstance(entry, dict):
+            continue
+        fid = entry.get("field")
+        name = entry.get("field_name") or (defs.get(int(fid)) if fid is not None else None)
+        if name:
+            out[str(name).strip().lower()] = entry.get("value")
+    return out
+
+
+def _is_lohnabrechnung(doc: dict[str, Any], cf: dict[str, Any], combined: str) -> bool:
+    doc_type = str(doc.get("document_type_name") or "").lower()
+    if "lohnabrechnung" in doc_type or "payslip" in doc_type or "gehalt" in doc_type:
+        return True
+    tags = [str(t).lower() for t in (doc.get("tags_names") or doc.get("tags") or [])]
+    if any("lohnabrechnung" in t for t in tags):
+        return True
+    low = combined.lower()
+    return any(
+        k in low
+        for k in ("lohnabrechnung", "gehaltsabrechnung", "entgeltabrechnung", "nettoauszahlung")
+    )
+
+
+def _is_kontoauszug(doc: dict[str, Any], combined: str) -> bool:
+    doc_type = str(doc.get("document_type_name") or "").lower()
+    if "kontoauszug" in doc_type or "bank statement" in doc_type:
+        return True
+    tags = [str(t).lower() for t in (doc.get("tags_names") or doc.get("tags") or [])]
+    if any("kontoauszug" in t for t in tags):
+        return True
+    return "kontoauszug" in str(doc.get("title") or "").lower()
+
+
+def _extract_payroll_note_details(doc: dict[str, Any]) -> dict[str, Any]:
+    """Extract tax/social/tax_class/payroll_month from beleg-ocr notes or content."""
+    notes_text = "\n".join(
+        str(n.get("note") or "") for n in (doc.get("notes") or []) if isinstance(n, dict)
+    )
+    text = f"{notes_text}\n{doc.get('content') or ''}"
+    details: dict[str, Any] = {}
+    for key, pat in (
+        ("total_taxes", r"(?:steuern|lohnsteuer\s*gesamt|total_taxes)[:\s]*([+-]?\d+[.,]\d{2})"),
+        ("total_social", r"(?:sozialabgaben|sv-beiträge|total_social)[:\s]*([+-]?\d+[.,]\d{2})"),
+    ):
+        m = re.search(pat, text, re.IGNORECASE)
+        if m and (val := _parse_amount(m.group(1))) is not None:
+            details[key] = abs(val)
+    tc = re.search(r"(?:steuerklasse|tax\s*class)[:\s]*([I1-6]{1,3}(?:/[I1-6])?)", text, re.IGNORECASE)
+    if tc:
+        details["tax_class"] = tc.group(1)
+    pm = re.search(r"(?:abrechnungsmonat|payroll\s*month|monat)[:\s]*(\d{2}\.\d{4}|\d{4}-\d{2})", text, re.IGNORECASE)
+    if pm:
+        details["payroll_month"] = pm.group(1)
+    return details
+
+
 def extract_invoice_metadata(
-    doc: dict[str, Any], base_url: str
+    doc: dict[str, Any],
+    base_url: str,
+    *,
+    custom_fields: dict[int, str] | None = None,
 ) -> dict[str, Any] | None:
-    """Extract structured invoice/order metadata from a Paperless-ngx document dict."""
+    """Extract structured invoice, receipt, or payroll metadata from a Paperless-ngx document."""
     doc_id = doc.get("id")
     if doc_id is None:
         return None
@@ -92,29 +171,42 @@ def extract_invoice_metadata(
     correspondent_raw = doc.get("correspondent_name") or doc.get("correspondent")
     correspondent = (
         str(correspondent_raw)
-        if correspondent_raw and not isinstance(correspondent_raw, int) and not str(correspondent_raw).isdigit()
+        if correspondent_raw
+        and not isinstance(correspondent_raw, int)
+        and not str(correspondent_raw).isdigit()
         else ""
     )
     combined = f"{title}\n{content}"
+    if _is_kontoauszug(doc, combined):
+        return None
 
-    raw_amount: float | None = None
-    currency = "EUR"
-    match = _AMOUNT_PATTERN.search(combined)
-    if match:
-        raw_amount = _parse_amount(match.group(1))
-        cur_token = (match.group(2) or "EUR").upper()
-        currency = {"€": "EUR", "$": "USD", "£": "GBP"}.get(cur_token, cur_token)
-    else:
-        fb_matches = _FALLBACK_EUR_PATTERN.findall(combined)
-        parsed = [_parse_amount(m) for m in fb_matches]
-        valid = [p for p in parsed if p is not None and p > 0]
-        if valid:
-            raw_amount = max(valid)
+    cf = _extract_custom_field_map(doc, custom_fields)
+    is_salary = _is_lohnabrechnung(doc, cf, combined)
+
+    gross_cf, gross_cur = _parse_monetary(cf.get("bruttobetrag") or cf.get("gross amount"))
+    net_cf, net_cur = _parse_monetary(cf.get("nettobetrag") or cf.get("net amount"))
+    vat_cf, _ = _parse_monetary(cf.get("mwst-betrag") or cf.get("vat amount"))
+
+    raw_amount: float | None = net_cf if is_salary else gross_cf
+    currency = (net_cur if is_salary else gross_cur) or "EUR"
+
+    if raw_amount is None:
+        match = _AMOUNT_PATTERN.search(combined)
+        if match:
+            raw_amount = _parse_amount(match.group(1))
+            cur_token = (match.group(2) or "EUR").upper()
+            currency = {"€": "EUR", "$": "USD", "£": "GBP"}.get(cur_token, cur_token)
+        else:
+            fb_matches = _FALLBACK_EUR_PATTERN.findall(combined)
+            parsed = [_parse_amount(m) for m in fb_matches]
+            valid = [p for p in parsed if p is not None and p > 0]
+            if valid:
+                raw_amount = max(valid)
 
     if raw_amount is None or raw_amount == 0:
         return None
 
-    is_refund = any(
+    is_refund = is_salary or any(
         k in combined.lower()
         for k in ("gutschrift", "rückerstattung", "refund", "credit note")
     )
@@ -126,15 +218,16 @@ def extract_invoice_metadata(
     except ValueError:
         doc_date = date.today()
 
+    ref_cf = str(cf.get("rechnungsnummer") or cf.get("invoice number") or "").strip()
     ref_match = _REF_PATTERN.search(combined)
-    invoice_ref = ref_match.group(1) if ref_match else ""
+    invoice_ref = ref_cf or (ref_match.group(1) if ref_match else "")
     merchant = (
         correspondent
         if correspondent and not correspondent.isdigit()
         else title.split("-")[0].strip()
     )
 
-    return {
+    out: dict[str, Any] = {
         "paperless_doc_id": int(doc_id),
         "paperless_url": f"{base_url.rstrip('/')}/documents/{doc_id}/details",
         "title": title,
@@ -142,9 +235,29 @@ def extract_invoice_metadata(
         "amount": round(signed_amount, 2),
         "currency": currency,
         "date": doc_date.isoformat(),
-        "payment_method": detect_payment_method(combined),
+        "payment_method": "salary" if is_salary else detect_payment_method(combined),
         "invoice_ref": invoice_ref,
+        "doc_kind": "lohnabrechnung" if is_salary else "invoice",
     }
+    if gross_cf is not None:
+        out["gross_amount"] = round(abs(gross_cf), 2)
+    if net_cf is not None:
+        out["net_amount"] = round(abs(net_cf), 2)
+    if vat_cf is not None:
+        out["vat_amount"] = round(abs(vat_cf), 2)
+    if cf.get("iban"):
+        out["vendor_iban"] = str(cf["iban"]).strip().replace(" ", "").upper()
+    if cf.get("ust-idnr.") or cf.get("vat id"):
+        out["vendor_tax_id"] = str(cf.get("ust-idnr.") or cf.get("vat id")).strip()
+    if cf.get("beleg-ocr status"):
+        out["beleg_ocr_status"] = str(cf["beleg-ocr status"]).strip()
+    if is_salary:
+        if gross_cf is not None:
+            out["gross_salary"] = round(abs(gross_cf), 2)
+        out["net_salary"] = round(abs(raw_amount), 2)
+        out["employer_name"] = out["merchant"]
+        out.update(_extract_payroll_note_details(doc))
+    return out
 
 
 def _tokens(text: str) -> set[str]:
@@ -211,40 +324,74 @@ def find_matching_transaction(
     return best_tx
 
 
+_ENRICHMENT_KEYS = (
+    "invoice_ref",
+    "payment_method",
+    "doc_kind",
+    "gross_amount",
+    "net_amount",
+    "vat_amount",
+    "vendor_iban",
+    "vendor_tax_id",
+    "beleg_ocr_status",
+    "gross_salary",
+    "net_salary",
+    "total_taxes",
+    "total_social",
+    "tax_class",
+    "payroll_month",
+    "employer_name",
+)
+
+
+def _apply_enrichment(target: dict[str, Any], inv: dict[str, Any]) -> None:
+    """Copy non-empty Paperless accounting/payroll fields onto a transaction dict."""
+    target["paperless_doc_id"] = int(inv["paperless_doc_id"])
+    target["paperless_url"] = inv["paperless_url"]
+    for key in _ENRICHMENT_KEYS:
+        if inv.get(key) not in (None, ""):
+            target[key] = inv[key]
+
+
 def reconcile_invoices_with_history(
     invoices: list[dict[str, Any]],
     history_store: Any,
     *,
     dry_run: bool = False,
 ) -> dict[str, Any]:
-    """Match Paperless invoices to settled transactions or maintain pending entries without duplicates."""
+    """Match Paperless invoices/payslips to settled transactions or maintain pending entries."""
     existing = history_store.get_all_transactions()
     by_doc_id: dict[int, dict[str, Any]] = {}
+    pending_ids_by_doc: dict[int, str] = {}
     for tx in existing:
+        if str(tx.get("source") or "") == "paperless_pending" and str(tx.get("id") or "").startswith("paperless_"):
+            try:
+                pending_ids_by_doc[int(str(tx["id"]).split("_", 1)[1])] = str(tx["id"])
+            except ValueError:
+                pass
         if tx.get("paperless_doc_id") is not None:
             by_doc_id[int(tx["paperless_doc_id"])] = tx
 
-    stats = {
+    stats: dict[str, Any] = {
         "analyzed": len(invoices),
         "matched": 0,
         "pending_created": 0,
         "already_linked": 0,
     }
     updates_by_acct: dict[str, list[dict[str, Any]]] = {}
+    stale_pending_ids: list[str] = []
 
     for inv in invoices:
         doc_id = int(inv["paperless_doc_id"])
         matched = find_matching_transaction(inv, existing)
         if matched:
-            if matched.get("paperless_doc_id") == doc_id:
+            if doc_id in pending_ids_by_doc:
+                stale_pending_ids.append(pending_ids_by_doc[doc_id])
+            enriched = dict(matched)
+            _apply_enrichment(enriched, inv)
+            if matched == enriched:
                 stats["already_linked"] += 1
                 continue
-            enriched = dict(matched)
-            enriched["paperless_doc_id"] = doc_id
-            enriched["paperless_url"] = inv["paperless_url"]
-            if inv.get("invoice_ref"):
-                enriched["invoice_ref"] = inv["invoice_ref"]
-            enriched["payment_method"] = inv["payment_method"]
             acct = str(enriched.get("account_id") or "paperless:matched")
             updates_by_acct.setdefault(acct, []).append(enriched)
             stats["matched"] += 1
@@ -252,51 +399,70 @@ def reconcile_invoices_with_history(
 
         if doc_id in by_doc_id:
             existing_tx = by_doc_id[doc_id]
+            new_purpose = f"[Pending {inv['payment_method']}] {inv['title']} {inv.get('invoice_ref', '')}".strip()
+            candidate = dict(existing_tx)
+            _apply_enrichment(candidate, inv)
+            candidate["amount"] = inv["amount"]
+            candidate["date"] = inv["date"]
+            candidate["applicant_name"] = inv["merchant"]
+            candidate["purpose"] = new_purpose
             if (
                 existing_tx.get("source") == "paperless_pending"
-                and (
-                    existing_tx.get("amount") != inv["amount"]
-                    or existing_tx.get("purpose") != f"[Pending {inv['payment_method']}] {inv['title']} {inv['invoice_ref']}".strip()
-                )
+                and candidate != existing_tx
             ):
-                updated_tx = dict(existing_tx)
-                updated_tx["amount"] = inv["amount"]
-                updated_tx["date"] = inv["date"]
-                updated_tx["applicant_name"] = inv["merchant"]
-                updated_tx["purpose"] = f"[Pending {inv['payment_method']}] {inv['title']} {inv['invoice_ref']}".strip()
-                updated_tx["payment_method"] = inv["payment_method"]
-                updates_by_acct.setdefault("paperless:pending", []).append(updated_tx)
+                updates_by_acct.setdefault("paperless:pending", []).append(candidate)
                 stats["pending_created"] += 1
                 continue
             stats["already_linked"] += 1
             continue
 
-        pending_tx = {
+        pending_tx: dict[str, Any] = {
             "id": f"paperless_{doc_id}",
             "account_id": "paperless:pending",
             "date": inv["date"],
             "amount": inv["amount"],
             "currency": inv["currency"],
             "applicant_name": inv["merchant"],
-            "purpose": f"[Pending {inv['payment_method']}] {inv['title']} {inv['invoice_ref']}".strip(),
+            "purpose": f"[Pending {inv['payment_method']}] {inv['title']} {inv.get('invoice_ref', '')}".strip(),
             "source": "paperless_pending",
             "status": "pending",
-            "paperless_doc_id": doc_id,
-            "paperless_url": inv["paperless_url"],
-            "payment_method": inv["payment_method"],
         }
+        _apply_enrichment(pending_tx, inv)
         updates_by_acct.setdefault("paperless:pending", []).append(pending_tx)
         stats["pending_created"] += 1
 
     if not dry_run:
+        if stale_pending_ids and hasattr(history_store, "remove_transactions"):
+            history_store.remove_transactions(stale_pending_ids)
+            stats["needs_save"] = True
         for acct, txs in updates_by_acct.items():
             history_store.upsert_transactions(
                 acct, txs, source=txs[0].get("source", "paperless")
             )
-        if hasattr(history_store, "async_save"):
-            # Caller awaits async_save if available
+        if updates_by_acct and hasattr(history_store, "async_save"):
             stats["needs_save"] = True
     return stats
+
+
+async def async_fetch_custom_fields(
+    base_url: str,
+    api_token: str,
+) -> dict[int, str]:
+    """Fetch Paperless-ngx custom field ID -> name mapping."""
+    headers = {"Authorization": f"Token {api_token}"}
+    base = base_url.rstrip("/")
+    fields: dict[int, str] = {}
+    async with aiohttp.ClientSession(
+        headers=headers, timeout=aiohttp.ClientTimeout(total=15)
+    ) as session:
+        async with session.get(f"{base}/api/custom_fields/?page_size=200") as resp:
+            if resp.status >= 400:
+                return fields
+            data = await resp.json()
+        for item in data.get("results", []):
+            if item.get("id") is not None and item.get("name"):
+                fields[int(item["id"])] = str(item["name"])
+    return fields
 
 
 async def async_fetch_paperless_documents(
