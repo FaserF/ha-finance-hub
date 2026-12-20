@@ -13,7 +13,7 @@ _LOGGER = logging.getLogger(__name__)
 
 _AMOUNT_LABELS = r"(?<!netto[\s\-])\b(?:gesamtbetrag|rechnungsbetrag|endbetrag|zu\s*zahlender\s*betrag|summe|total(?:\s*amount)?|amount\s*due|betrag)\b"
 _AMOUNT_PATTERN = re.compile(
-    rf"{_AMOUNT_LABELS}[^\d\-]{{0,45}}([+-]?\d{{1,3}}(?:[.\s]\d{{3}})*[.,]\d{{2}}|[+-]?\d+[.,]\d{{2}})\s*(EUR|€|USD|\$|GBP|£)?",
+    rf"{_AMOUNT_LABELS}[^\d\-]{{0,45}}([+-]?\d{{1,3}}(?:[.\s]\d{{3}})*[.,]\d{{2}}|[+-]?\d+[.,]\d{{2}})(?!\.\d{{2,4}})\s*(EUR|€|USD|\$|GBP|£)?",
     re.IGNORECASE,
 )
 _FALLBACK_EUR_PATTERN = re.compile(
@@ -349,12 +349,16 @@ def find_matching_transaction(
         acct_low = str(tx.get("account_id") or "").lower()
         tx_text = f"{tx.get('applicant_name', '')} {tx.get('purpose', '')}".lower()
         tx_compact = re.sub(r"\s+", "", tx_text).upper()
-        score = 10.0 - abs((tx_date - inv_date).days) * 0.2
-        if inv_ref and inv_ref in tx_text:
-            score += 25.0
-        if inv_iban and inv_iban in tx_compact:
-            score += 20.0
         overlap = len(inv_tokens & _tokens(tx_text))
+        has_ref = bool(inv_ref and inv_ref in tx_text)
+        has_iban = bool(inv_iban and inv_iban in tx_compact)
+        if not (overlap > 0 or has_ref or has_iban):
+            continue
+        score = 10.0 - abs((tx_date - inv_date).days) * 0.2
+        if has_ref:
+            score += 25.0
+        if has_iban:
+            score += 20.0
         score += overlap * 5.0
         if inv_method == "paypal" and ("paypal" in tx_text or "mm:paypal" in acct_low):
             score += 6.0
@@ -368,7 +372,7 @@ def find_matching_transaction(
             best_score = score
             best_tx = tx
 
-    return best_tx if best_score >= 9.0 else None
+    return best_tx if best_score >= 12.0 else None
 
 
 _ENRICHMENT_KEYS = (
@@ -405,6 +409,7 @@ def reconcile_invoices_with_history(
     history_store: Any,
     *,
     dry_run: bool = False,
+    pending_max_age_days: int = 90,
 ) -> dict[str, Any]:
     """Match Paperless invoices/payslips to settled transactions or maintain pending entries."""
     existing = history_store.get_all_transactions()
@@ -479,6 +484,13 @@ def reconcile_invoices_with_history(
                 stats["pending_created"] += 1
                 continue
             stats["already_linked"] += 1
+            continue
+
+        try:
+            inv_age = (date.today() - date.fromisoformat(str(inv["date"])[:10])).days
+        except ValueError:
+            inv_age = pending_max_age_days + 1
+        if pending_max_age_days > 0 and inv_age > pending_max_age_days:
             continue
 
         pending_tx: dict[str, Any] = {

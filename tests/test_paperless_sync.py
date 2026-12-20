@@ -247,3 +247,36 @@ def test_lookup_resolution_one_to_one_locking_and_orphan_cleanup() -> None:
     by_id = {t["id"]: t for t in store.get_all_transactions()}
     assert "orphan_1" not in by_id
     assert by_id["mm_gs1"]["paperless_doc_id"] != by_id["mm_gs2"]["paperless_doc_id"]
+
+
+def test_rejects_date_as_amount_and_amount_only_false_match() -> None:
+    transdev = {
+        "id": 229,
+        "title": "Abobestätigung Deutschlandticket",
+        "correspondent_name": "Transdev Vertrieb GmbH",
+        "created": "2025-11-25",
+        "content": "Betrag wird abgebucht am 25.11.2025\nGesamtbetrag: 58,00 EUR",
+    }
+    meta = extract_invoice_metadata(transdev, "https://docs.fabiseitz.de")
+    assert meta is not None
+    assert meta["amount"] == -58.00
+
+    store = _DummyHistoryStore(
+        [
+            {"id": "aldi_1", "account_id": "mm:GPay", "date": "2024-10-28", "amount": -4.13, "applicant_name": "Aldi", "purpose": "Aldi", "source": "moneymanager"},
+        ]
+    )
+    gs_old = {
+        "paperless_doc_id": 155,
+        "paperless_url": "u/155",
+        "title": "Getsafe Haftpflicht 10/2024",
+        "merchant": "Getsafe",
+        "amount": -4.13,
+        "currency": "EUR",
+        "date": "2024-10-27",
+        "payment_method": "unknown",
+        "invoice_ref": "",
+    }
+    stats = reconcile_invoices_with_history([gs_old], store, pending_max_age_days=90)
+    assert stats["matched"] == 0
+    assert stats["pending_created"] == 0
