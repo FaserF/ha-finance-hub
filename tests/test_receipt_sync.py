@@ -2,11 +2,27 @@
 
 from __future__ import annotations
 
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from custom_components.finance_hub.receipt_sync import async_ingest_grocery_receipt
+
+
+class _FakeStore:
+    """In-memory Store stub compatible with conftest.py storage patches."""
+
+    def __init__(self, initial: dict[str, Any] | None = None) -> None:
+        self.data: dict[str, Any] = dict(initial or {})
+        self.saved: list[dict[str, Any]] = []
+
+    async def async_load(self) -> dict[str, Any]:
+        return dict(self.data)
+
+    async def async_save(self, data: dict[str, Any]) -> None:
+        self.data = dict(data)
+        self.saved.append(dict(data))
 
 
 @pytest.mark.asyncio
@@ -26,10 +42,11 @@ async def test_ingest_receipt_enriches_matching_bank_tx() -> None:
         }
     ]
     store.async_save = AsyncMock()
+    fake = _FakeStore()
 
-    with (
-        patch("homeassistant.helpers.storage.Store.async_load", return_value={}),
-        patch("homeassistant.helpers.storage.Store.async_save", new=AsyncMock()),
+    with patch(
+        "custom_components.finance_hub.receipt_sync.storage.Store",
+        return_value=fake,
     ):
         res = await async_ingest_grocery_receipt(
             hass,
@@ -60,10 +77,11 @@ async def test_ingest_receipt_creates_standalone_for_cash() -> None:
     store = MagicMock()
     store.get_all_transactions.return_value = []
     store.async_save = AsyncMock()
+    fake = _FakeStore()
 
-    with (
-        patch("homeassistant.helpers.storage.Store.async_load", return_value={}),
-        patch("homeassistant.helpers.storage.Store.async_save", new=AsyncMock()),
+    with patch(
+        "custom_components.finance_hub.receipt_sync.storage.Store",
+        return_value=fake,
     ):
         res = await async_ingest_grocery_receipt(
             hass,
@@ -90,9 +108,11 @@ async def test_ingest_receipt_deduplicates() -> None:
     """Already-ingested receipt returns duplicate without writing."""
     hass = MagicMock()
     store = MagicMock()
+    fake = _FakeStore({"lidl:lidl_99": {"status": "enriched", "tx_id": "bank_tx_1"}})
+
     with patch(
-        "homeassistant.helpers.storage.Store.async_load",
-        return_value={"lidl:lidl_99": {"status": "enriched", "tx_id": "bank_tx_1"}},
+        "custom_components.finance_hub.receipt_sync.storage.Store",
+        return_value=fake,
     ):
         res = await async_ingest_grocery_receipt(
             hass,
