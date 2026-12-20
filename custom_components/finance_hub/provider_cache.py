@@ -95,6 +95,9 @@ class ProviderCacheManager:
         """Protect external broker aggregation against transient empty/offline responses."""
         now = datetime.now(UTC)
         ext_cache: dict[str, Any] = self._cache.setdefault("external", {})
+        excluded_brokers: set[str] = set(external_data.get("excluded_brokers") or ())
+        for ex_key in excluded_brokers:
+            ext_cache.pop(ex_key, None)
         brokers: dict[str, Any] = dict(external_data.get("brokers") or {})
         accounts: list[dict[str, Any]] = list(external_data.get("accounts") or [])
         positions: list[dict[str, Any]] = list(external_data.get("positions") or [])

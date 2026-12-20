@@ -12,6 +12,57 @@ from homeassistant.helpers.network import NoURLAvailableError, get_url
 
 _LOGGER = logging.getLogger(__name__)
 
+_PAPER_MODE_VALUES = frozenset(
+    {"paper", "demo", "sandbox", "virtual", "test", "simulated"}
+)
+_PAPER_TITLE_MARKERS = (
+    "(paper)",
+    "(demo)",
+    "paper trading",
+    "demo account",
+    "sandbox",
+)
+
+
+def is_paper_trading_entry(entry: Any) -> bool:
+    """Return True if a config entry represents a paper/demo/sandbox account."""
+    if entry is None:
+        return False
+    data = getattr(entry, "data", None) or {}
+    opts = getattr(entry, "options", None) or {}
+    if not isinstance(data, dict):
+        data = {}
+    if not isinstance(opts, dict):
+        opts = {}
+    merged = {**data, **opts}
+
+    for key in ("trading_mode", "environment", "mode", "account_type"):
+        val = str(merged.get(key) or "").strip().lower()
+        if val in _PAPER_MODE_VALUES:
+            return True
+
+    for flag in ("paper", "is_paper", "demo", "is_demo", "sandbox"):
+        if merged.get(flag) is True:
+            return True
+
+    conn_type = str(data.get("connection_type") or "").strip().lower()
+    if conn_type == "native_alpaca":
+        raw_mode = str(merged.get("trading_mode") or "").strip().lower()
+        if not raw_mode:
+            # Alpaca defaults to paper trading when trading_mode is unset
+            return True
+
+    for url_key in ("base_url", "url", "api_url"):
+        url_val = str(merged.get(url_key) or "").strip().lower()
+        if "paper-api" in url_val or "demo.trading212" in url_val:
+            return True
+
+    title = str(getattr(entry, "title", "") or "").strip().lower()
+    if any(marker in title for marker in _PAPER_TITLE_MARKERS):
+        return True
+
+    return False
+
 
 def _get_field(obj: Any, *names: str, default: Any = None) -> Any:
     """Read a field from either a dict or an attribute-based object."""
@@ -146,10 +197,13 @@ def _normalize_position(
     }
 
 
-def _collect_traderepublic(hass: HomeAssistant) -> dict[str, Any]:
+def _collect_traderepublic(
+    hass: HomeAssistant, *, include_paper_trading: bool = False
+) -> dict[str, Any]:
     """Collect normalized data from active Trade Republic config entries."""
     result: dict[str, Any] = {
         "discovered": False,
+        "skipped_paper": False,
         "cash": 0.0,
         "depot_value": 0.0,
         "invested": 0.0,
@@ -178,6 +232,9 @@ def _collect_traderepublic(hass: HomeAssistant) -> dict[str, Any]:
         return result
 
     for ent_domain, entry in all_tr:
+        if not include_paper_trading and is_paper_trading_entry(entry):
+            result["skipped_paper"] = True
+            continue
         coord = _extract_coordinator(hass, ent_domain, entry)
         data = getattr(coord, "data", None) if coord is not None else None
         if data is None:
@@ -251,10 +308,13 @@ def _collect_traderepublic(hass: HomeAssistant) -> dict[str, Any]:
     return result
 
 
-def _collect_trading212(hass: HomeAssistant) -> dict[str, Any]:
+def _collect_trading212(
+    hass: HomeAssistant, *, include_paper_trading: bool = False
+) -> dict[str, Any]:
     """Collect normalized data from active Trading 212 config entries."""
     result: dict[str, Any] = {
         "discovered": False,
+        "skipped_paper": False,
         "cash": 0.0,
         "depot_value": 0.0,
         "invested": 0.0,
@@ -280,6 +340,9 @@ def _collect_trading212(hass: HomeAssistant) -> dict[str, Any]:
         return result
 
     for ent_domain, entry in all_t212:
+        if not include_paper_trading and is_paper_trading_entry(entry):
+            result["skipped_paper"] = True
+            continue
         coord = _extract_coordinator(hass, ent_domain, entry)
         data = getattr(coord, "data", None) if coord is not None else None
         if data is None:
@@ -335,13 +398,16 @@ def _collect_trading212(hass: HomeAssistant) -> dict[str, Any]:
     return result
 
 
-def _collect_alpaca(hass: HomeAssistant) -> dict[str, Any]:
+def _collect_alpaca(
+    hass: HomeAssistant, *, include_paper_trading: bool = False
+) -> dict[str, Any]:
     """Collect normalized data from active Alpaca Markets entries."""
     from .const import CONF_CONNECTION_TYPE, DOMAIN
     from .providers import CONNECTION_TYPE_ALPACA
 
     result: dict[str, Any] = {
         "discovered": False,
+        "skipped_paper": False,
         "cash": 0.0,
         "depot_value": 0.0,
         "positions": [],
@@ -359,6 +425,9 @@ def _collect_alpaca(hass: HomeAssistant) -> dict[str, Any]:
         if e.disabled_by is None
     ]
     for ent_domain, entry in native + legacy:
+        if not include_paper_trading and is_paper_trading_entry(entry):
+            result["skipped_paper"] = True
+            continue
         coord = _extract_coordinator(hass, ent_domain, entry)
         data = getattr(coord, "data", None) if coord is not None else None
         if not isinstance(data, dict):
@@ -399,13 +468,16 @@ def _collect_alpaca(hass: HomeAssistant) -> dict[str, Any]:
     return result
 
 
-def _collect_finanzfluss(hass: HomeAssistant) -> dict[str, Any]:
+def _collect_finanzfluss(
+    hass: HomeAssistant, *, include_paper_trading: bool = False
+) -> dict[str, Any]:
     """Collect normalized data from active Finanzfluss entries (Tier 4 fallback/enrichment)."""
     from .const import CONF_CONNECTION_TYPE, DOMAIN
     from .providers import CONNECTION_TYPE_FINANZFLUSS
 
     result: dict[str, Any] = {
         "discovered": False,
+        "skipped_paper": False,
         "cash": 0.0,
         "depot_value": 0.0,
         "positions": [],
@@ -425,6 +497,9 @@ def _collect_finanzfluss(hass: HomeAssistant) -> dict[str, Any]:
         if e.disabled_by is None
     ]
     for ent_domain, entry in native + legacy:
+        if not include_paper_trading and is_paper_trading_entry(entry):
+            result["skipped_paper"] = True
+            continue
         coord = _extract_coordinator(hass, ent_domain, entry)
         data = getattr(coord, "data", None) if coord is not None else None
         if not isinstance(data, dict):
@@ -484,18 +559,20 @@ def discover_external_brokers(
     *,
     include_traderepublic: bool = True,
     include_trading212: bool = True,
+    include_paper_trading: bool = False,
 ) -> dict[str, Any]:
     """Discover and aggregate external broker integrations configured in HA."""
     brokers: dict[str, Any] = {}
     all_positions: list[dict[str, Any]] = []
     all_accounts: list[dict[str, Any]] = []
+    excluded_brokers: set[str] = set()
     total_cash = 0.0
     total_depot = 0.0
     exemption_limit = 0.0
     exemption_used = 0.0
 
     if include_traderepublic:
-        tr = _collect_traderepublic(hass)
+        tr = _collect_traderepublic(hass, include_paper_trading=include_paper_trading)
         if tr["discovered"]:
             tr_available = bool(
                 tr["cash"] > 0 or tr["depot_value"] > 0 or len(tr["positions"]) > 0
@@ -513,9 +590,11 @@ def discover_external_brokers(
             exemption_used += tr["exemption_used"]
             all_positions.extend(tr["positions"])
             all_accounts.extend(tr["accounts"])
+        elif tr.get("skipped_paper"):
+            excluded_brokers.add("trade_republic")
 
     if include_trading212:
-        t212 = _collect_trading212(hass)
+        t212 = _collect_trading212(hass, include_paper_trading=include_paper_trading)
         if t212["discovered"]:
             brokers["trading_212"] = {
                 "cash": round(t212["cash"], 2),
@@ -527,8 +606,10 @@ def discover_external_brokers(
             total_depot += t212["depot_value"]
             all_positions.extend(t212["positions"])
             all_accounts.extend(t212["accounts"])
+        elif t212.get("skipped_paper"):
+            excluded_brokers.add("trading_212")
 
-    alp = _collect_alpaca(hass)
+    alp = _collect_alpaca(hass, include_paper_trading=include_paper_trading)
     if alp["discovered"]:
         brokers["alpaca"] = {
             "cash": round(alp["cash"], 2),
@@ -540,8 +621,10 @@ def discover_external_brokers(
         total_depot += alp["depot_value"]
         all_positions.extend(alp["positions"])
         all_accounts.extend(alp["accounts"])
+    elif alp.get("skipped_paper"):
+        excluded_brokers.add("alpaca")
 
-    ff = _collect_finanzfluss(hass)
+    ff = _collect_finanzfluss(hass, include_paper_trading=include_paper_trading)
     if ff["discovered"]:
         brokers["finanzfluss"] = {
             "cash": round(ff["cash"], 2),
@@ -555,11 +638,14 @@ def discover_external_brokers(
         exemption_used += ff["exemption_used"]
         all_positions.extend(ff["positions"])
         all_accounts.extend(ff["accounts"])
+    elif ff.get("skipped_paper"):
+        excluded_brokers.add("finanzfluss")
 
     return {
         "brokers": brokers,
         "positions": all_positions,
         "accounts": all_accounts,
+        "excluded_brokers": sorted(excluded_brokers),
         "total_cash": round(total_cash, 2),
         "total_depot": round(total_depot, 2),
         "exemption_limit": round(exemption_limit, 2),

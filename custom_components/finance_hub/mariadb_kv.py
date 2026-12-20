@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -147,21 +148,50 @@ def _test_connection_sync(cfg: dict[str, Any]) -> dict[str, Any]:
         conn.close()
 
 
+_MARIADB_DETECT_TTL_SEC = 300.0
+_MARIADB_DETECT_CACHE: dict[tuple[str, int], tuple[float, dict[str, Any]]] = {}
+
+
+async def _probe_tcp(host: str, port: int, timeout: float = 0.35) -> bool:
+    try:
+        _reader, writer = await asyncio.wait_for(
+            asyncio.open_connection(host, port), timeout=timeout
+        )
+        writer.close()
+        await writer.wait_closed()
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
 async def async_detect_mariadb(
-    host: str = DEFAULT_MARIADB_HOST, port: int = DEFAULT_MARIADB_PORT
+    host: str = DEFAULT_MARIADB_HOST,
+    port: int = DEFAULT_MARIADB_PORT,
+    *,
+    force: bool = False,
 ) -> dict[str, Any]:
-    """Auto-detect if a local/addon MariaDB server (core-mariadb:3306) is reachable."""
-    for candidate in (host, "127.0.0.1"):
-        try:
-            _reader, writer = await asyncio.wait_for(
-                asyncio.open_connection(candidate, int(port)), timeout=0.8
-            )
-            writer.close()
-            await writer.wait_closed()
-            return {"detected": True, "host": candidate, "port": int(port)}
-        except Exception:  # noqa: BLE001
-            continue
-    return {"detected": False, "host": host, "port": int(port)}
+    """Auto-detect if a local/addon MariaDB server (core-mariadb:3306) is reachable (TTL-cached)."""
+    port_int = int(port)
+    cache_key = (host, port_int)
+    now = time.monotonic()
+    if not force:
+        cached = _MARIADB_DETECT_CACHE.get(cache_key)
+        if cached is not None and (now - cached[0]) < _MARIADB_DETECT_TTL_SEC:
+            return dict(cached[1])
+
+    candidates = [host] if host == "127.0.0.1" else [host, "127.0.0.1"]
+    results = await asyncio.gather(
+        *(_probe_tcp(candidate, port_int, timeout=0.35) for candidate in candidates)
+    )
+    for candidate, ok in zip(candidates, results, strict=False):
+        if ok:
+            res = {"detected": True, "host": candidate, "port": port_int}
+            _MARIADB_DETECT_CACHE[cache_key] = (now, res)
+            return dict(res)
+
+    res = {"detected": False, "host": host, "port": port_int}
+    _MARIADB_DETECT_CACHE[cache_key] = (now, res)
+    return dict(res)
 
 
 async def async_test_mariadb_connection(

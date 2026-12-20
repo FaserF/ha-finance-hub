@@ -15,14 +15,17 @@ from homeassistant.core import callback
 from .analytics import enrich_transactions
 from .const import (
     CONF_CONNECTION_TYPE,
+    CONF_INCLUDE_PAPER_TRADING,
     CONF_PIN,
     CONF_TR_PHONE_NUMBER,
     CONF_TR_REFRESH_TOKEN,
     CONF_TR_SESSION_TOKEN,
     CONNECTION_TYPE_HUB,
     CONNECTION_TYPE_TR_NATIVE,
+    DEFAULT_INCLUDE_PAPER_TRADING,
     DOMAIN,
 )
+from .discovery import is_paper_trading_entry
 from .helpers import mask_iban, mask_phone
 from .history_store import parse_csv_transactions
 from .hub_coordinator import HUB_COORDINATOR_KEY
@@ -101,6 +104,10 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
             connection.send_error(msg["id"], "not_ready", "Finance Hub is not loaded")
             return
         data = hub.data or {}
+        hub_opts = hub._get_hub_options() if hasattr(hub, "_get_hub_options") else {}
+        include_paper = bool(
+            hub_opts.get(CONF_INCLUDE_PAPER_TRADING, DEFAULT_INCLUDE_PAPER_TRADING)
+        )
         accounts: list[dict[str, Any]] = []
         connections: list[dict[str, Any]] = []
         tr_status: dict[str, Any] | None = None
@@ -111,6 +118,7 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
             ctype = str(entry.data.get(CONF_CONNECTION_TYPE) or "fints")
             if ctype == CONNECTION_TYPE_HUB:
                 continue
+            entry_is_paper = is_paper_trading_entry(entry)
             coord = domain_data.get(entry.entry_id)
             online = (
                 bool(getattr(coord, "last_update_success", False)) if coord else False
@@ -121,8 +129,11 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
                     "title": entry.title or ctype,
                     "type": ctype,
                     "online": online,
+                    "is_paper": entry_is_paper,
                 }
             )
+            if entry_is_paper and not include_paper:
+                continue
             if ctype == CONNECTION_TYPE_TR_NATIVE:
                 cdata = (getattr(coord, "data", None) or {}) if coord else {}
                 keeper = domain_data.get(f"{entry.entry_id}_tr_keeper")

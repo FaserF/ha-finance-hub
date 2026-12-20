@@ -19,6 +19,7 @@ from .const import (
     CONF_DISCOVER_TRADEREPUBLIC,
     CONF_DISCOVER_TRADING212,
     CONF_FF_BACKFILL_ENABLED,
+    CONF_INCLUDE_PAPER_TRADING,
     CONF_INFLATION_MODE,
     CONF_INFLATION_RATE,
     CONF_MACRO_SCAN_INTERVAL_DAYS,
@@ -30,6 +31,7 @@ from .const import (
     CONF_MARIADB_USER,
     CONF_RETENTION_DAYS,
     CONNECTION_TYPE_HUB,
+    DEFAULT_INCLUDE_PAPER_TRADING,
     DEFAULT_INFLATION_MODE,
     DEFAULT_INFLATION_RATE,
     DEFAULT_MACRO_SCAN_INTERVAL_DAYS,
@@ -41,7 +43,7 @@ from .const import (
     DOMAIN,
 )
 from .dedup import deduplicate_transactions
-from .discovery import discover_external_brokers
+from .discovery import discover_external_brokers, is_paper_trading_entry
 from .history_backfill import (
     backfill_historical_snapshots,
     merge_backfill_monthly_series,
@@ -256,6 +258,9 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         repair_corrupted_snapshots(self.history_store.data.setdefault("snapshots", {}))
         bank_coords = self._get_bank_coordinators()
         excluded_ids: set[str] = set(options.get("excluded_fints_entries") or [])
+        include_paper = bool(
+            options.get(CONF_INCLUDE_PAPER_TRADING, DEFAULT_INCLUDE_PAPER_TRADING)
+        )
 
         merged_accounts: dict[str, dict[str, Any]] = {}
         merged_holdings: dict[str, dict[str, Any]] = {}
@@ -289,6 +294,8 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             coord_entry = getattr(coord, "entry", None) or getattr(
                 coord, "config_entry", None
             )
+            if not include_paper and is_paper_trading_entry(coord_entry):
+                continue
             entry_title = (
                 getattr(coord_entry, "title", None) if coord_entry is not None else None
             )
@@ -372,6 +379,7 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     options.get(CONF_DISCOVER_TRADEREPUBLIC, True)
                 ),
                 include_trading212=bool(options.get(CONF_DISCOVER_TRADING212, True)),
+                include_paper_trading=include_paper,
             )
         )
 
@@ -475,6 +483,20 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         await self.history_store.async_save()
 
+        hub_entry_id = next(
+            (
+                e.entry_id
+                for e in self.hass.config_entries.async_entries(DOMAIN)
+                if e.disabled_by is None
+                and e.data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_HUB
+            ),
+            None,
+        )
+        hub_config_url = (
+            f"homeassistant://navigate/finance-hub?tab=settings&config_entry={hub_entry_id}"
+            if hub_entry_id
+            else "homeassistant://navigate/finance-hub?tab=settings"
+        )
         dev_reg = dr.async_get(self.hass)
         devices = dev_reg.async_get_devices(identifiers={(DOMAIN, "portfolio_hub")})
         for device in devices:
@@ -482,7 +504,7 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 device.name != "Finance & Banking Hub"
                 or device.manufacturer != "FaserF"
                 or device.model != "Finance & Banking Hub"
-                or device.configuration_url != "homeassistant://navigate/finance-hub"
+                or device.configuration_url != hub_config_url
             ):
                 try:
                     dev_reg.async_update_device(
@@ -490,7 +512,7 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         name="Finance & Banking Hub",
                         manufacturer="FaserF",
                         model="Finance & Banking Hub",
-                        configuration_url="homeassistant://navigate/finance-hub",
+                        configuration_url=hub_config_url,
                     )
                 except Exception as err:
                     _LOGGER.debug("Could not update Hub device metadata: %s", err)
