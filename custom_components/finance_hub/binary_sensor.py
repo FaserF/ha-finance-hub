@@ -137,7 +137,7 @@ class FinTSConnectionBinarySensor(
                 else "Never"
             ),
         }
-        if self.config_entry.options.get("keep_empty_attributes", False):
+        if self.entry.options.get("keep_empty_attributes", False):
             return raw
         return {
             k: v
