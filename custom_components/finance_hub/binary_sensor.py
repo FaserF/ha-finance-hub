@@ -116,13 +116,13 @@ class FinTSConnectionBinarySensor(
             "connection_type": data.get("connection_type", "fints"),
             ATTR_BANK_NAME: data.get("bank_name"),
             ATTR_BANK_CODE: data.get("bank_code"),
-            "active_tan_method": auth.get("current_tan_mechanism", "None"),
+            "active_tan_method": auth.get("current_tan_mechanism"),
             "available_tan_mechanisms": auth.get("tan_mechanisms", []),
             "tan_challenge_required": tan_required,
             "tan_action_required": (
                 "Authenticate via your bank's push app or generate TAN to resume automatic updates"
                 if tan_required
-                else "None"
+                else None
             ),
             "bank_info": data.get("bank_info"),
             "communication_endpoints": data.get("communication_endpoints"),
@@ -137,4 +137,15 @@ class FinTSConnectionBinarySensor(
                 else "Never"
             ),
         }
-        return {k: v for k, v in raw.items() if v is not None}
+        if self.config_entry.options.get("keep_empty_attributes", False):
+            return raw
+        return {
+            k: v
+            for k, v in raw.items()
+            if v is not None
+            and not (
+                isinstance(v, str)
+                and v.strip().lower()
+                in ("unknown", "unavailable", "none", "null", "n/a")
+            )
+        }
