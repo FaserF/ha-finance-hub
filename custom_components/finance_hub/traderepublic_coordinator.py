@@ -169,7 +169,11 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             else:
                 self._force_update = False
 
-            if keeper is not None and is_jwt_expired(session_token, leeway_seconds=120):
+            if (
+                keeper is not None
+                and not getattr(keeper, "_auth_rejected", False)
+                and is_jwt_expired(session_token, leeway_seconds=120)
+            ):
                 try:
                     if await keeper.async_rotate_now():
                         session_token = keeper.session_token
@@ -183,7 +187,7 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     )
                     _LOGGER.warning(
                         "Trade Republic proactive refresh temporarily unavailable (%s); backing off %d min and keeping cached data.",
-                        conn_err,
+                        str(conn_err) or type(conn_err).__name__,
                         wait_min,
                     )
                     if self.data:
@@ -191,17 +195,19 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         cached["stale"] = True
                         return cached
                     raise UpdateFailed(
-                        f"Trade Republic refresh temporarily unavailable: {conn_err}"
+                        f"Trade Republic refresh temporarily unavailable: {str(conn_err) or type(conn_err).__name__}"
                     ) from conn_err
                 except InvalidAuthError as rot_err:
-                    _LOGGER.warning(
-                        "Trade Republic proactive refresh rejected (%s); continuing to auth check.",
-                        rot_err,
-                    )
+                    keeper._auth_rejected = True
+                    if not self._reauth_notified:
+                        _LOGGER.warning(
+                            "Trade Republic proactive refresh rejected (%s); pausing refresh retries until re-authenticated.",
+                            str(rot_err) or type(rot_err).__name__,
+                        )
                 except Exception as rot_err:  # noqa: BLE001
-                    _LOGGER.warning(
+                    _LOGGER.debug(
                         "Trade Republic proactive refresh failed unexpectedly (%s); keeping cached data.",
-                        rot_err,
+                        str(rot_err) or type(rot_err).__name__,
                     )
                     if self.data:
                         cached = dict(self.data)

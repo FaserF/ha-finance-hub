@@ -91,6 +91,7 @@ class TradeRepublicWSKeeper:
             self._refresh_token = refresh_token
         if device_id:
             self._device_id = device_id
+        self._auth_rejected = False
         if self._token_store is not None:
             self._hass.async_create_task(self.async_save_tokens())
 
@@ -226,9 +227,13 @@ class TradeRepublicWSKeeper:
                 raise
             except InvalidAuthError as err:
                 self.last_ok = False
-                _LOGGER.warning("Trade Republic session refresh rejected: %s", err)
-                backoff = 3600
-                sleep_for = float(backoff)
+                if not getattr(self, "_auth_rejected", False):
+                    self._auth_rejected = True
+                    _LOGGER.warning(
+                        "Trade Republic session refresh rejected (%s); pausing background refresh until re-authenticated.",
+                        err,
+                    )
+                return
             except CannotConnectError as err:
                 self.last_ok = False
                 _LOGGER.debug("Trade Republic REST refresh transient error: %s", err)

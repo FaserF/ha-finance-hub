@@ -78,6 +78,19 @@ def _extract_error_code(body: Any) -> str | None:
     return None
 
 
+def normalize_phone_number(phone_number: str) -> str:
+    """Normalize a phone number to compact E.164 format (e.g. ``0049 170/123`` -> ``+49170123``)."""
+    cleaned = "".join(
+        ch for ch in str(phone_number or "").strip() if ch.isdigit() or ch == "+"
+    )
+    if cleaned.startswith("00"):
+        cleaned = "+" + cleaned[2:]
+    if cleaned.startswith("+"):
+        # Keep only the leading '+' and strip any stray '+' inside
+        cleaned = "+" + cleaned[1:].replace("+", "")
+    return cleaned
+
+
 async def async_web_login_init(
     session: Any,
     phone_number: str,
@@ -86,7 +99,8 @@ async def async_web_login_init(
     device_id: str | None = None,
 ) -> dict[str, Any]:
     """Initiate native Trade Republic v2 REST 2FA/push login and return processId."""
-    if phone_number.startswith("+4912345"):
+    normalized_phone = normalize_phone_number(phone_number)
+    if normalized_phone.startswith("+4912345"):
         return {
             "processId": "demo_process",
             "countdownInSeconds": 60,
@@ -95,7 +109,7 @@ async def async_web_login_init(
     headers = _build_tr_web_headers(device_id)
     async with session.post(
         TR_AUTH_LOGIN_URL,
-        json={"phoneNumber": phone_number, "pin": pin},
+        json={"phoneNumber": normalized_phone, "pin": pin},
         headers=headers,
         timeout=20,
     ) as resp:

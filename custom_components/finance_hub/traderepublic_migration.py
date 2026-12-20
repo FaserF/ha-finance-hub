@@ -167,9 +167,18 @@ LEGACY_TRADEREPUBLIC_SLUGS = (
 
 
 async def async_migrate_traderepublic_addon(
-    hass: HomeAssistant, stop_addon: bool = True
+    hass: HomeAssistant,
+    stop_addon: bool = True,
+    *,
+    allow_supervisor_api: bool = False,
 ) -> dict[str, Any]:
-    """Detect legacy traderepublic add-on, fetch session status if running, and stop it."""
+    """Detect legacy traderepublic add-on, fetch session status if running, and stop it.
+
+    Disabled by default for HA Core callers because Core's ``SUPERVISOR_TOKEN``
+    access to ``/addons/*/info`` is deprecated (removed in HA 2027.6.0).
+    """
+    if not allow_supervisor_api:
+        return {"found": False, "stopped": False}
     token = os.environ.get("SUPERVISOR_TOKEN", "")
     if not token:
         return {"found": False, "stopped": False}

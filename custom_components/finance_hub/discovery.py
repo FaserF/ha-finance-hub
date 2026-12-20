@@ -567,8 +567,16 @@ def discover_external_brokers(
     }
 
 
-async def async_discover_nginx_wealth_ui(hass: HomeAssistant) -> str | None:
-    """Auto-discover an NGINX addon with wealth_ui enabled via Supervisor API."""
+async def async_discover_nginx_wealth_ui(
+    hass: HomeAssistant, *, allow_supervisor_api: bool = False
+) -> str | None:
+    """Auto-discover an NGINX addon with wealth_ui enabled.
+
+    Core ``SUPERVISOR_TOKEN`` requests to ``/addons/*`` are deprecated and will
+    be removed in HA 2027.6.0, so Supervisor API probing is disabled by default.
+    """
+    if not allow_supervisor_api:
+        return None
     token = os.environ.get("SUPERVISOR_TOKEN")
     if not token:
         return None
