@@ -1,20 +1,17 @@
 blueprint:
-  name: "Finance Hub: Bank Transaction Notification (HA & Telegram)"
+  name: "Finance Hub: Bank Transaction Notification (HA & Hermes Telegram)"
   description: >
-    Send instant Home Assistant Companion App and/or Telegram notifications whenever a new
-    transaction is detected on any Finance Hub bank/broker account (ING, Trade Republic, Revolut, PayPal, etc.).
+    Send instant Home Assistant Companion App and/or Hermes Telegram notifications on new Finance Hub transactions.
   domain: automation
   input:
     transaction_sensors:
       name: Monitored Last Transaction Sensors
-      description: Select one or more Finance Hub `last_transaction` sensor entities.
       selector:
         entity:
           domain: sensor
           multiple: true
     min_amount:
       name: Minimum Absolute Amount (EUR)
-      description: Only notify when |amount| >= this value (0 = notify on all transactions).
       default: 0
       selector:
         number:
@@ -24,25 +21,23 @@ blueprint:
           unit_of_measurement: EUR
     notify_ha_service:
       name: Home Assistant Notify Service (Optional)
-      description: E.g. `notify.mobile_app_pixel` (leave empty to skip).
       default: ""
       selector:
         text:
     telegram_chat_id:
-      name: Telegram Chat ID (Optional)
-      description: Numeric Telegram chat_id for `telegram_bot.send_message` (leave empty to skip).
-      default: ""
+      name: Hermes Telegram Chat Alias or ID (Optional)
+      default: "fabian"
       selector:
         text:
 
 mode: queued
 max: 10
 
-trigger:
-  - platform: state
+triggers:
+  - trigger: state
     entity_id: !input transaction_sensors
 
-condition:
+conditions:
   - condition: template
     value_template: >
       {{ trigger.to_state is not none
@@ -65,12 +60,12 @@ variables:
     Empfänger: {{ counterparty }}
     {% if purpose %}Verwendungszweck: {{ purpose | truncate(120) }}{% endif %}
 
-action:
+actions:
   - if:
       - condition: template
         value_template: "{{ notify_ha_service | length > 0 }}"
     then:
-      - service: "{{ notify_ha_service }}"
+      - action: "{{ notify_ha_service }}"
         data:
           title: "Neue Kontobewegung ({{ bank_name }})"
           message: "{{ msg_text }}"
@@ -80,7 +75,11 @@ action:
       - condition: template
         value_template: "{{ telegram_chat_id | string | length > 0 }}"
     then:
-      - service: telegram_bot.send_message
+      - action: hermes_agent.notify
         data:
           chat_id: "{{ telegram_chat_id }}"
+          thread_id: "307357"
+          title: "Neue Kontobewegung"
           message: "{{ msg_text }}"
+          enrich: false
+          disable_notification: "{{ is_state('binary_sensor.quiet_hours_active', 'on') }}"

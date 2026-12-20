@@ -1,7 +1,7 @@
 blueprint:
-  name: "Finance Hub: Monthly Budget Threshold Alert (HA & Telegram)"
+  name: "Finance Hub: Monthly Budget Threshold Alert (HA & Hermes Telegram)"
   description: >
-    Alert via Home Assistant and/or Telegram when remaining monthly budget drops below a configured threshold.
+    Alert via Home Assistant and/or Hermes Telegram when remaining monthly budget drops below a configured threshold.
   domain: automation
   input:
     budget_remaining_entity:
@@ -24,15 +24,15 @@ blueprint:
       selector:
         text:
     telegram_chat_id:
-      name: Telegram Chat ID (Optional)
-      default: ""
+      name: Hermes Telegram Chat Alias or ID (Optional)
+      default: "fabian"
       selector:
         text:
 
 mode: single
 
-trigger:
-  - platform: numeric_state
+triggers:
+  - trigger: numeric_state
     entity_id: !input budget_remaining_entity
     below: !input threshold_eur
 
@@ -41,12 +41,12 @@ variables:
   telegram_chat_id: !input telegram_chat_id
   rem: "{{ states(trigger.entity_id) }}"
 
-action:
+actions:
   - if:
       - condition: template
         value_template: "{{ notify_ha_service | length > 0 }}"
     then:
-      - service: "{{ notify_ha_service }}"
+      - action: "{{ notify_ha_service }}"
         data:
           title: "⚠️ Monatsbudget unterschritten"
           message: "Verbleibendes Monatsbudget: {{ rem }} EUR."
@@ -54,7 +54,11 @@ action:
       - condition: template
         value_template: "{{ telegram_chat_id | string | length > 0 }}"
     then:
-      - service: telegram_bot.send_message
+      - action: hermes_agent.notify
         data:
           chat_id: "{{ telegram_chat_id }}"
-          message: "⚠️ Monatsbudget unterschritten: Verbleibendes Budget {{ rem }} EUR."
+          thread_id: "307357"
+          title: "⚠️ Monatsbudget unterschritten"
+          message: "Verbleibendes Monatsbudget: {{ rem }} EUR."
+          enrich: false
+          disable_notification: "{{ is_state('binary_sensor.quiet_hours_active', 'on') }}"

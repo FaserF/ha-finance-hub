@@ -1,13 +1,11 @@
 blueprint:
-  name: "Finance Hub: Pending 2FA / Re-Auth / Connection Alert (HA & Telegram)"
+  name: "Finance Hub: Pending 2FA / Re-Auth / Connection Alert (HA & Hermes Telegram)"
   description: >
-    Notify via Home Assistant and/or Telegram when a bank or broker (ING, Trade Republic,
-    Revolut, PayPal, FinTS, Finanzfluss) requires 2FA/TAN approval, PSD2 consent renewal, or goes offline.
+    Notify via Home Assistant and/or Hermes Telegram when a bank or broker requires 2FA/TAN approval, PSD2 consent renewal, or goes offline.
   domain: automation
   input:
     connectivity_entities:
       name: Monitored Connectivity / Status Entities
-      description: Select Finance Hub binary_sensor connectivity or repair/status entities.
       selector:
         entity:
           multiple: true
@@ -17,20 +15,20 @@ blueprint:
       selector:
         text:
     telegram_chat_id:
-      name: Telegram Chat ID (Optional)
-      default: ""
+      name: Hermes Telegram Chat Alias or ID (Optional)
+      default: "fabian"
       selector:
         text:
 
 mode: queued
 
-trigger:
-  - platform: state
+triggers:
+  - trigger: state
     entity_id: !input connectivity_entities
     to: "off"
     for:
       minutes: 5
-  - platform: event
+  - trigger: event
     event_type: repairs_issue_created
     event_data:
       domain: finance_hub
@@ -51,12 +49,12 @@ variables:
       {{ trigger.to_state.attributes.get('friendly_name', trigger.entity_id) }} ist seit 5 Minuten offline oder wartet auf Freigabe.
     {% endif %}
 
-action:
+actions:
   - if:
       - condition: template
         value_template: "{{ notify_ha_service | length > 0 }}"
     then:
-      - service: "{{ notify_ha_service }}"
+      - action: "{{ notify_ha_service }}"
         data:
           title: "{{ alert_title }}"
           message: "{{ alert_msg }}"
@@ -66,7 +64,11 @@ action:
       - condition: template
         value_template: "{{ telegram_chat_id | string | length > 0 }}"
     then:
-      - service: telegram_bot.send_message
+      - action: hermes_agent.notify
         data:
           chat_id: "{{ telegram_chat_id }}"
-          message: "{{ alert_title }}\n{{ alert_msg }}"
+          thread_id: "307357"
+          title: "{{ alert_title }}"
+          message: "{{ alert_msg }}"
+          enrich: false
+          disable_notification: "{{ is_state('binary_sensor.quiet_hours_active', 'on') }}"
