@@ -216,7 +216,11 @@
           "ff_backfill_enabled": "Enable 42-month Finanzfluss cashflow history backfill (opt-in, deduplicated)",
           "amortize_annual_in_stats": "Amortize annual recurring payments monthly in statistics",
           "pwa_auth_mode": "Standalone PWA login mode (default: Ingress only; None is not recommended)",
-          "pwa_allowed_groups": "Allowed OIDC groups for standalone PWA (comma-separated, e.g. owner,admin)"
+          "pwa_allowed_groups": "Allowed OIDC groups for standalone PWA (comma-separated, e.g. owner,admin)",
+          "tr_keepalive_interval": "Trade Republic session rotation interval in seconds (60-300)",
+          "tr_ws_keepalive": "Enable persistent Trade Republic WebSocket keep-alive",
+          "tr_addon_url": "Optional Trade Republic companion add-on URL (e.g. http://127.0.0.1:8095)",
+          "tr_addon_token": "Optional Trade Republic companion add-on Bearer token (leave blank to keep existing)"
         }
       }
     }
