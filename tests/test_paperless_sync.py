@@ -209,3 +209,41 @@ def test_custom_fields_lohnabrechnung_and_stale_pending_cleanup() -> None:
     assert by_id["fints_oracle"]["gross_amount"] == 0.88
     assert by_id["fints_salary"]["gross_salary"] == 4000.00
     assert by_id["fints_salary"]["net_salary"] == 2800.00
+
+
+def test_lookup_resolution_one_to_one_locking_and_orphan_cleanup() -> None:
+    from custom_components.finance_hub.paperless_sync import resolve_document_lookups
+
+    maps = {
+        "correspondents": {10: "Getsafe"},
+        "document_types": {6: "Rechnung", 12: "Steuerbescheid"},
+        "tags": {77: "steuer:2025"},
+    }
+    raw_doc = {"id": 201, "title": "Getsafe 01/2025", "correspondent": 10, "document_type": 6, "tags": [77]}
+    resolved = resolve_document_lookups(raw_doc, maps)
+    assert resolved["correspondent_name"] == "Getsafe"
+    assert resolved["document_type_name"] == "Rechnung"
+    assert resolved["tags_names"] == ["steuer:2025"]
+
+    raw_tax = {"id": 242, "title": "Bescheid 2025", "document_type": 12, "content": "Betrag 500,00 EUR"}
+    assert extract_invoice_metadata(resolve_document_lookups(raw_tax, maps), "https://docs.fabiseitz.de") is None
+
+    store = _DummyHistoryStore(
+        [
+            {"id": "orphan_1", "account_id": "paperless:pending", "date": "2026-12-01", "amount": -0.88, "applicant_name": "Oracle Cloud 370280739", "purpose": "Oracle", "source": "paperless_pending"},
+            {"id": "fints_ora", "account_id": "DE51", "date": "2026-12-03", "amount": -0.88, "applicant_name": "VISA ORACLE", "purpose": "370280739", "source": "fints"},
+            {"id": "mm_gs1", "account_id": "mm:Giro", "date": "2025-01-02", "amount": -4.13, "applicant_name": "Getsafe", "purpose": "Haftpflicht", "source": "moneymanager"},
+            {"id": "mm_gs2", "account_id": "mm:Giro", "date": "2025-01-05", "amount": -4.13, "applicant_name": "Getsafe", "purpose": "Haftpflicht", "source": "moneymanager"},
+        ]
+    )
+    invs = [
+        {"paperless_doc_id": 79, "paperless_url": "u/79", "title": "Oracle Cloud", "merchant": "Oracle", "amount": -0.88, "currency": "EUR", "date": "2026-11-30", "payment_method": "credit_card", "invoice_ref": "370280739"},
+        {"paperless_doc_id": 201, "paperless_url": "u/201", "title": "Getsafe 01", "merchant": "Getsafe", "amount": -4.13, "currency": "EUR", "date": "2025-01-01", "payment_method": "sepa_transfer", "invoice_ref": ""},
+        {"paperless_doc_id": 202, "paperless_url": "u/202", "title": "Getsafe 02", "merchant": "Getsafe", "amount": -4.13, "currency": "EUR", "date": "2025-01-04", "payment_method": "sepa_transfer", "invoice_ref": ""},
+    ]
+    stats = reconcile_invoices_with_history(invs, store)
+    assert stats["matched"] == 3
+    assert stats["stale_removed"] == 1
+    by_id = {t["id"]: t for t in store.get_all_transactions()}
+    assert "orphan_1" not in by_id
+    assert by_id["mm_gs1"]["paperless_doc_id"] != by_id["mm_gs2"]["paperless_doc_id"]

@@ -113,31 +113,36 @@ def _extract_custom_field_map(
 
 def _is_lohnabrechnung(doc: dict[str, Any], cf: dict[str, Any], combined: str) -> bool:
     doc_type = str(doc.get("document_type_name") or "").lower()
-    if "lohnabrechnung" in doc_type or "payslip" in doc_type or "gehalt" in doc_type:
+    if any(k in doc_type for k in ("lohnabrechnung", "entgeltabrechnung", "payslip", "gehalt")):
         return True
     tags = [str(t).lower() for t in (doc.get("tags_names") or doc.get("tags") or [])]
     if any("lohnabrechnung" in t for t in tags):
         return True
     low = combined.lower()
     return any(
-        k in low
-        for k in (
-            "lohnabrechnung",
-            "gehaltsabrechnung",
-            "entgeltabrechnung",
-            "nettoauszahlung",
-        )
+        k in low for k in ("lohnabrechnung", "gehaltsabrechnung", "entgeltabrechnung", "nettoauszahlung")
     )
 
 
-def _is_kontoauszug(doc: dict[str, Any], combined: str) -> bool:
+_NON_TX_DOC_TYPES = (
+    "kontoauszug", "bank statement", "steuerbescheid", "lohnsteuerbescheinigung",
+    "jahressteuerbescheinigung", "vertrag", "zeugnis", "zertifikat", "antrag", "lieferschein",
+)
+
+
+def _is_non_tx_doc(doc: dict[str, Any], combined: str) -> bool:
     doc_type = str(doc.get("document_type_name") or "").lower()
-    if "kontoauszug" in doc_type or "bank statement" in doc_type:
+    if any(k in doc_type for k in _NON_TX_DOC_TYPES):
         return True
     tags = [str(t).lower() for t in (doc.get("tags_names") or doc.get("tags") or [])]
     if any("kontoauszug" in t for t in tags):
         return True
-    return "kontoauszug" in str(doc.get("title") or "").lower()
+    title_low = str(doc.get("title") or "").lower()
+    return any(k in title_low for k in ("kontoauszug", "lohnsteuerbescheinigung", "jahressteuerbescheinigung", "steuerbescheid"))
+
+
+def _is_kontoauszug(doc: dict[str, Any], combined: str) -> bool:
+    return _is_non_tx_doc(doc, combined)
 
 
 def _extract_payroll_note_details(doc: dict[str, Any]) -> dict[str, Any]:
@@ -295,33 +300,41 @@ def _tokens(text: str) -> set[str]:
 
 def _settlement_window(payment_method: str) -> tuple[int, int]:
     """Return (days_before, days_after) tolerance for matching bank/card bookings."""
-    if payment_method in ("sepa_transfer", "direct_debit"):
-        return (3, 14)
-    if payment_method in ("paypal", "credit_card"):
-        return (2, 10)
+    if payment_method in ("sepa_transfer", "direct_debit", "unknown"):
+        return (5, 20)
     return (3, 14)
 
 
 def find_matching_transaction(
     invoice: dict[str, Any],
     transactions: list[dict[str, Any]],
+    *,
+    claimed_ids: set[str] | None = None,
 ) -> dict[str, Any] | None:
-    """Find best settled transaction matching `invoice` across PayPal, CC, and delayed SEPA."""
+    """Find best settled transaction matching `invoice` across FinTS and MoneyManager."""
     inv_amount = float(invoice["amount"])
     inv_date = date.fromisoformat(invoice["date"])
-    before_days, after_days = _settlement_window(
-        invoice.get("payment_method", "unknown")
-    )
+    inv_method = str(invoice.get("payment_method") or "unknown")
+    inv_doc_id = int(invoice.get("paperless_doc_id") or -1)
+    before_days, after_days = _settlement_window(inv_method)
     min_d = inv_date - timedelta(days=before_days)
     max_d = inv_date + timedelta(days=after_days)
     inv_tokens = _tokens(f"{invoice.get('merchant', '')} {invoice.get('title', '')}")
     inv_ref = str(invoice.get("invoice_ref") or "").lower()
+    inv_iban = str(invoice.get("vendor_iban") or "").replace(" ", "").upper()
 
     best_tx: dict[str, Any] | None = None
     best_score = -1.0
 
     for tx in transactions:
-        if str(tx.get("source") or "") == "paperless_pending":
+        src = str(tx.get("source") or "")
+        if src == "paperless_pending":
+            continue
+        tx_id = str(tx.get("id") or "")
+        existing_doc = tx.get("paperless_doc_id")
+        if existing_doc is not None and int(existing_doc) != inv_doc_id:
+            continue
+        if claimed_ids and tx_id in claimed_ids and existing_doc != inv_doc_id:
             continue
         tx_amount = float(tx.get("amount") or 0.0)
         if abs(tx_amount - inv_amount) > 0.05:
@@ -333,20 +346,29 @@ def find_matching_transaction(
         if not (min_d <= tx_date <= max_d):
             continue
 
+        acct_low = str(tx.get("account_id") or "").lower()
         tx_text = f"{tx.get('applicant_name', '')} {tx.get('purpose', '')}".lower()
+        tx_compact = re.sub(r"\s+", "", tx_text).upper()
         score = 10.0 - abs((tx_date - inv_date).days) * 0.2
         if inv_ref and inv_ref in tx_text:
+            score += 25.0
+        if inv_iban and inv_iban in tx_compact:
             score += 20.0
-        tx_tokens = _tokens(tx_text)
-        overlap = len(inv_tokens & tx_tokens)
+        overlap = len(inv_tokens & _tokens(tx_text))
         score += overlap * 5.0
-        if invoice.get("payment_method") == "paypal" and "paypal" in tx_text:
-            score += 4.0
+        if inv_method == "paypal" and ("paypal" in tx_text or "mm:paypal" in acct_low):
+            score += 6.0
+        elif inv_method == "credit_card" and ("visa" in tx_text or "kreditkarte" in acct_low):
+            score += 6.0
+        elif inv_method == "salary" and any(k in tx_text for k in ("gehalt", "lohn", "entgelt")):
+            score += 10.0
+        if src == "fints":
+            score += 2.0
         if score > best_score:
             best_score = score
             best_tx = tx
 
-    return best_tx
+    return best_tx if best_score >= 9.0 else None
 
 
 _ENRICHMENT_KEYS = (
@@ -404,16 +426,32 @@ def reconcile_invoices_with_history(
         "matched": 0,
         "pending_created": 0,
         "already_linked": 0,
+        "stale_removed": 0,
     }
     updates_by_acct: dict[str, list[dict[str, Any]]] = {}
-    stale_pending_ids: list[str] = []
+    stale_pending_ids: set[str] = set()
+    claimed_tx_ids: set[str] = {
+        str(t.get("id") or "")
+        for t in existing
+        if t.get("paperless_doc_id") is not None and str(t.get("source") or "") != "paperless_pending"
+    }
+    orphan_pending = [
+        t for t in existing if str(t.get("source") or "") == "paperless_pending" and t.get("paperless_doc_id") is None
+    ]
 
     for inv in invoices:
         doc_id = int(inv["paperless_doc_id"])
-        matched = find_matching_transaction(inv, existing)
+        matched = find_matching_transaction(inv, existing, claimed_ids=claimed_tx_ids)
         if matched:
+            claimed_tx_ids.add(str(matched.get("id") or ""))
             if doc_id in pending_ids_by_doc:
-                stale_pending_ids.append(pending_ids_by_doc[doc_id])
+                stale_pending_ids.add(pending_ids_by_doc[doc_id])
+            inv_toks = _tokens(f"{inv.get('merchant', '')} {inv.get('title', '')}")
+            for op in orphan_pending:
+                if abs(float(op.get("amount") or 0.0) - float(inv["amount"])) <= 0.05:
+                    op_toks = _tokens(f"{op.get('applicant_name', '')} {op.get('purpose', '')}")
+                    if inv_toks & op_toks:
+                        stale_pending_ids.add(str(op["id"]))
             enriched = dict(matched)
             _apply_enrichment(enriched, inv)
             if matched == enriched:
@@ -460,7 +498,7 @@ def reconcile_invoices_with_history(
 
     if not dry_run:
         if stale_pending_ids and hasattr(history_store, "remove_transactions"):
-            history_store.remove_transactions(stale_pending_ids)
+            stats["stale_removed"] = history_store.remove_transactions(sorted(stale_pending_ids))
             stats["needs_save"] = True
         for acct, txs in updates_by_acct.items():
             history_store.upsert_transactions(
@@ -471,25 +509,49 @@ def reconcile_invoices_with_history(
     return stats
 
 
-async def async_fetch_custom_fields(
+async def async_fetch_lookup_maps(
     base_url: str,
     api_token: str,
-) -> dict[int, str]:
-    """Fetch Paperless-ngx custom field ID -> name mapping."""
+) -> dict[str, dict[int, str]]:
+    """Fetch Paperless-ngx ID -> name maps for custom_fields, correspondents, document_types, tags."""
     headers = {"Authorization": f"Token {api_token}"}
     base = base_url.rstrip("/")
-    fields: dict[int, str] = {}
+    maps: dict[str, dict[int, str]] = {}
     async with aiohttp.ClientSession(
-        headers=headers, timeout=aiohttp.ClientTimeout(total=15)
+        headers=headers, timeout=aiohttp.ClientTimeout(total=20)
     ) as session:
-        async with session.get(f"{base}/api/custom_fields/?page_size=200") as resp:
-            if resp.status >= 400:
-                return fields
-            data = await resp.json()
-        for item in data.get("results", []):
-            if item.get("id") is not None and item.get("name"):
-                fields[int(item["id"])] = str(item["name"])
-    return fields
+        for ep in ("custom_fields", "correspondents", "document_types", "tags"):
+            m: dict[int, str] = {}
+            url: str | None = f"{base}/api/{ep}/?page_size=200"
+            while url:
+                async with session.get(url) as resp:
+                    if resp.status >= 400:
+                        break
+                    data = await resp.json()
+                for item in data.get("results", []):
+                    if item.get("id") is not None and item.get("name"):
+                        m[int(item["id"])] = str(item["name"])
+                url = data.get("next")
+            maps[ep] = m
+    return maps
+
+
+def resolve_document_lookups(
+    doc: dict[str, Any], maps: dict[str, dict[int, str]]
+) -> dict[str, Any]:
+    """Attach resolved *_name fields onto a copy of a Paperless document dict."""
+    out = dict(doc)
+    corr = doc.get("correspondent")
+    if isinstance(corr, int) and corr in maps.get("correspondents", {}):
+        out["correspondent_name"] = maps["correspondents"][corr]
+    dtype = doc.get("document_type")
+    if isinstance(dtype, int) and dtype in maps.get("document_types", {}):
+        out["document_type_name"] = maps["document_types"][dtype]
+    tag_map = maps.get("tags", {})
+    raw_tags = doc.get("tags") or []
+    if raw_tags and tag_map:
+        out["tags_names"] = [tag_map[int(t)] for t in raw_tags if isinstance(t, int) and int(t) in tag_map]
+    return out
 
 
 async def async_fetch_paperless_documents(

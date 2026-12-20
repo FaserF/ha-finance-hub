@@ -502,10 +502,11 @@ async def async_setup_services(hass: HomeAssistant) -> None:
 
     async def async_handle_sync_paperless(call: ServiceCall) -> dict[str, Any]:
         from .paperless_sync import (
-            async_fetch_custom_fields,
+            async_fetch_lookup_maps,
             async_fetch_paperless_documents,
             extract_invoice_metadata,
             reconcile_invoices_with_history,
+            resolve_document_lookups,
         )
 
         hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
@@ -518,11 +519,12 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         docs = await async_fetch_paperless_documents(
             base_url, token, document_id=doc_id
         )
-        custom_fields = await async_fetch_custom_fields(base_url, token)
+        maps = await async_fetch_lookup_maps(base_url, token)
+        resolved = [resolve_document_lookups(d, maps) for d in docs]
         invoices = [
             m
-            for d in docs
-            if (m := extract_invoice_metadata(d, base_url, custom_fields=custom_fields))
+            for d in resolved
+            if (m := extract_invoice_metadata(d, base_url, custom_fields=maps.get("custom_fields")))
             is not None
         ]
         stats = reconcile_invoices_with_history(
