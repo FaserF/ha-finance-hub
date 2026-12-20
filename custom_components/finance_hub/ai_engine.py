@@ -74,7 +74,9 @@ async def async_call_ha_ai(
                 if isinstance(text, str) and text.strip():
                     return text
             return None
-        _LOGGER.warning("Unsupported AI entity domain for %s (use conversation.* or ai_task.*)", eid)
+        _LOGGER.warning(
+            "Unsupported AI entity domain for %s (use conversation.* or ai_task.*)", eid
+        )
         return None
     except Exception as exc:  # noqa: BLE001
         _LOGGER.warning("Finance Hub AI call failed for %s: %s", eid, exc)

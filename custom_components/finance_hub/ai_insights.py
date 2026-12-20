@@ -117,8 +117,12 @@ def compute_forecast_baseline(
         "avg_monthly_savings": avg_net,
         "projected_12m_savings": round(avg_net * 12, 2),
         "depot_current": round(latest_depot, 2),
-        "depot_projection_conservative": round(latest_depot * 1.04 + max(avg_net * 12, 0), 2),
-        "depot_projection_expected": round(latest_depot * 1.07 + max(avg_net * 12, 0), 2),
+        "depot_projection_conservative": round(
+            latest_depot * 1.04 + max(avg_net * 12, 0), 2
+        ),
+        "depot_projection_expected": round(
+            latest_depot * 1.07 + max(avg_net * 12, 0), 2
+        ),
     }
 
 
@@ -196,7 +200,9 @@ async def async_ai_match_document(
         f"date={invoice.get('date')}, amount={invoice.get('amount')}, ref={invoice.get('invoice_ref')}\n"
         f"Kandidaten: {compact_cands}"
     )
-    res = await async_call_ha_ai_json(hass, ai_entity_id, prompt, task_name="finance_hub_doc_match")
+    res = await async_call_ha_ai_json(
+        hass, ai_entity_id, prompt, task_name="finance_hub_doc_match"
+    )
     idx = res.get("match_idx")
     conf = float(res.get("confidence") or 0.0)
     if isinstance(idx, int) and 0 <= idx < len(candidates) and conf >= 0.7:
@@ -220,7 +226,9 @@ async def async_generate_ai_insights(
     insights = hub.history_store.data.setdefault("ai_insights", {})
 
     yearly = compute_yearly_metrics(txs, snaps)
-    target_year = str(year or max((int(y) for y in yearly if y.isdigit()), default=date.today().year))
+    target_year = str(
+        year or max((int(y) for y in yearly if y.isdigit()), default=date.today().year)
+    )
     baseline = compute_forecast_baseline(txs, snaps)
     anomalies = detect_anomaly_candidates(txs)
 
@@ -230,11 +238,19 @@ async def async_generate_ai_insights(
             'Antworte NUR als JSON: {"summary": "...", "confidence": "high|medium|low"}.\n'
             f"Daten: {baseline}"
         )
-        llm = await async_call_ha_ai_json(hass, ai_entity_id, prompt, task_name="finance_hub_forecast")
+        llm = await async_call_ha_ai_json(
+            hass, ai_entity_id, prompt, task_name="finance_hub_forecast"
+        )
         insights["forecast"] = {
             **baseline,
-            "summary": str(llm.get("summary") or f"Prognostizierte Ersparnis (12M): {baseline['projected_12m_savings']:.2f} EUR."),
-            "confidence": str(llm.get("confidence") or ("high" if baseline["months_sampled"] >= 10 else "medium")),
+            "summary": str(
+                llm.get("summary")
+                or f"Prognostizierte Ersparnis (12M): {baseline['projected_12m_savings']:.2f} EUR."
+            ),
+            "confidence": str(
+                llm.get("confidence")
+                or ("high" if baseline["months_sampled"] >= 10 else "medium")
+            ),
             "updated_at": now_iso,
         }
 
@@ -245,13 +261,18 @@ async def async_generate_ai_insights(
             'Antworte NUR als JSON: {"summary": "..."}.\n'
             f"Jahresdaten: {recent_years}"
         )
-        llm = await async_call_ha_ai_json(hass, ai_entity_id, prompt, task_name="finance_hub_yoy")
+        llm = await async_call_ha_ai_json(
+            hass, ai_entity_id, prompt, task_name="finance_hub_yoy"
+        )
         ty = yearly.get(target_year, {})
         insights["yoy"] = {
             "target_year": int(target_year),
             "savings_rate_pct": ty.get("savings_rate_pct", 0.0),
             "years": recent_years,
-            "summary": str(llm.get("summary") or f"Jahresrückblick {target_year}: Sparquote {ty.get('savings_rate_pct', 0.0)}%."),
+            "summary": str(
+                llm.get("summary")
+                or f"Jahresrückblick {target_year}: Sparquote {ty.get('savings_rate_pct', 0.0)}%."
+            ),
             "updated_at": now_iso,
         }
 
@@ -261,11 +282,24 @@ async def async_generate_ai_insights(
             'Antworte NUR als JSON: {"summary": "..."}.\n'
             f"Anomalien: {anomalies[:6]}"
         )
-        llm = await async_call_ha_ai_json(hass, ai_entity_id, prompt, task_name="finance_hub_anomalies") if anomalies else {}
+        llm = (
+            await async_call_ha_ai_json(
+                hass, ai_entity_id, prompt, task_name="finance_hub_anomalies"
+            )
+            if anomalies
+            else {}
+        )
         insights["anomalies"] = {
             "count": len(anomalies),
             "anomalies": anomalies,
-            "summary": str(llm.get("summary") or ("Keine auffälligen Ausreißer in den letzten 120 Tagen." if not anomalies else f"{len(anomalies)} Ausreißer erkannt.")),
+            "summary": str(
+                llm.get("summary")
+                or (
+                    "Keine auffälligen Ausreißer in den letzten 120 Tagen."
+                    if not anomalies
+                    else f"{len(anomalies)} Ausreißer erkannt."
+                )
+            ),
             "updated_at": now_iso,
         }
 
@@ -274,10 +308,19 @@ async def async_generate_ai_insights(
 
     if notify_service and "." in notify_service:
         dom, srv = notify_service.split(".", 1)
-        msg = insights.get("yoy", {}).get("summary") or insights.get("forecast", {}).get("summary") or ""
+        msg = (
+            insights.get("yoy", {}).get("summary")
+            or insights.get("forecast", {}).get("summary")
+            or ""
+        )
         if msg:
             try:
-                await hass.services.async_call(dom, srv, {"title": "Finance Hub AI Update", "message": msg[:1000]}, blocking=False)
+                await hass.services.async_call(
+                    dom,
+                    srv,
+                    {"title": "Finance Hub AI Update", "message": msg[:1000]},
+                    blocking=False,
+                )
             except Exception as exc:  # noqa: BLE001
                 _LOGGER.warning("AI notify call %s failed: %s", notify_service, exc)
 

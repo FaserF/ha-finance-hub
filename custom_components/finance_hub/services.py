@@ -528,17 +528,34 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         pending_max_age = int(
             call.data.get(
                 "pending_max_age_days",
-                entry_opts.get(CONF_PAPERLESS_PENDING_MAX_AGE_DAYS, DEFAULT_PAPERLESS_PENDING_MAX_AGE_DAYS),
+                entry_opts.get(
+                    CONF_PAPERLESS_PENDING_MAX_AGE_DAYS,
+                    DEFAULT_PAPERLESS_PENDING_MAX_AGE_DAYS,
+                ),
             )
         )
 
         reset_removed = 0
         if reset_links and not dry_run:
             strip_keys = (
-                "paperless_doc_id", "paperless_url", "invoice_ref", "payment_method", "doc_kind",
-                "gross_amount", "net_amount", "vat_amount", "vendor_iban", "vendor_tax_id",
-                "beleg_ocr_status", "gross_salary", "net_salary", "total_taxes", "total_social",
-                "tax_class", "payroll_month", "employer_name",
+                "paperless_doc_id",
+                "paperless_url",
+                "invoice_ref",
+                "payment_method",
+                "doc_kind",
+                "gross_amount",
+                "net_amount",
+                "vat_amount",
+                "vendor_iban",
+                "vendor_tax_id",
+                "beleg_ocr_status",
+                "gross_salary",
+                "net_salary",
+                "total_taxes",
+                "total_social",
+                "tax_class",
+                "payroll_month",
+                "employer_name",
             )
             tx_map = hub.history_store.data.get("transactions", {})
             for k in list(tx_map.keys()):
@@ -558,7 +575,11 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         invoices = [
             m
             for d in resolved
-            if (m := extract_invoice_metadata(d, base_url, custom_fields=maps.get("custom_fields")))
+            if (
+                m := extract_invoice_metadata(
+                    d, base_url, custom_fields=maps.get("custom_fields")
+                )
+            )
             is not None
         ]
         stats = reconcile_invoices_with_history(
@@ -583,15 +604,26 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         if hub is None or not hasattr(hub, "history_store"):
             raise HomeAssistantError("Finance Hub coordinator not ready")
         entry_opts = getattr(getattr(hub, "config_entry", None), "options", {}) or {}
-        ai_entity = str(call.data.get("ai_entity_id") or entry_opts.get(CONF_AI_ENTITY_ID) or "").strip()
+        ai_entity = str(
+            call.data.get("ai_entity_id") or entry_opts.get(CONF_AI_ENTITY_ID) or ""
+        ).strip()
         kind = str(call.data.get("kind") or "all")
         year = call.data.get("year")
-        notify_svc = str(entry_opts.get(CONF_AI_NOTIFY_SERVICE) or "") if call.data.get("notify", False) else ""
+        notify_svc = (
+            str(entry_opts.get(CONF_AI_NOTIFY_SERVICE) or "")
+            if call.data.get("notify", False)
+            else ""
+        )
         insights = await async_generate_ai_insights(
             hass, hub, ai_entity, kind=kind, year=year, notify_service=notify_svc
         )
         hub.async_update_listeners()
-        return {"ok": True, "kind": kind, "ai_entity_id": ai_entity, "keys": list(insights.keys())}
+        return {
+            "ok": True,
+            "kind": kind,
+            "ai_entity_id": ai_entity,
+            "keys": list(insights.keys()),
+        }
 
     hass.services.async_register(
         DOMAIN,
@@ -615,7 +647,9 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         async_handle_generate_ai_insights,
         schema=vol.Schema(
             {
-                vol.Optional("kind", default="all"): vol.In(["all", "forecast", "yoy", "anomalies"]),
+                vol.Optional("kind", default="all"): vol.In(
+                    ["all", "forecast", "yoy", "anomalies"]
+                ),
                 vol.Optional("year"): vol.Coerce(int),
                 vol.Optional("ai_entity_id"): cv.string,
                 vol.Optional("notify", default=False): cv.boolean,

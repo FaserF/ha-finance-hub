@@ -11,7 +11,9 @@ from .analytics_sensor import get_portfolio_hub_device_info
 from .hub_coordinator import FinTSPortfolioHubCoordinator
 
 
-class _BaseFinanceAiSensor(CoordinatorEntity[FinTSPortfolioHubCoordinator], SensorEntity):
+class _BaseFinanceAiSensor(
+    CoordinatorEntity[FinTSPortfolioHubCoordinator], SensorEntity
+):
     """Base entity for Finance Hub AI insight sensors."""
 
     _attr_has_entity_name = True
@@ -36,14 +38,23 @@ class _BaseFinanceAiSensor(CoordinatorEntity[FinTSPortfolioHubCoordinator], Sens
         self._attr_device_info = get_portfolio_hub_device_info()
 
     def _bucket(self) -> dict[str, Any]:
-        return dict((self._hub.history_store.data.get("ai_insights") or {}).get(self._key) or {})
+        return dict(
+            (self._hub.history_store.data.get("ai_insights") or {}).get(self._key) or {}
+        )
 
 
 class FinanceHubAiForecastSensor(_BaseFinanceAiSensor):
     """12-month cashflow & depot projection sensor."""
 
     def __init__(self, hub: FinTSPortfolioHubCoordinator) -> None:
-        super().__init__(hub, "forecast", "AI Forecast (12m Savings)", "mdi:chart-line", "EUR", SensorDeviceClass.MONETARY)
+        super().__init__(
+            hub,
+            "forecast",
+            "AI Forecast (12m Savings)",
+            "mdi:chart-line",
+            "EUR",
+            SensorDeviceClass.MONETARY,
+        )
 
     @property
     def native_value(self) -> float | None:

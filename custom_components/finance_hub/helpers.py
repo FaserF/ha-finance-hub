@@ -306,9 +306,7 @@ def get_account_device_info(
         name=masked,
         manufacturer=manufacturer,
         model="Bank Account",
-        configuration_url=build_finance_hub_url(
-            tab="banking", bank=bank_label or None
-        ),
+        configuration_url=build_finance_hub_url(tab="banking", bank=bank_label or None),
     )
 
 

@@ -113,20 +113,37 @@ def _extract_custom_field_map(
 
 def _is_lohnabrechnung(doc: dict[str, Any], cf: dict[str, Any], combined: str) -> bool:
     doc_type = str(doc.get("document_type_name") or "").lower()
-    if any(k in doc_type for k in ("lohnabrechnung", "entgeltabrechnung", "payslip", "gehalt")):
+    if any(
+        k in doc_type
+        for k in ("lohnabrechnung", "entgeltabrechnung", "payslip", "gehalt")
+    ):
         return True
     tags = [str(t).lower() for t in (doc.get("tags_names") or doc.get("tags") or [])]
     if any("lohnabrechnung" in t for t in tags):
         return True
     low = combined.lower()
     return any(
-        k in low for k in ("lohnabrechnung", "gehaltsabrechnung", "entgeltabrechnung", "nettoauszahlung")
+        k in low
+        for k in (
+            "lohnabrechnung",
+            "gehaltsabrechnung",
+            "entgeltabrechnung",
+            "nettoauszahlung",
+        )
     )
 
 
 _NON_TX_DOC_TYPES = (
-    "kontoauszug", "bank statement", "steuerbescheid", "lohnsteuerbescheinigung",
-    "jahressteuerbescheinigung", "vertrag", "zeugnis", "zertifikat", "antrag", "lieferschein",
+    "kontoauszug",
+    "bank statement",
+    "steuerbescheid",
+    "lohnsteuerbescheinigung",
+    "jahressteuerbescheinigung",
+    "vertrag",
+    "zeugnis",
+    "zertifikat",
+    "antrag",
+    "lieferschein",
 )
 
 
@@ -138,7 +155,15 @@ def _is_non_tx_doc(doc: dict[str, Any], combined: str) -> bool:
     if any("kontoauszug" in t for t in tags):
         return True
     title_low = str(doc.get("title") or "").lower()
-    return any(k in title_low for k in ("kontoauszug", "lohnsteuerbescheinigung", "jahressteuerbescheinigung", "steuerbescheid"))
+    return any(
+        k in title_low
+        for k in (
+            "kontoauszug",
+            "lohnsteuerbescheinigung",
+            "jahressteuerbescheinigung",
+            "steuerbescheid",
+        )
+    )
 
 
 def _is_kontoauszug(doc: dict[str, Any], combined: str) -> bool:
@@ -362,9 +387,13 @@ def find_matching_transaction(
         score += overlap * 5.0
         if inv_method == "paypal" and ("paypal" in tx_text or "mm:paypal" in acct_low):
             score += 6.0
-        elif inv_method == "credit_card" and ("visa" in tx_text or "kreditkarte" in acct_low):
+        elif inv_method == "credit_card" and (
+            "visa" in tx_text or "kreditkarte" in acct_low
+        ):
             score += 6.0
-        elif inv_method == "salary" and any(k in tx_text for k in ("gehalt", "lohn", "entgelt")):
+        elif inv_method == "salary" and any(
+            k in tx_text for k in ("gehalt", "lohn", "entgelt")
+        ):
             score += 10.0
         if src == "fints":
             score += 2.0
@@ -438,10 +467,14 @@ def reconcile_invoices_with_history(
     claimed_tx_ids: set[str] = {
         str(t.get("id") or "")
         for t in existing
-        if t.get("paperless_doc_id") is not None and str(t.get("source") or "") != "paperless_pending"
+        if t.get("paperless_doc_id") is not None
+        and str(t.get("source") or "") != "paperless_pending"
     }
     orphan_pending = [
-        t for t in existing if str(t.get("source") or "") == "paperless_pending" and t.get("paperless_doc_id") is None
+        t
+        for t in existing
+        if str(t.get("source") or "") == "paperless_pending"
+        and t.get("paperless_doc_id") is None
     ]
 
     for inv in invoices:
@@ -454,7 +487,9 @@ def reconcile_invoices_with_history(
             inv_toks = _tokens(f"{inv.get('merchant', '')} {inv.get('title', '')}")
             for op in orphan_pending:
                 if abs(float(op.get("amount") or 0.0) - float(inv["amount"])) <= 0.05:
-                    op_toks = _tokens(f"{op.get('applicant_name', '')} {op.get('purpose', '')}")
+                    op_toks = _tokens(
+                        f"{op.get('applicant_name', '')} {op.get('purpose', '')}"
+                    )
                     if inv_toks & op_toks:
                         stale_pending_ids.add(str(op["id"]))
             enriched = dict(matched)
@@ -510,7 +545,9 @@ def reconcile_invoices_with_history(
 
     if not dry_run:
         if stale_pending_ids and hasattr(history_store, "remove_transactions"):
-            stats["stale_removed"] = history_store.remove_transactions(sorted(stale_pending_ids))
+            stats["stale_removed"] = history_store.remove_transactions(
+                sorted(stale_pending_ids)
+            )
             stats["needs_save"] = True
         for acct, txs in updates_by_acct.items():
             history_store.upsert_transactions(
@@ -562,7 +599,11 @@ def resolve_document_lookups(
     tag_map = maps.get("tags", {})
     raw_tags = doc.get("tags") or []
     if raw_tags and tag_map:
-        out["tags_names"] = [tag_map[int(t)] for t in raw_tags if isinstance(t, int) and int(t) in tag_map]
+        out["tags_names"] = [
+            tag_map[int(t)]
+            for t in raw_tags
+            if isinstance(t, int) and int(t) in tag_map
+        ]
     return out
 
 

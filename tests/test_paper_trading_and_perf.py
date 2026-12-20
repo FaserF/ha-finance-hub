@@ -80,9 +80,7 @@ def test_is_paper_trading_entry_variants() -> None:
             {CONF_CONNECTION_TYPE: CONNECTION_TYPE_TRADING212, "environment": "live"},
         )
     )
-    assert is_paper_trading_entry(
-        _entry("x1", "Custom Account", {"paper": True})
-    )
+    assert is_paper_trading_entry(_entry("x1", "Custom Account", {"paper": True}))
     assert is_paper_trading_entry(
         _entry("x2", "Broker (Demo)", {"base_url": "https://example.com"})
     )
@@ -154,8 +152,18 @@ def test_discover_excludes_paper_and_evicts_cached_alpaca() -> None:
             "external": {
                 "alpaca": {
                     "updated_at": datetime.now(UTC).isoformat(),
-                    "info": {"cash": 100000.0, "depot_value": 0.0, "positions_count": 0},
-                    "accounts": [{"id": "alp_cash", "broker": "Alpaca Markets", "balance": 100000.0}],
+                    "info": {
+                        "cash": 100000.0,
+                        "depot_value": 0.0,
+                        "positions_count": 0,
+                    },
+                    "accounts": [
+                        {
+                            "id": "alp_cash",
+                            "broker": "Alpaca Markets",
+                            "balance": 100000.0,
+                        }
+                    ],
                     "positions": [],
                 }
             }
@@ -209,7 +217,9 @@ async def test_options_flow_skips_live_ecb_and_non_hub_mariadb() -> None:
     )
     with patch(
         "custom_components.finance_hub.mariadb_kv.async_detect_mariadb",
-        new=AsyncMock(return_value={"detected": False, "host": "core-mariadb", "port": 3306}),
+        new=AsyncMock(
+            return_value={"detected": False, "host": "core-mariadb", "port": 3306}
+        ),
     ) as mock_maria:
         res = await handler.async_step_init()
         assert res["type"] == "form"
@@ -223,7 +233,12 @@ async def test_options_flow_skips_live_ecb_and_non_hub_mariadb() -> None:
     )
     hub_coord = SimpleNamespace(
         history_store=SimpleNamespace(
-            data={"inflation_cache": {"rate": 2.4, "fetched_at": datetime.now(UTC).isoformat()}}
+            data={
+                "inflation_cache": {
+                    "rate": 2.4,
+                    "fetched_at": datetime.now(UTC).isoformat(),
+                }
+            }
         ),
         data={"portfolio": {"inflation_rate": 2.4}},
     )
@@ -239,7 +254,9 @@ async def test_options_flow_skips_live_ecb_and_non_hub_mariadb() -> None:
         ) as mock_ecb,
         patch(
             "custom_components.finance_hub.mariadb_kv.async_detect_mariadb",
-            new=AsyncMock(return_value={"detected": False, "host": "core-mariadb", "port": 3306}),
+            new=AsyncMock(
+                return_value={"detected": False, "host": "core-mariadb", "port": 3306}
+            ),
         ),
     ):
         res_hub = await hub_handler.async_step_init()
@@ -267,7 +284,11 @@ def test_device_info_deep_links() -> None:
     bank_entry = _entry(
         "entry_ing_1",
         "ING DiBa",
-        {CONF_CONNECTION_TYPE: "fints", "bank_code": "50010517", "bank_name": "ING DiBa"},
+        {
+            CONF_CONNECTION_TYPE: "fints",
+            "bank_code": "50010517",
+            "bank_name": "ING DiBa",
+        },
     )
     bank_dev = get_bank_device_info(bank_entry)
     assert (
@@ -293,4 +314,3 @@ def test_device_info_deep_links() -> None:
         acc_dev["configuration_url"]
         == "homeassistant://navigate/finance-hub?tab=banking&bank=ING+DiBa"
     )
-

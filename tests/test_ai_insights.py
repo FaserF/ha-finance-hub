@@ -29,13 +29,55 @@ def test_extract_json_object_handles_fences_and_noise() -> None:
 def test_yearly_metrics_forecast_and_anomalies() -> None:
     today = date.today()
     txs = [
-        {"id": "1", "date": "2024-06-01", "amount": 3000.0, "category": "Salary", "applicant_name": "ACME"},
-        {"id": "2", "date": "2024-06-15", "amount": -1000.0, "category": "Rent", "applicant_name": "Landlord"},
-        {"id": "3", "date": (today - timedelta(days=30)).isoformat(), "amount": 3200.0, "category": "Salary", "applicant_name": "ACME"},
-        {"id": "4", "date": (today - timedelta(days=25)).isoformat(), "amount": -50.0, "category": "Food", "applicant_name": "Rewe"},
-        {"id": "5", "date": (today - timedelta(days=50)).isoformat(), "amount": -55.0, "category": "Food", "applicant_name": "Rewe"},
-        {"id": "6", "date": (today - timedelta(days=80)).isoformat(), "amount": -48.0, "category": "Food", "applicant_name": "Rewe"},
-        {"id": "7", "date": (today - timedelta(days=10)).isoformat(), "amount": -220.0, "category": "Food", "applicant_name": "Rewe"},
+        {
+            "id": "1",
+            "date": "2024-06-01",
+            "amount": 3000.0,
+            "category": "Salary",
+            "applicant_name": "ACME",
+        },
+        {
+            "id": "2",
+            "date": "2024-06-15",
+            "amount": -1000.0,
+            "category": "Rent",
+            "applicant_name": "Landlord",
+        },
+        {
+            "id": "3",
+            "date": (today - timedelta(days=30)).isoformat(),
+            "amount": 3200.0,
+            "category": "Salary",
+            "applicant_name": "ACME",
+        },
+        {
+            "id": "4",
+            "date": (today - timedelta(days=25)).isoformat(),
+            "amount": -50.0,
+            "category": "Food",
+            "applicant_name": "Rewe",
+        },
+        {
+            "id": "5",
+            "date": (today - timedelta(days=50)).isoformat(),
+            "amount": -55.0,
+            "category": "Food",
+            "applicant_name": "Rewe",
+        },
+        {
+            "id": "6",
+            "date": (today - timedelta(days=80)).isoformat(),
+            "amount": -48.0,
+            "category": "Food",
+            "applicant_name": "Rewe",
+        },
+        {
+            "id": "7",
+            "date": (today - timedelta(days=10)).isoformat(),
+            "amount": -220.0,
+            "category": "Food",
+            "applicant_name": "Rewe",
+        },
     ]
     snaps = {
         "2024-01-01": {"net_worth": 100000.0, "total_depot": 90000.0},
@@ -59,7 +101,15 @@ def test_yearly_metrics_forecast_and_anomalies() -> None:
 async def test_ai_match_and_generate_insights() -> None:
     hass = MagicMock()
     hass.services.async_call = AsyncMock(
-        return_value={"response": {"speech": {"plain": {"speech": '{"match_idx": 0, "confidence": 0.92, "summary": "Top"}'}}}}
+        return_value={
+            "response": {
+                "speech": {
+                    "plain": {
+                        "speech": '{"match_idx": 0, "confidence": 0.92, "summary": "Top"}'
+                    }
+                }
+            }
+        }
     )
     hit = await async_ai_match_document(
         hass,
@@ -72,9 +122,17 @@ async def test_ai_match_and_generate_insights() -> None:
 
     hub = MagicMock()
     hub.history_store.get_all_transactions.return_value = [
-        {"id": "1", "date": "2026-01-10", "amount": 2500.0, "category": "Salary", "applicant_name": "ACME"}
+        {
+            "id": "1",
+            "date": "2026-01-10",
+            "amount": 2500.0,
+            "category": "Salary",
+            "applicant_name": "ACME",
+        }
     ]
-    hub.history_store.data = {"snapshots": {"2026-01-10": {"net_worth": 50000, "total_depot": 45000}}}
+    hub.history_store.data = {
+        "snapshots": {"2026-01-10": {"net_worth": 50000, "total_depot": 45000}}
+    }
     hub.history_store.async_save = AsyncMock()
     insights = await async_generate_ai_insights(
         hass, hub, "conversation.omniroute_gateway_assist", kind="all"
