@@ -245,3 +245,52 @@ async def test_options_flow_skips_live_ecb_and_non_hub_mariadb() -> None:
         res_hub = await hub_handler.async_step_init()
         assert res_hub["type"] == "form"
         mock_ecb.assert_not_awaited()
+
+
+def test_device_info_deep_links() -> None:
+    """Bank gateway and account devices link directly to Finance Hub panel views."""
+    from custom_components.finance_hub.helpers import (
+        build_finance_hub_url,
+        get_account_device_info,
+        get_bank_device_info,
+    )
+
+    assert (
+        build_finance_hub_url(tab="settings", config_entry_id="abc123")
+        == "homeassistant://navigate/finance-hub?tab=settings&config_entry=abc123"
+    )
+    assert (
+        build_finance_hub_url(tab="banking", bank="ING DiBa")
+        == "homeassistant://navigate/finance-hub?tab=banking&bank=ING+DiBa"
+    )
+
+    bank_entry = _entry(
+        "entry_ing_1",
+        "ING DiBa",
+        {CONF_CONNECTION_TYPE: "fints", "bank_code": "50010517", "bank_name": "ING DiBa"},
+    )
+    bank_dev = get_bank_device_info(bank_entry)
+    assert (
+        bank_dev["configuration_url"]
+        == "homeassistant://navigate/finance-hub?tab=settings&config_entry=entry_ing_1"
+    )
+
+    psd2_entry = _entry(
+        "entry_rev_1",
+        "Revolut (PSD2)",
+        {CONF_CONNECTION_TYPE: "enable_banking", "eb_aspsp_name": "Revolut"},
+    )
+    psd2_dev = get_bank_device_info(psd2_entry)
+    assert (
+        psd2_dev["configuration_url"]
+        == "homeassistant://navigate/finance-hub?tab=settings&config_entry=entry_rev_1"
+    )
+
+    acc_dev = get_account_device_info(
+        bank_entry, "DE89500105175407324931", "INGDDEFFXXX", "50010517"
+    )
+    assert (
+        acc_dev["configuration_url"]
+        == "homeassistant://navigate/finance-hub?tab=banking&bank=ING+DiBa"
+    )
+

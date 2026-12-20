@@ -241,7 +241,7 @@ def test_default_enabled_vs_disabled_entities() -> None:
     assert (
         by_key["inflation_adjusted_net_worth"].entity_registry_enabled_default is False
     )
-    assert by_key["budget_total_remaining"].entity_registry_enabled_default is False
+    assert by_key["budget_total_remaining"].entity_registry_enabled_default is True
     assert by_key["subscriptions_monthly_cost"].entity_registry_enabled_default is False
     assert (
         by_key["aggregated_transaction_count"].entity_registry_enabled_default is False
@@ -315,7 +315,9 @@ async def test_discover_nginx_wealth_ui() -> None:
             return_value="https://ha.example.com",
         ),
     ):
-        url = await async_discover_nginx_wealth_ui(hass)
+        url_default = await async_discover_nginx_wealth_ui(hass)
+        url = await async_discover_nginx_wealth_ui(hass, allow_supervisor_api=True)
+    assert url_default is None
     assert url == "https://ha.example.com/api/hassio_ingress/abc123/wealth/"
 
 

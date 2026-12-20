@@ -108,7 +108,10 @@ def test_bank_device_info_configuration_url():
     ing_entry.entry_id = "entry_ing"
     ing_entry.data = {"bank_code": "50010517", "login": "user"}
     ing_info = get_bank_device_info(ing_entry, "1.0.0")
-    assert ing_info["configuration_url"] == "https://www.ing.de"
+    assert (
+        ing_info["configuration_url"]
+        == "homeassistant://navigate/finance-hub?tab=settings&config_entry=entry_ing"
+    )
 
     tr_entry = MagicMock()
     tr_entry.entry_id = "entry_tr"
@@ -117,4 +120,7 @@ def test_bank_device_info_configuration_url():
         "eb_aspsp_name": "Trade Republic",
     }
     tr_info = get_bank_device_info(tr_entry, "1.0.0")
-    assert tr_info["configuration_url"] == "https://traderepublic.com"
+    assert (
+        tr_info["configuration_url"]
+        == "homeassistant://navigate/finance-hub?tab=settings&config_entry=entry_tr"
+    )

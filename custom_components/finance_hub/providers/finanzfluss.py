@@ -456,6 +456,7 @@ class FinanzflussSensor(CoordinatorEntity[FinanzflussCoordinator], SensorEntity)
         if dev_cls == SensorDeviceClass.MONETARY:
             self._attr_state_class = SensorStateClass.TOTAL
         self._attr_device_info = get_bank_device_info(
+            entry=entry,
             bank_code=f"ff_{entry.entry_id[:8]}",
             bank_name=f"Finanzfluss ({email})",
             version=version,

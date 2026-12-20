@@ -257,6 +257,7 @@ class AlpacaSensor(CoordinatorEntity[AlpacaCoordinator], SensorEntity):
         elif unit is None:
             self._attr_state_class = SensorStateClass.MEASUREMENT
         self._attr_device_info = get_bank_device_info(
+            entry=entry,
             bank_code=f"alpaca_{entry.entry_id[:8]}",
             bank_name=f"Alpaca Markets ({mode.title()})",
             version=version,
@@ -283,6 +284,7 @@ class AlpacaMarketOpenBinarySensor(
         mode = str(entry.data.get("trading_mode") or "paper")
         self._attr_unique_id = f"{entry.entry_id}_alpaca_market_open"
         self._attr_device_info = get_bank_device_info(
+            entry=entry,
             bank_code=f"alpaca_{entry.entry_id[:8]}",
             bank_name=f"Alpaca Markets ({mode.title()})",
             version=version,

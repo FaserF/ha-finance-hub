@@ -196,16 +196,63 @@ export class FinTSCopilotPanel extends LitElement {
     this._applyRouteFromLocation(false);
   };
 
+  private _syncUrl(): void {
+    try {
+      const url = new URL(window.location.href);
+      const params = url.searchParams;
+      params.delete("config_entry");
+      params.delete("sub");
+      params.delete("section");
+      if (this._tab === "system") {
+        if (this._sysTab === "about") {
+          params.set("tab", "about");
+          if (this._about.subTab && this._about.subTab !== "overview") {
+            params.set("sub", this._about.subTab);
+            if (this._about.subTab === "readme" && this._about.readmeSectionId) {
+              params.set("section", this._about.readmeSectionId);
+            }
+          }
+        } else {
+          params.set("tab", "settings");
+          const entryId = this._cfg.selectedEntryId ?? this._preferredEntryId;
+          if (entryId) {
+            params.set("config_entry", entryId);
+          }
+        }
+      } else if (this._tab && this._tab !== "overview") {
+        params.set("tab", this._tab);
+      } else {
+        params.delete("tab");
+      }
+      const nextSearch = params.toString();
+      const nextUrl = `${url.pathname}${nextSearch ? `?${nextSearch}` : ""}${url.hash}`;
+      const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+      if (nextUrl !== currentUrl) {
+        window.history.replaceState(window.history.state, "", nextUrl);
+      }
+    } catch {
+      // Ignore restricted history API contexts
+    }
+  }
+
+  private _setTab(tab: TabId): void {
+    this._tab = tab;
+    this._syncUrl();
+  }
+
   private _applyRouteFromLocation(isInitial = false): void {
     try {
       const search = window.location.search || "";
       const pathname = this.route?.path || window.location.pathname || "";
       const params = new URLSearchParams(search);
       const urlBank = params.get("bank");
+      const urlQuery = params.get("q") || params.get("isin") || "";
       if (urlBank) this._globalBank = urlBank;
 
       const entryId = params.get("config_entry") || undefined;
       const tabParam = (params.get("tab") || params.get("view") || "").toLowerCase();
+      const subParam = (params.get("sub") || "").toLowerCase();
+      const sectionParam = params.get("section") || undefined;
       const pathLow = pathname.replace(/\/+$/, "").toLowerCase();
       const knownTabs: TabId[] = ["overview", "banking", "portfolio", "cash", "cashflow", "accounts"];
 
@@ -233,11 +280,27 @@ export class FinTSCopilotPanel extends LitElement {
       if (tabParam === "about" || pathLow.endsWith("/about")) {
         this._tab = "system";
         this._sysTab = "about";
+        if (subParam === "overview" || subParam === "readme" || subParam === "issues") {
+          this._about = {
+            ...this._about,
+            subTab: subParam,
+            ...(sectionParam ? { readmeSectionId: sectionParam } : {}),
+          };
+          if (subParam === "issues" && !this._about.issues && !this._about.issuesLoading) {
+            void this._loadIssues();
+          }
+        } else if (sectionParam) {
+          this._about = { ...this._about, subTab: "readme", readmeSectionId: sectionParam };
+        }
         return;
       }
 
       if (tabParam && knownTabs.includes(tabParam as TabId)) {
         this._tab = tabParam as TabId;
+        if (urlQuery) {
+          if (tabParam === "cashflow") this._txSearch = urlQuery;
+          if (tabParam === "portfolio") this._posSearch = urlQuery;
+        }
         return;
       }
 
@@ -427,32 +490,31 @@ export class FinTSCopilotPanel extends LitElement {
     if (!this.hass) return;
     this._busy = true;
     this._error = "";
+    const optsPromise = this.hass
+      .callWS<{ hub: any; entries: any[] }>({ type: "finance_hub/get_all_options" })
+      .then((res) => {
+        this._allOptions = res;
+      })
+      .catch(() => {
+        // Non-blocking background load for live settings
+      });
     try {
-      const [snapRes, optsRes] = await Promise.allSettled([
-        this.hass.callWS<CopilotSnapshot>({ type: "finance_hub/copilot_snapshot" }),
-        this.hass.callWS<{ hub: any; entries: any[] }>({ type: "finance_hub/get_all_options" }),
-      ]);
-      if (snapRes.status === "fulfilled") {
-        this._snap = snapRes.value;
-        if (!this._simMonthlyEdited) {
-          const series = this._snap?.analytics?.monthly_series ?? [];
-          if (series.length) {
-            const recent = series.slice(-12);
-            const avg = recent.reduce((acc, m) => acc + (Number(m.income || 0) - Number(m.expenses || 0)), 0) / recent.length;
-            this._simMonthly = String(Math.max(0, Math.round(avg)));
-            this._simAutoMonths = recent.length;
-          }
+      const snap = await this.hass.callWS<CopilotSnapshot>({ type: "finance_hub/copilot_snapshot" });
+      this._snap = snap;
+      if (!this._simMonthlyEdited) {
+        const series = this._snap?.analytics?.monthly_series ?? [];
+        if (series.length) {
+          const recent = series.slice(-12);
+          const avg = recent.reduce((acc, m) => acc + (Number(m.income || 0) - Number(m.expenses || 0)), 0) / recent.length;
+          this._simMonthly = String(Math.max(0, Math.round(avg)));
+          this._simAutoMonths = recent.length;
         }
-      } else {
-        throw snapRes.reason;
-      }
-      if (optsRes.status === "fulfilled") {
-        this._allOptions = optsRes.value;
       }
     } catch (err) {
       this._setToast(err instanceof Error ? err.message : String(err), true);
     } finally {
       this._busy = false;
+      void optsPromise;
     }
   }
 
@@ -2716,7 +2778,7 @@ export class FinTSCopilotPanel extends LitElement {
 
   private _renderPwaModal() {
     if (!this._pwaModalOpen) return nothing;
-    const directUrl = `${window.location.origin}/finance-hub?standalone=1`;
+    const directUrl = `${window.location.origin}/api/finance_hub/pwa/`;
     const haDeepLink = "homeassistant://navigate/finance-hub";
     const lang = this._lang();
     return html`
@@ -2752,8 +2814,8 @@ export class FinTSCopilotPanel extends LitElement {
               } catch { /* ignore */ }
               this._setToast(
                 lang === "de"
-                  ? "Für eigene PWA ohne HA-Scope: eigene Subdomain/Port auf /finance-hub?standalone=1 mit HA-Login proxyn."
-                  : "For an isolated PWA without HA scope: proxy a separate subdomain/port to /finance-hub?standalone=1 with HA login.",
+                  ? "Für eigene PWA ohne HA-Scope: /api/finance_hub/pwa/ öffnen (OIDC oder Ingress Auth in den Einstellungen konfigurierbar)."
+                  : "For an isolated PWA without HA scope: open /api/finance_hub/pwa/ (OIDC or Ingress auth configurable in Settings).",
               );
             }}>
               🌐 ${lang === "de" ? "Separater Externer Port / Subdomain + HA Login" : "External Port / Subdomain + HA Login"}
@@ -2798,6 +2860,7 @@ export class FinTSCopilotPanel extends LitElement {
     this._tab = "system";
     this._sysTab = sub;
     if (entryId) this._preferredEntryId = entryId;
+    this._syncUrl();
     if (
       sub === "config" &&
       this.hass?.callApi &&
@@ -2815,8 +2878,62 @@ export class FinTSCopilotPanel extends LitElement {
     if (!this.hass?.callApi) return;
     this._cfg = { ...this._cfg, loading: true, error: "", savedMsg: "" };
     try {
-      const patch = await loadIntegrationOptionsFlow(this.hass as Required<Pick<HassLike, "callApi">>, repoMeta.domain, entryId);
-      this._cfg = { ...this._cfg, ...patch };
+      const api = this.hass.callApi;
+      const entries =
+        this._cfg.entries && this._cfg.entries.length > 0
+          ? this._cfg.entries
+          : await api<any[]>("GET", `config/config_entries/entry?domain=${encodeURIComponent(repoMeta.domain)}`);
+      if (!entries.length) {
+        this._cfg = { ...this._cfg, entries: [], flow: null, values: {}, stepHistory: [], loading: false };
+        return;
+      }
+      const target = entries.find((e) => e.entry_id === entryId) ?? entries[0];
+      if (target.supports_options === false) {
+        this._cfg = {
+          ...this._cfg,
+          entries,
+          selectedEntryId: target.entry_id,
+          flow: null,
+          values: {},
+          stepHistory: [],
+          loading: false,
+        };
+        if (this._tab === "system" && this._sysTab === "config") this._syncUrl();
+        return;
+      }
+      const hasTranslations =
+        this._cfg.liveTranslations !== undefined && Object.keys(this._cfg.liveTranslations).length > 0;
+      const translationsPromise: Promise<Record<string, string>> = hasTranslations
+        ? Promise.resolve(this._cfg.liveTranslations!)
+        : this.hass.callWS
+          ? this.hass
+              .callWS<{ resources?: Record<string, string> }>({
+                type: "frontend/get_translations",
+                category: "options",
+                integration: repoMeta.domain,
+                language: this.hass.locale?.language || "en",
+              })
+              .then((res) => res?.resources ?? {})
+              .catch(() => ({}))
+          : Promise.resolve({});
+      const [flow, liveTranslations] = await Promise.all([
+        api<any>("POST", "config/config_entries/options/flow", { handler: target.entry_id }),
+        translationsPromise,
+      ]);
+      this._cfg = {
+        ...this._cfg,
+        entries,
+        selectedEntryId: target.entry_id,
+        flow,
+        stepHistory: flow?.step_id ? [flow.step_id] : [],
+        values: extractFlowValues(flow),
+        liveTranslations,
+        loading: false,
+        error: "",
+      };
+      if (this._tab === "system" && this._sysTab === "config") {
+        this._syncUrl();
+      }
     } catch (err) {
       this._cfg = { ...this._cfg, loading: false, error: err instanceof Error ? err.message : String(err) };
     }
@@ -3008,7 +3125,7 @@ export class FinTSCopilotPanel extends LitElement {
         actions,
         standalone: this.standalone,
         showBack: this._tab !== "overview",
-        onBack: () => (this._tab = "overview"),
+        onBack: () => this._setTab("overview"),
       })}
       <div class="ha-content">
         ${this._tab === "system"
@@ -3043,6 +3160,7 @@ export class FinTSCopilotPanel extends LitElement {
                     this._about,
                     (patch) => {
                       this._about = { ...this._about, ...patch };
+                      this._syncUrl();
                       if (patch.subTab === "issues" && !this._about.issues && !this._about.issuesLoading) {
                         void this._loadIssues();
                       }
@@ -3069,7 +3187,7 @@ export class FinTSCopilotPanel extends LitElement {
                             : this._renderAccounts()}</div>`}
             `}
       </div>
-      ${renderHaNav(tabs, this._tab === "system" ? "overview" : this._tab, (id) => (this._tab = id), "Finance & Banking Hub sections", {
+      ${renderHaNav(tabs, this._tab === "system" ? "overview" : this._tab, (id) => this._setTab(id), "Finance & Banking Hub sections", {
         active: this._tab === "system",
         label: "Config & About",
         onClick: () => this._openSystem(this._sysTab),

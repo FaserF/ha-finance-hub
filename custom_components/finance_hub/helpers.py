@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from typing import Any
+from urllib.parse import urlencode
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -143,6 +144,25 @@ def mask_sensitive_data(data: Any) -> Any:
     return data
 
 
+def build_finance_hub_url(
+    *,
+    tab: str | None = None,
+    config_entry_id: str | None = None,
+    bank: str | None = None,
+) -> str:
+    """Build a Home Assistant deep link into the Finance & Banking Hub panel."""
+    query: dict[str, str] = {}
+    if tab:
+        query["tab"] = tab
+    if config_entry_id:
+        query["config_entry"] = config_entry_id
+    if bank:
+        query["bank"] = bank
+    if query:
+        return f"homeassistant://navigate/finance-hub?{urlencode(query)}"
+    return "homeassistant://navigate/finance-hub"
+
+
 def get_bank_device_info(
     entry: ConfigEntry | None = None,
     version: str = "",
@@ -163,7 +183,11 @@ def get_bank_device_info(
                 "eb_aspsp_name", "Open Banking"
             )
         )
-        website_url = resolve_bank_website_url(aspsp_name=aspsp)
+        config_url = (
+            build_finance_hub_url(tab="settings", config_entry_id=entry.entry_id)
+            if entry is not None
+            else resolve_bank_website_url(aspsp_name=aspsp)
+        )
         return DeviceInfo(
             identifiers={
                 (DOMAIN, (entry.entry_id if entry is not None else bank_code or "hub"))
@@ -171,7 +195,7 @@ def get_bank_device_info(
             name=f"{aspsp} (PSD2)",
             manufacturer="Enable Banking (PSD2)",
             model="Open Banking Gateway",
-            configuration_url=website_url,
+            configuration_url=config_url,
         )
     bank_code = bank_code or str(
         (entry.data if entry is not None else {}).get(CONF_BANK_CODE, "Unknown")
@@ -194,10 +218,13 @@ def get_bank_device_info(
         )
     else:
         display_name = f"FinTS ({bank_code})"
-    website_url = resolve_bank_website_url(
-        bank_code="" if bank_code == "Unknown" else bank_code,
-        bank_name=bank_name,
-        server=str((entry.data if entry is not None else {}).get("server") or ""),
+    config_url = (
+        build_finance_hub_url(tab="settings", config_entry_id=entry.entry_id)
+        if entry is not None
+        else resolve_bank_website_url(
+            bank_code="" if bank_code == "Unknown" else bank_code,
+            bank_name=bank_name,
+        )
     )
     return DeviceInfo(
         identifiers={
@@ -206,7 +233,7 @@ def get_bank_device_info(
         name=display_name,
         manufacturer=bank_name or "FinTS / HBCI",
         model="FinTS Banking Gateway",
-        configuration_url=website_url,
+        configuration_url=config_url,
     )
 
 
@@ -268,6 +295,7 @@ def get_account_device_info(
             parent_device_id=via_device_id,
         )
     manufacturer = bic or f"BLZ {bank_code}" if bank_code else "FinTS Banking"
+    bank_label = str(getattr(entry, "title", "") or "") if entry is not None else ""
     return DeviceInfo(
         identifiers={
             (
@@ -278,6 +306,9 @@ def get_account_device_info(
         name=masked,
         manufacturer=manufacturer,
         model="Bank Account",
+        configuration_url=build_finance_hub_url(
+            tab="banking", bank=bank_label or None
+        ),
     )
 
 

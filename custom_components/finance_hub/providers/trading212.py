@@ -232,6 +232,7 @@ class Trading212Sensor(CoordinatorEntity[Trading212Coordinator], SensorEntity):
         elif unit is None:
             self._attr_state_class = SensorStateClass.MEASUREMENT
         self._attr_device_info = get_bank_device_info(
+            entry=entry,
             bank_code=f"t212_{entry.entry_id[:8]}",
             bank_name=f"Trading 212 ({env.title()})",
             version=version,
