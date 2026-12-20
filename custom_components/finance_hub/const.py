@@ -121,6 +121,20 @@ SERVICE_SET_CATEGORY_RULE = "set_category_rule"
 SERVICE_SET_BUDGET = "set_budget"
 SERVICE_SET_ASSET_OVERRIDE = "set_asset_override"
 SERVICE_SYNC_PAPERLESS = "sync_paperless"
+SERVICE_GENERATE_AI_INSIGHTS = "generate_ai_insights"
+
+# Optional native HA AI (ha-omniroute / conversation / ai_task) settings
+CONF_AI_ENABLED = "ai_enabled"
+CONF_AI_ENTITY_ID = "ai_entity_id"
+CONF_AI_DOC_MATCHING = "ai_doc_matching_enabled"
+CONF_AI_FORECAST = "ai_forecast_enabled"
+CONF_AI_YOY_REVIEW = "ai_yoy_review_enabled"
+CONF_AI_CATEGORIZATION = "ai_categorization_enabled"
+CONF_AI_REFRESH_HOURS = "ai_refresh_hours"
+CONF_AI_NOTIFY_SERVICE = "ai_notify_service"
+CONF_PAPERLESS_PENDING_MAX_AGE_DAYS = "paperless_pending_max_age_days"
+DEFAULT_AI_REFRESH_HOURS = 24
+DEFAULT_PAPERLESS_PENDING_MAX_AGE_DAYS = 0
 
 # Trade Republic Native API keys & defaults
 CONF_TR_PHONE_NUMBER = "phone_number"

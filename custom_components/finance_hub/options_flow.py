@@ -9,6 +9,8 @@ from typing import Any
 import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.helpers.selector import (
+    EntitySelector,
+    EntitySelectorConfig,
     SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
@@ -19,6 +21,14 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import (
+    CONF_AI_CATEGORIZATION,
+    CONF_AI_DOC_MATCHING,
+    CONF_AI_ENABLED,
+    CONF_AI_ENTITY_ID,
+    CONF_AI_FORECAST,
+    CONF_AI_NOTIFY_SERVICE,
+    CONF_AI_REFRESH_HOURS,
+    CONF_AI_YOY_REVIEW,
     CONF_AMORTIZE_ANNUAL_IN_STATS,
     CONF_CONNECTION_TYPE,
     CONF_DESTATIS_API_TOKEN,
@@ -36,6 +46,7 @@ from .const import (
     CONF_MARIADB_PASSWORD,
     CONF_MARIADB_PORT,
     CONF_MARIADB_USER,
+    CONF_PAPERLESS_PENDING_MAX_AGE_DAYS,
     CONF_PRODUCT_ID,
     CONF_RETENTION_DAYS,
     CONF_SCAN_INTERVAL,
@@ -43,6 +54,7 @@ from .const import (
     CONF_TRANSACTION_DAYS,
     CONNECTION_TYPE_ENABLE_BANKING,
     CONNECTION_TYPE_TR_NATIVE,
+    DEFAULT_AI_REFRESH_HOURS,
     DEFAULT_FETCH_TRANSACTIONS,
     DEFAULT_INFLATION_MODE,
     DEFAULT_INFLATION_RATE,
@@ -51,6 +63,7 @@ from .const import (
     DEFAULT_MARIADB_HOST,
     DEFAULT_MARIADB_PORT,
     DEFAULT_MARIADB_USER,
+    DEFAULT_PAPERLESS_PENDING_MAX_AGE_DAYS,
     DEFAULT_PRODUCT_ID,
     DEFAULT_PSD2_SCAN_INTERVAL,
     DEFAULT_RETENTION_DAYS,
@@ -387,6 +400,29 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
                 default=bool(opts.get(CONF_AMORTIZE_ANNUAL_IN_STATS, False)),
             )
         ] = bool
+        schema_dict[
+            vol.Optional(
+                CONF_PAPERLESS_PENDING_MAX_AGE_DAYS,
+                default=int(opts.get(CONF_PAPERLESS_PENDING_MAX_AGE_DAYS, DEFAULT_PAPERLESS_PENDING_MAX_AGE_DAYS)),
+            )
+        ] = vol.All(vol.Coerce(int), vol.Range(min=0, max=3650))
+        schema_dict[
+            vol.Optional(CONF_AI_ENABLED, default=bool(opts.get(CONF_AI_ENABLED, False)))
+        ] = bool
+        schema_dict[
+            vol.Optional(CONF_AI_ENTITY_ID, default=str(opts.get(CONF_AI_ENTITY_ID) or ""))
+        ] = EntitySelector(EntitySelectorConfig(domain=["conversation", "ai_task"]))
+        for key in (CONF_AI_DOC_MATCHING, CONF_AI_FORECAST, CONF_AI_YOY_REVIEW, CONF_AI_CATEGORIZATION):
+            schema_dict[vol.Optional(key, default=bool(opts.get(key, True)))] = bool
+        schema_dict[
+            vol.Optional(
+                CONF_AI_REFRESH_HOURS,
+                default=int(opts.get(CONF_AI_REFRESH_HOURS, DEFAULT_AI_REFRESH_HOURS)),
+            )
+        ] = vol.All(vol.Coerce(int), vol.Range(min=1, max=720))
+        schema_dict[
+            vol.Optional(CONF_AI_NOTIFY_SERVICE, default=str(opts.get(CONF_AI_NOTIFY_SERVICE) or ""))
+        ] = str
 
         return self.async_show_form(
             step_id="init",

@@ -501,6 +501,12 @@ async def async_setup_services(hass: HomeAssistant) -> None:
     )
 
     async def async_handle_sync_paperless(call: ServiceCall) -> dict[str, Any]:
+        from .const import (
+            CONF_AI_ENTITY_ID,
+            CONF_PAPERLESS_PENDING_MAX_AGE_DAYS,
+            DEFAULT_PAPERLESS_PENDING_MAX_AGE_DAYS,
+            SERVICE_GENERATE_AI_INSIGHTS,
+        )
         from .paperless_sync import (
             async_fetch_lookup_maps,
             async_fetch_paperless_documents,
@@ -509,6 +515,7 @@ async def async_setup_services(hass: HomeAssistant) -> None:
             resolve_document_lookups,
         )
 
+        _ = SERVICE_GENERATE_AI_INSIGHTS
         hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
         if hub is None or not hasattr(hub, "history_store"):
             raise HomeAssistantError("Finance Hub coordinator not ready")
@@ -516,6 +523,33 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         token = str(call.data["api_token"])
         doc_id = call.data.get("document_id")
         dry_run = bool(call.data.get("dry_run", False))
+        reset_links = bool(call.data.get("reset_links", False))
+        entry_opts = getattr(getattr(hub, "config_entry", None), "options", {}) or {}
+        pending_max_age = int(
+            call.data.get(
+                "pending_max_age_days",
+                entry_opts.get(CONF_PAPERLESS_PENDING_MAX_AGE_DAYS, DEFAULT_PAPERLESS_PENDING_MAX_AGE_DAYS),
+            )
+        )
+
+        reset_removed = 0
+        if reset_links and not dry_run:
+            strip_keys = (
+                "paperless_doc_id", "paperless_url", "invoice_ref", "payment_method", "doc_kind",
+                "gross_amount", "net_amount", "vat_amount", "vendor_iban", "vendor_tax_id",
+                "beleg_ocr_status", "gross_salary", "net_salary", "total_taxes", "total_social",
+                "tax_class", "payroll_month", "employer_name",
+            )
+            tx_map = hub.history_store.data.get("transactions", {})
+            for k in list(tx_map.keys()):
+                if tx_map[k].get("source") == "paperless_pending":
+                    del tx_map[k]
+                    reset_removed += 1
+                elif tx_map[k].get("paperless_doc_id") is not None:
+                    for sk in strip_keys:
+                        tx_map[k].pop(sk, None)
+                    reset_removed += 1
+
         docs = await async_fetch_paperless_documents(
             base_url, token, document_id=doc_id
         )
@@ -528,11 +562,36 @@ async def async_setup_services(hass: HomeAssistant) -> None:
             is not None
         ]
         stats = reconcile_invoices_with_history(
-            invoices, hub.history_store, dry_run=dry_run
+            invoices,
+            hub.history_store,
+            dry_run=dry_run,
+            pending_max_age_days=pending_max_age,
         )
-        if stats.pop("needs_save", False) and not dry_run:
+        if reset_links:
+            stats["reset_removed"] = reset_removed
+        _ = CONF_AI_ENTITY_ID
+        if (stats.pop("needs_save", False) or reset_removed > 0) and not dry_run:
             await hub.history_store.async_save()
+            hub.async_update_listeners()
         return stats
+
+    async def async_handle_generate_ai_insights(call: ServiceCall) -> dict[str, Any]:
+        from .ai_insights import async_generate_ai_insights
+        from .const import CONF_AI_ENTITY_ID, CONF_AI_NOTIFY_SERVICE
+
+        hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
+        if hub is None or not hasattr(hub, "history_store"):
+            raise HomeAssistantError("Finance Hub coordinator not ready")
+        entry_opts = getattr(getattr(hub, "config_entry", None), "options", {}) or {}
+        ai_entity = str(call.data.get("ai_entity_id") or entry_opts.get(CONF_AI_ENTITY_ID) or "").strip()
+        kind = str(call.data.get("kind") or "all")
+        year = call.data.get("year")
+        notify_svc = str(entry_opts.get(CONF_AI_NOTIFY_SERVICE) or "") if call.data.get("notify", False) else ""
+        insights = await async_generate_ai_insights(
+            hass, hub, ai_entity, kind=kind, year=year, notify_service=notify_svc
+        )
+        hub.async_update_listeners()
+        return {"ok": True, "kind": kind, "ai_entity_id": ai_entity, "keys": list(insights.keys())}
 
     hass.services.async_register(
         DOMAIN,
@@ -544,6 +603,22 @@ async def async_setup_services(hass: HomeAssistant) -> None:
                 vol.Required("api_token"): cv.string,
                 vol.Optional("document_id"): vol.Coerce(int),
                 vol.Optional("dry_run", default=False): cv.boolean,
+                vol.Optional("reset_links", default=False): cv.boolean,
+                vol.Optional("pending_max_age_days"): vol.Coerce(int),
+            }
+        ),
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        "generate_ai_insights",
+        async_handle_generate_ai_insights,
+        schema=vol.Schema(
+            {
+                vol.Optional("kind", default="all"): vol.In(["all", "forecast", "yoy", "anomalies"]),
+                vol.Optional("year"): vol.Coerce(int),
+                vol.Optional("ai_entity_id"): cv.string,
+                vol.Optional("notify", default=False): cv.boolean,
             }
         ),
         supports_response=SupportsResponse.OPTIONAL,

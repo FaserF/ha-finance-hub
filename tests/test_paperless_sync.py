@@ -280,3 +280,6 @@ def test_rejects_date_as_amount_and_amount_only_false_match() -> None:
     stats = reconcile_invoices_with_history([gs_old], store, pending_max_age_days=90)
     assert stats["matched"] == 0
     assert stats["pending_created"] == 0
+
+    stats_all = reconcile_invoices_with_history([gs_old], store, pending_max_age_days=0)
+    assert stats_all["pending_created"] == 1
