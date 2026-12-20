@@ -356,3 +356,49 @@ alpaca_close_position:
       default: false
       selector:
         boolean: {}
+
+ingest_receipt:
+  description: Ingest a supermarket receipt (e.g. from Grocery Hub Lidl Plus or PENNY eBons) with hybrid bank-booking reconciliation.
+  fields:
+    receipt_id:
+      description: Unique receipt identifier.
+      required: true
+      selector:
+        text: {}
+    provider:
+      description: Supermarket provider slug (lidl, penny, rewe, edeka, etc.).
+      required: true
+      selector:
+        text: {}
+    store_name:
+      description: Display store name.
+      required: false
+      selector:
+        text: {}
+    market:
+      description: Specific store/branch name.
+      required: false
+      selector:
+        text: {}
+    date:
+      description: Receipt ISO date (YYYY-MM-DD).
+      required: true
+      selector:
+        text: {}
+    total:
+      description: Total receipt amount in EUR.
+      required: true
+      selector:
+        number:
+          step: 0.01
+          mode: box
+    currency:
+      description: ISO currency code (default EUR).
+      required: false
+      selector:
+        text: {}
+    items:
+      description: List of itemized line items.
+      required: false
+      selector:
+        object: {}

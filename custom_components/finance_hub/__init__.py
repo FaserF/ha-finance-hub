@@ -460,6 +460,22 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         entry.async_on_unload(_cleanup_started_listener)
 
     entry.async_on_unload(entry.add_update_listener(async_update_listener))
+
+    # Optional FaserF ecosystem + native HA Sentinel registration
+    try:
+        from faserf_ha_templates.ecosystem import async_register_faserf_integration
+
+        entry.async_create_background_task(
+            hass,
+            async_register_faserf_integration(
+                hass,
+                entry,
+                capabilities={"receipts_consumer", "finance_hub"},
+            ),
+            f"{DOMAIN}_ecosystem_{entry.entry_id}",
+        )
+    except ImportError:
+        _LOGGER.debug("faserf_ha_templates.ecosystem not installed; skipping hook")
     return True
 
 

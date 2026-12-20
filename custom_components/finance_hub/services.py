@@ -594,6 +594,33 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         ),
     )
 
+    from .receipt_sync import SERVICE_INGEST_RECEIPT, async_ingest_grocery_receipt
+
+    async def async_handle_ingest_receipt(call: ServiceCall) -> dict[str, Any]:
+        return await async_ingest_grocery_receipt(hass, dict(call.data))
+
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_INGEST_RECEIPT,
+        async_handle_ingest_receipt,
+        schema=vol.Schema(
+            {
+                vol.Required("receipt_id"): cv.string,
+                vol.Required("provider"): cv.string,
+                vol.Optional("store_name"): cv.string,
+                vol.Optional("market"): cv.string,
+                vol.Required("date"): cv.string,
+                vol.Required("total"): vol.Coerce(float),
+                vol.Optional("currency", default="EUR"): cv.string,
+                vol.Optional("payment_method", default="card"): cv.string,
+                vol.Optional("items", default=[]): list,
+                vol.Optional("discounts_total"): vol.Any(vol.Coerce(float), None),
+                vol.Optional("receipt_url", default=""): cv.string,
+            }
+        ),
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+
 
 def _resolve_provider_coord(
     hass: HomeAssistant, cls: type[Any], entry_id: str | None = None
@@ -634,6 +661,7 @@ async def async_unload_services(hass: HomeAssistant) -> None:
             SERVICE_SET_BUDGET,
             SERVICE_SET_ASSET_OVERRIDE,
             SERVICE_SYNC_PAPERLESS,
+            "ingest_receipt",
             *BROKER_SERVICES,
         ):
             hass.services.async_remove(DOMAIN, svc)
