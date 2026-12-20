@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
 from homeassistant import config_entries
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
     SelectOptionDict,
     SelectSelector,
@@ -41,6 +40,7 @@ from .traderepublic_api import (
 from .traderepublic_auth import (
     async_web_login_init,
     async_web_login_verify,
+    create_tr_http_session,
     generate_device_id,
 )
 
@@ -150,6 +150,7 @@ class TradeRepublicFlowMixin:
                 f"{self._reauth_entry.entry_id}_tr_keeper"
             )
             if keeper is not None:
+                keeper.clear_auth_rejected()
                 keeper.update_tokens(
                     session_token, refresh_token or None, device_id=device_id
                 )
@@ -236,12 +237,13 @@ class TradeRepublicFlowMixin:
                         await client.close()
                 elif pin:
                     try:
-                        res = await async_web_login_init(
-                            async_get_clientsession(self.hass),
-                            phone,
-                            pin,
-                            device_id=self._get_or_create_tr_device_id(),
-                        )
+                        async with create_tr_http_session() as tr_session:
+                            res = await async_web_login_init(
+                                tr_session,
+                                phone,
+                                pin,
+                                device_id=self._get_or_create_tr_device_id(),
+                            )
                         self._tr_process_id = str(res["processId"])
                         self._tr_required_action = str(
                             res.get("requiredAction") or "DEVICE_CONFIRMATION"
@@ -301,12 +303,13 @@ class TradeRepublicFlowMixin:
         if user_input is not None and self._tr_process_id:
             code = str(user_input.get("code") or "").strip()
             try:
-                tokens = await async_web_login_verify(
-                    async_get_clientsession(self.hass),
-                    self._tr_process_id,
-                    code,
-                    device_id=self._get_or_create_tr_device_id(),
-                )
+                async with create_tr_http_session() as tr_session:
+                    tokens = await async_web_login_verify(
+                        tr_session,
+                        self._tr_process_id,
+                        code,
+                        device_id=self._get_or_create_tr_device_id(),
+                    )
                 self._tr_process_id = None
                 return await self._async_finish_tr_native(
                     tokens["session_token"],

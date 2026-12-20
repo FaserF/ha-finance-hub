@@ -54,6 +54,10 @@ from .const import (
     CONF_RETENTION_DAYS,
     CONF_SCAN_INTERVAL,
     CONF_TAN_MEDIUM,
+    CONF_TR_ADDON_TOKEN,
+    CONF_TR_ADDON_URL,
+    CONF_TR_KEEPALIVE_INTERVAL,
+    CONF_TR_WS_KEEPALIVE,
     CONF_TRANSACTION_DAYS,
     CONNECTION_TYPE_ENABLE_BANKING,
     CONNECTION_TYPE_TR_NATIVE,
@@ -74,11 +78,15 @@ from .const import (
     DEFAULT_PWA_AUTH_MODE,
     DEFAULT_RETENTION_DAYS,
     DEFAULT_SCAN_INTERVAL,
+    DEFAULT_TR_KEEPALIVE_INTERVAL,
     DEFAULT_TR_SCAN_INTERVAL,
+    DEFAULT_TR_WS_KEEPALIVE,
     DEFAULT_TRANSACTION_DAYS,
     DOMAIN,
+    MAX_TR_KEEPALIVE_INTERVAL,
     MIN_PSD2_SCAN_INTERVAL,
     MIN_SCAN_INTERVAL,
+    MIN_TR_KEEPALIVE_INTERVAL,
     MIN_TR_SCAN_INTERVAL,
     PWA_AUTH_INGRESS_ONLY,
     PWA_AUTH_NONE,
@@ -119,6 +127,12 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
                 )
                 if existing_destatis:
                     updated[CONF_DESTATIS_API_TOKEN] = existing_destatis
+            if not updated.get(CONF_TR_ADDON_TOKEN):
+                existing_addon_token = self._config_entry.options.get(
+                    CONF_TR_ADDON_TOKEN, ""
+                )
+                if existing_addon_token:
+                    updated[CONF_TR_ADDON_TOKEN] = existing_addon_token
             if updated.get(CONF_INFLATION_MODE, DEFAULT_INFLATION_MODE) == "auto":
                 cached_inf = (
                     hub_coord.history_store.data.get("inflation_cache")
@@ -209,6 +223,41 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
                 schema_dict[
                     vol.Optional(CONF_TAN_MEDIUM, default=current_tan_medium)
                 ] = str
+            if is_tr_native:
+                schema_dict[
+                    vol.Optional(
+                        CONF_TR_KEEPALIVE_INTERVAL,
+                        default=int(
+                            opts.get(
+                                CONF_TR_KEEPALIVE_INTERVAL,
+                                DEFAULT_TR_KEEPALIVE_INTERVAL,
+                            )
+                        ),
+                    )
+                ] = vol.All(
+                    vol.Coerce(int),
+                    vol.Range(
+                        min=MIN_TR_KEEPALIVE_INTERVAL,
+                        max=MAX_TR_KEEPALIVE_INTERVAL,
+                    ),
+                )
+                schema_dict[
+                    vol.Optional(
+                        CONF_TR_WS_KEEPALIVE,
+                        default=bool(
+                            opts.get(CONF_TR_WS_KEEPALIVE, DEFAULT_TR_WS_KEEPALIVE)
+                        ),
+                    )
+                ] = bool
+                schema_dict[
+                    vol.Optional(
+                        CONF_TR_ADDON_URL,
+                        default=str(opts.get(CONF_TR_ADDON_URL, "") or ""),
+                    )
+                ] = str
+                schema_dict[vol.Optional(CONF_TR_ADDON_TOKEN, default="")] = (
+                    TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
+                )
             schema_dict[
                 vol.Optional(
                     "keep_cached_on_unavailable",
@@ -322,7 +371,10 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
                 current_inflation_rate = float(cached["rate"])
             else:
                 hub_portfolio = (hub_coord.data or {}).get("portfolio")
-                if isinstance(hub_portfolio, dict) and hub_portfolio.get("inflation_rate") is not None:
+                if (
+                    isinstance(hub_portfolio, dict)
+                    and hub_portfolio.get("inflation_rate") is not None
+                ):
                     current_inflation_rate = float(hub_portfolio["inflation_rate"])
 
         schema_dict[
@@ -431,16 +483,30 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
         schema_dict[
             vol.Optional(
                 CONF_PAPERLESS_PENDING_MAX_AGE_DAYS,
-                default=int(opts.get(CONF_PAPERLESS_PENDING_MAX_AGE_DAYS, DEFAULT_PAPERLESS_PENDING_MAX_AGE_DAYS)),
+                default=int(
+                    opts.get(
+                        CONF_PAPERLESS_PENDING_MAX_AGE_DAYS,
+                        DEFAULT_PAPERLESS_PENDING_MAX_AGE_DAYS,
+                    )
+                ),
             )
         ] = vol.All(vol.Coerce(int), vol.Range(min=0, max=3650))
         schema_dict[
-            vol.Optional(CONF_AI_ENABLED, default=bool(opts.get(CONF_AI_ENABLED, False)))
+            vol.Optional(
+                CONF_AI_ENABLED, default=bool(opts.get(CONF_AI_ENABLED, False))
+            )
         ] = bool
         schema_dict[
-            vol.Optional(CONF_AI_ENTITY_ID, default=str(opts.get(CONF_AI_ENTITY_ID) or ""))
+            vol.Optional(
+                CONF_AI_ENTITY_ID, default=str(opts.get(CONF_AI_ENTITY_ID) or "")
+            )
         ] = EntitySelector(EntitySelectorConfig(domain=["conversation", "ai_task"]))
-        for key in (CONF_AI_DOC_MATCHING, CONF_AI_FORECAST, CONF_AI_YOY_REVIEW, CONF_AI_CATEGORIZATION):
+        for key in (
+            CONF_AI_DOC_MATCHING,
+            CONF_AI_FORECAST,
+            CONF_AI_YOY_REVIEW,
+            CONF_AI_CATEGORIZATION,
+        ):
             schema_dict[vol.Optional(key, default=bool(opts.get(key, True)))] = bool
         schema_dict[
             vol.Optional(
@@ -449,7 +515,10 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
             )
         ] = vol.All(vol.Coerce(int), vol.Range(min=1, max=720))
         schema_dict[
-            vol.Optional(CONF_AI_NOTIFY_SERVICE, default=str(opts.get(CONF_AI_NOTIFY_SERVICE) or ""))
+            vol.Optional(
+                CONF_AI_NOTIFY_SERVICE,
+                default=str(opts.get(CONF_AI_NOTIFY_SERVICE) or ""),
+            )
         ] = str
         schema_dict[
             vol.Optional(
@@ -478,7 +547,9 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
         schema_dict[
             vol.Optional(
                 CONF_PWA_ALLOWED_GROUPS,
-                default=str(opts.get(CONF_PWA_ALLOWED_GROUPS, DEFAULT_PWA_ALLOWED_GROUPS)),
+                default=str(
+                    opts.get(CONF_PWA_ALLOWED_GROUPS, DEFAULT_PWA_ALLOWED_GROUPS)
+                ),
             )
         ] = str
 

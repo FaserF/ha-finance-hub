@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import contextlib
 import json
 import logging
 import random
 import time
+from collections.abc import Callable
+from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP
+from homeassistant.core import Event, HomeAssistant
 
 from .const import (
     CONF_TR_DEVICE_ID,
@@ -21,17 +24,25 @@ from .const import (
 )
 from .traderepublic_api import CannotConnectError, InvalidAuthError
 from .traderepublic_auth import (
+    TR_USER_AGENT,
     async_refresh_session,
+    create_tr_http_session,
     generate_device_id,
     is_jwt_expired,
     jwt_issued_at,
 )
 
 _LOGGER = logging.getLogger(__name__)
+TR_WS_URL = "wss://api.traderepublic.com"
+_TR_WS_CONNECT_MSG = (
+    'connect 31 {"locale":"de","platformId":"webtrading",'
+    '"platformVersion":"chrome - 146.0.0",'
+    '"clientId":"app.traderepublic.com","clientVersion":"2.2631.13"}'
+)
 
 
 class TradeRepublicWSKeeper:
-    """Rotates tr_session via tr_refresh every ~240s and keeps WS session alive."""
+    """Maintains persistent WS keepalive and rotates tr_session via tr_refresh."""
 
     def __init__(
         self,
@@ -44,6 +55,9 @@ class TradeRepublicWSKeeper:
         refresh_token: str = "",
         device_id: str = "",
         interval_seconds: int = 180,
+        ws_keepalive: bool = True,
+        addon_url: str = "",
+        addon_token: str = "",
     ) -> None:
         self._hass = hass
         self._entry = entry
@@ -52,10 +66,17 @@ class TradeRepublicWSKeeper:
         self._token = session_token
         self._refresh_token = refresh_token
         self._device_id = device_id or generate_device_id()
-        self._interval = max(90, min(interval_seconds, 210))
+        self._interval = max(60, min(interval_seconds, 300))
+        self._ws_keepalive = ws_keepalive
+        self._addon_url = addon_url.strip().rstrip("/")
+        self._addon_token = addon_token.strip()
         self._task: asyncio.Task[None] | None = None
+        self._ws_task: asyncio.Task[None] | None = None
+        self._unsub_stop: Callable[[], None] | None = None
         self._rotate_lock = asyncio.Lock()
+        self._auth_rejected: bool = False
         self.last_ok: bool = False
+        self.ws_connected: bool = False
         from .mariadb_kv import HubStore
 
         self._token_store = (
@@ -79,6 +100,15 @@ class TradeRepublicWSKeeper:
         """Return the persistent device ID for Trade Republic headers."""
         return self._device_id
 
+    @property
+    def addon_url(self) -> str:
+        """Return configured companion add-on URL, if any."""
+        return self._addon_url
+
+    def clear_auth_rejected(self) -> None:
+        """Reset auth circuit breaker after successful re-authentication."""
+        self._auth_rejected = False
+
     def update_tokens(
         self,
         session_token: str,
@@ -91,12 +121,12 @@ class TradeRepublicWSKeeper:
             self._refresh_token = refresh_token
         if device_id:
             self._device_id = device_id
-        self._auth_rejected = False
+        self.clear_auth_rejected()
         if self._token_store is not None:
             self._hass.async_create_task(self.async_save_tokens())
 
     async def async_save_tokens(self) -> None:
-        """Persist current tokens to HA Storage immediately."""
+        """Persist current tokens and device_id to HA Storage immediately."""
         if self._token_store is None:
             return
         with contextlib.suppress(Exception):
@@ -109,44 +139,110 @@ class TradeRepublicWSKeeper:
                 }
             )
 
+    def _sync_entry_data(self) -> None:
+        """Write tokens and persistent device_id back into ConfigEntry."""
+        if self._entry is None:
+            return
+        self._hass.data.setdefault(DOMAIN, {}).setdefault(
+            "_ignore_next_reload", set()
+        ).add(self._entry.entry_id)
+        new_data = {
+            **self._entry.data,
+            CONF_TR_SESSION_TOKEN: self._token,
+            CONF_TR_REFRESH_TOKEN: self._refresh_token,
+            CONF_TR_DEVICE_ID: self._device_id,
+        }
+        self._hass.config_entries.async_update_entry(self._entry, data=new_data)
+
     async def async_load_tokens(self) -> None:
-        """Restore persisted rotated tokens if newer than ConfigEntry."""
-        if self._token_store is None:
-            return
-        saved = await self._token_store.async_load()
-        if not isinstance(saved, dict):
-            return
-        saved_dev = str(saved.get(CONF_TR_DEVICE_ID) or "")
-        if saved_dev and (
-            not self._entry or not self._entry.data.get(CONF_TR_DEVICE_ID)
-        ):
-            self._device_id = saved_dev
-        saved_sess = str(saved.get(CONF_TR_SESSION_TOKEN) or "")
-        saved_ref = str(saved.get(CONF_TR_REFRESH_TOKEN) or "")
-        if saved_sess and (
-            not self._token or jwt_issued_at(saved_sess) >= jwt_issued_at(self._token)
-        ):
-            self._token = saved_sess
-            if saved_ref:
-                self._refresh_token = saved_ref
-        elif saved_ref and not self._refresh_token:
-            self._refresh_token = saved_ref
+        """Restore persisted rotated tokens and device_id if newer than ConfigEntry."""
+        if self._token_store is not None:
+            saved = await self._token_store.async_load()
+            if isinstance(saved, dict):
+                saved_dev = str(saved.get(CONF_TR_DEVICE_ID) or "")
+                if saved_dev and (
+                    not self._entry or not self._entry.data.get(CONF_TR_DEVICE_ID)
+                ):
+                    self._device_id = saved_dev
+                saved_sess = str(saved.get(CONF_TR_SESSION_TOKEN) or "")
+                saved_ref = str(saved.get(CONF_TR_REFRESH_TOKEN) or "")
+                if saved_sess and (
+                    not self._token
+                    or jwt_issued_at(saved_sess) >= jwt_issued_at(self._token)
+                ):
+                    self._token = saved_sess
+                    if saved_ref:
+                        self._refresh_token = saved_ref
+                elif saved_ref and not self._refresh_token:
+                    self._refresh_token = saved_ref
+        # Persist newly generated device_id immediately so restarts never rotate it
+        if self._entry is not None and not self._entry.data.get(CONF_TR_DEVICE_ID):
+            await self.async_save_tokens()
+            self._sync_entry_data()
+
+    async def _async_pull_addon_tokens(self) -> dict[str, str] | None:
+        """Pull fresh tokens from optional Trade Republic companion add-on."""
+        if not self._addon_url:
+            return None
+        headers: dict[str, str] = {}
+        if self._addon_token:
+            headers["Authorization"] = f"Bearer {self._addon_token}"
+        url = f"{self._addon_url}/api/tokens"
+        try:
+            async with (
+                create_tr_http_session() as session,
+                session.get(url, headers=headers, timeout=10) as resp,
+            ):
+                if resp.status >= 400:
+                    _LOGGER.debug(
+                        "TR companion add-on /api/tokens returned HTTP %s", resp.status
+                    )
+                    return None
+                body: Any = await resp.json()
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("TR companion add-on token pull unavailable: %s", err)
+            return None
+        if not isinstance(body, dict) or not body.get("session_token"):
+            return None
+        return {
+            "session_token": str(body["session_token"]),
+            "refresh_token": str(body.get("refresh_token") or ""),
+            "device_id": str(body.get("device_id") or ""),
+        }
 
     def start(self) -> None:
-        """Start background keep-alive loop if not already running."""
-        if self._task is not None and not self._task.done():
-            return
-        self._task = self._hass.async_create_background_task(
-            self._run(), name="fints_traderepublic_ws_keeper"
-        )
+        """Start background refresh loop, WS keepalive, and shutdown flush hook."""
+        if self._unsub_stop is None and hasattr(self._hass, "bus"):
+
+            async def _on_ha_stop(_event: Event) -> None:
+                await self.async_stop()
+
+            self._unsub_stop = self._hass.bus.async_listen_once(
+                EVENT_HOMEASSISTANT_STOP, _on_ha_stop
+            )
+        if self._task is None or self._task.done():
+            self._task = self._hass.async_create_background_task(
+                self._run(), name="fints_traderepublic_ws_keeper"
+            )
+        if self._ws_keepalive and (self._ws_task is None or self._ws_task.done()):
+            self._ws_task = self._hass.async_create_background_task(
+                self._run_ws_keepalive(), name="fints_traderepublic_ws_socket"
+            )
 
     async def async_stop(self) -> None:
-        """Cancel background keep-alive loop cleanly and flush tokens."""
-        if self._task is not None and not self._task.done():
-            self._task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._task
-        self._task = None
+        """Cancel background tasks cleanly and flush tokens + device_id."""
+        if self._unsub_stop is not None:
+            with contextlib.suppress(Exception):
+                self._unsub_stop()
+            self._unsub_stop = None
+        for attr in ("_ws_task", "_task"):
+            task: asyncio.Task[None] | None = getattr(self, attr, None)
+            if task is not None and not task.done():
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
+            setattr(self, attr, None)
+        self.ws_connected = False
         await self.async_save_tokens()
 
     def _next_sleep_seconds(self) -> float:
@@ -155,8 +251,6 @@ class TradeRepublicWSKeeper:
             parts = self._token.strip().split(".")
             if len(parts) >= 2:
                 with contextlib.suppress(Exception):
-                    import base64
-
                     padded = parts[1] + "=" * (-len(parts[1]) % 4)
                     payload = json.loads(base64.urlsafe_b64decode(padded))
                     exp = payload.get("exp")
@@ -166,50 +260,110 @@ class TradeRepublicWSKeeper:
         return float(self._interval)
 
     async def async_rotate_now(self, *, force: bool = False) -> bool:
-        """Rotate tr_session via tr_refresh and persist into Store."""
-        if not self._refresh_token:
-            return False
+        """Rotate tr_session via companion add-on or isolated native tr_refresh."""
         async with self._rotate_lock:
             if not force and not is_jwt_expired(self._token, leeway_seconds=120):
                 return True
-            import aiohttp
-
-            http_session = None
-            with contextlib.suppress(Exception):
-                candidate = async_get_clientsession(self._hass)
-                if isinstance(candidate, aiohttp.ClientSession):
-                    http_session = candidate
-            tokens = await async_refresh_session(
-                http_session,
-                self._token,
-                self._refresh_token,
-                device_id=self._device_id,
-            )
             prev_refresh = self._refresh_token
+            prev_dev = self._device_id
+            tokens = await self._async_pull_addon_tokens()
+            if tokens is None:
+                if not self._refresh_token:
+                    return False
+                async with create_tr_http_session() as http_session:
+                    tokens = await async_refresh_session(
+                        http_session,
+                        self._token,
+                        self._refresh_token,
+                        device_id=self._device_id,
+                    )
             self._token = tokens["session_token"]
             if tokens.get("refresh_token"):
                 self._refresh_token = tokens["refresh_token"]
+            if tokens.get("device_id"):
+                self._device_id = tokens["device_id"]
+            self._auth_rejected = False
             self.last_ok = True
             await self.async_save_tokens()
             if self._entry is not None and (
                 self._refresh_token != prev_refresh
+                or self._device_id != prev_dev
                 or self._entry.data.get(CONF_TR_DEVICE_ID) != self._device_id
             ):
-                self._hass.data.setdefault(DOMAIN, {}).setdefault(
-                    "_ignore_next_reload", set()
-                ).add(self._entry.entry_id)
-                new_data = {
-                    **self._entry.data,
-                    CONF_TR_SESSION_TOKEN: self._token,
-                    CONF_TR_REFRESH_TOKEN: self._refresh_token,
-                    CONF_TR_DEVICE_ID: self._device_id,
-                }
-                self._hass.config_entries.async_update_entry(self._entry, data=new_data)
+                self._sync_entry_data()
             return True
+
+    async def _run_ws_keepalive(self) -> None:
+        """Maintain a persistent authenticated wss://api.traderepublic.com connection."""
+        import aiohttp
+
+        backoff = 5.0
+        while True:
+            if self._auth_rejected or not self._token:
+                self.ws_connected = False
+                await asyncio.sleep(30)
+                continue
+            active_token = self._token
+            headers = {
+                "Origin": "https://app.traderepublic.com",
+                "User-Agent": TR_USER_AGENT,
+                "Cookie": f"tr_session={active_token}",
+            }
+            try:
+                async with (
+                    create_tr_http_session() as session,
+                    session.ws_connect(
+                        TR_WS_URL,
+                        headers=headers,
+                        heartbeat=30.0,
+                        timeout=aiohttp.ClientWSTimeout(ws_close=10.0),
+                    ) as ws,
+                ):
+                    await ws.send_str(_TR_WS_CONNECT_MSG)
+                    ack = await asyncio.wait_for(ws.receive(), timeout=15.0)
+                    if ack.type != aiohttp.WSMsgType.TEXT or not str(
+                        ack.data
+                    ).startswith("connected"):
+                        raise CannotConnectError(
+                            f"TR WS keepalive unexpected ack: {ack.type}"
+                        )
+                    self.ws_connected = True
+                    self.last_ok = True
+                    backoff = 5.0
+                    while not ws.closed:
+                        if self._auth_rejected or self._token != active_token:
+                            break
+                        await ws.send_str(f"echo {int(time.time() * 1000)}")
+                        try:
+                            msg = await asyncio.wait_for(ws.receive(), timeout=35.0)
+                            if msg.type in (
+                                aiohttp.WSMsgType.CLOSE,
+                                aiohttp.WSMsgType.CLOSED,
+                                aiohttp.WSMsgType.ERROR,
+                            ):
+                                break
+                        except TimeoutError:
+                            # Send another echo on next iteration
+                            continue
+            except asyncio.CancelledError:
+                self.ws_connected = False
+                raise
+            except Exception as err:  # noqa: BLE001
+                self.ws_connected = False
+                _LOGGER.debug("Trade Republic WS keepalive reconnecting: %s", err)
+            else:
+                self.ws_connected = False
+                if self._token != active_token and not self._auth_rejected:
+                    # Token rotated cleanly; reconnect immediately with new tr_session
+                    continue
+            await asyncio.sleep(backoff + random.uniform(0.5, 3.5))
+            backoff = min(backoff * 2, 120.0)
 
     async def _run(self) -> None:
         await self.async_load_tokens()
-        if self._refresh_token and is_jwt_expired(self._token, leeway_seconds=180):
+        if (self._refresh_token or self._addon_url) and is_jwt_expired(
+            self._token, leeway_seconds=180
+        ):
             with contextlib.suppress(Exception):
                 await self.async_rotate_now()
 
@@ -217,7 +371,7 @@ class TradeRepublicWSKeeper:
         while True:
             sleep_for = self._next_sleep_seconds()
             try:
-                if self._refresh_token and is_jwt_expired(
+                if (self._refresh_token or self._addon_url) and is_jwt_expired(
                     self._token, leeway_seconds=120
                 ):
                     await self.async_rotate_now()
@@ -227,7 +381,7 @@ class TradeRepublicWSKeeper:
                 raise
             except InvalidAuthError as err:
                 self.last_ok = False
-                if not getattr(self, "_auth_rejected", False):
+                if not self._auth_rejected:
                     self._auth_rejected = True
                     _LOGGER.warning(
                         "Trade Republic session refresh rejected (%s); pausing background refresh until re-authenticated.",

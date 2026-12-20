@@ -17,13 +17,19 @@ from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from .const import (
     CONF_CONNECTION_TYPE,
+    CONF_TR_ADDON_TOKEN,
+    CONF_TR_ADDON_URL,
     CONF_TR_DEVICE_ID,
+    CONF_TR_KEEPALIVE_INTERVAL,
     CONF_TR_PHONE_NUMBER,
     CONF_TR_REFRESH_TOKEN,
     CONF_TR_SESSION_TOKEN,
+    CONF_TR_WS_KEEPALIVE,
     CONNECTION_TYPE_ENABLE_BANKING,
     CONNECTION_TYPE_HUB,
     CONNECTION_TYPE_TR_NATIVE,
+    DEFAULT_TR_KEEPALIVE_INTERVAL,
+    DEFAULT_TR_WS_KEEPALIVE,
     DOMAIN,
 )
 from .coordinator import FinTSDataUpdateCoordinator
@@ -350,8 +356,32 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             or ""
         )
         tr_device_id = str(entry.data.get(CONF_TR_DEVICE_ID) or "")
+        tr_addon_url = str(
+            entry.options.get(CONF_TR_ADDON_URL, entry.data.get(CONF_TR_ADDON_URL, ""))
+            or ""
+        )
+        tr_addon_token = str(
+            entry.options.get(
+                CONF_TR_ADDON_TOKEN, entry.data.get(CONF_TR_ADDON_TOKEN, "")
+            )
+            or ""
+        )
+        tr_keepalive_interval = int(
+            entry.options.get(
+                CONF_TR_KEEPALIVE_INTERVAL,
+                entry.data.get(
+                    CONF_TR_KEEPALIVE_INTERVAL, DEFAULT_TR_KEEPALIVE_INTERVAL
+                ),
+            )
+        )
+        tr_ws_keepalive = bool(
+            entry.options.get(
+                CONF_TR_WS_KEEPALIVE,
+                entry.data.get(CONF_TR_WS_KEEPALIVE, DEFAULT_TR_WS_KEEPALIVE),
+            )
+        )
         keeper = None
-        if tr_session or tr_refresh:
+        if tr_session or tr_refresh or tr_addon_url:
             keeper = TradeRepublicWSKeeper(
                 hass,
                 str(entry.data.get(CONF_TR_PHONE_NUMBER, "")),
@@ -360,6 +390,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 entry=entry,
                 refresh_token=tr_refresh,
                 device_id=tr_device_id,
+                interval_seconds=tr_keepalive_interval,
+                ws_keepalive=tr_ws_keepalive,
+                addon_url=tr_addon_url,
+                addon_token=tr_addon_token,
             )
             await keeper.async_load_tokens()
             domain_data[f"{entry.entry_id}_tr_keeper"] = keeper

@@ -39,6 +39,13 @@ def generate_device_id() -> str:
     return secrets.token_hex(32)
 
 
+def create_tr_http_session() -> Any:
+    """Create an isolated aiohttp ClientSession with a DummyCookieJar for TR auth."""
+    import aiohttp
+
+    return aiohttp.ClientSession(cookie_jar=aiohttp.DummyCookieJar())
+
+
 def _build_tr_web_headers(device_id: str | None = None) -> dict[str, str]:
     """Build v2 web login headers required by Trade Republic."""
     if device_id:
@@ -51,8 +58,8 @@ def _build_tr_web_headers(device_id: str | None = None) -> dict[str, str]:
         "stableDeviceId": stable_id,
         "browser": "Chrome",
         "browserVersion": "146.0.0.0",
-        "model": "Home Assistant",
-        "os": "Home Assistant",
+        "model": "Linux x86_64",
+        "os": "Linux",
         "osVersion": "6.12.0",
         "timezone": "Europe/Berlin",
         "timezoneOffset": -int(offset.total_seconds() // 60) if offset else -60,
@@ -333,9 +340,7 @@ async def async_refresh_session(
     headers = {**_build_tr_web_headers(device_id), "Cookie": "; ".join(cookie_parts)}
     own_session = None
     if session is None:
-        import aiohttp
-
-        own_session = aiohttp.ClientSession(cookie_jar=aiohttp.DummyCookieJar())
+        own_session = create_tr_http_session()
         session = own_session
     try:
         async with session.get(

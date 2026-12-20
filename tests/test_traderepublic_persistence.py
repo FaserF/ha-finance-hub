@@ -184,9 +184,162 @@ async def test_keeper_skips_config_entry_write_when_only_session_rotates() -> No
 
 
 def test_build_tr_web_headers_uses_persistent_device_id() -> None:
-    """Persisted device_id overrides hostname-derived stableDeviceId."""
+    """Persisted device_id overrides hostname-derived stableDeviceId and avoids HA fingerprint."""
     hdrs = _build_tr_web_headers("my_persistent_device_id_abc")
     raw = hdrs["X-TR-Device-Info"]
     decoded = json.loads(base64.b64decode(raw).decode())
     assert decoded["stableDeviceId"] == "my_persistent_device_id_abc"
     assert decoded["osVersion"] == "6.12.0"
+    assert decoded["os"] != "Home Assistant"
+    assert decoded["model"] != "Home Assistant"
+
+
+@pytest.mark.asyncio
+async def test_create_tr_http_session_uses_dummy_cookie_jar() -> None:
+    """Isolated TR auth session must use DummyCookieJar to avoid HA CookieJar pollution."""
+    import aiohttp
+
+    from custom_components.finance_hub.traderepublic_auth import create_tr_http_session
+
+    async with create_tr_http_session() as sess:
+        assert isinstance(sess.cookie_jar, aiohttp.DummyCookieJar)
+
+
+@pytest.mark.asyncio
+async def test_keeper_load_tokens_persists_missing_device_id() -> None:
+    """When ConfigEntry lacks device_id, async_load_tokens persists the generated ID immediately."""
+    hass = MagicMock()
+    hass.data = {}
+    hass.config_entries = MagicMock()
+    entry = MagicMock()
+    entry.entry_id = "e_missing_dev"
+    entry.data = {CONF_TR_SESSION_TOKEN: "s1", CONF_TR_REFRESH_TOKEN: "r1"}
+
+    keeper = TradeRepublicWSKeeper(
+        hass,
+        "+49176000",
+        "1234",
+        "s1",
+        entry=entry,
+        refresh_token="r1",
+    )
+    keeper._token_store = MagicMock()
+    keeper._token_store.async_load = AsyncMock(return_value={})
+    keeper._token_store.async_save = AsyncMock()
+
+    await keeper.async_load_tokens()
+    assert len(keeper.device_id) == 64
+    keeper._token_store.async_save.assert_awaited_once()
+    hass.config_entries.async_update_entry.assert_called_once()
+    updated_data = hass.config_entries.async_update_entry.call_args.kwargs["data"]
+    assert updated_data[CONF_TR_DEVICE_ID] == keeper.device_id
+
+
+@pytest.mark.asyncio
+async def test_keeper_clear_auth_rejected_on_update_tokens() -> None:
+    """Updating tokens after re-auth clears the _auth_rejected circuit breaker."""
+    hass = MagicMock()
+    entry = MagicMock()
+    entry.entry_id = "e_reauth"
+    keeper = TradeRepublicWSKeeper(
+        hass, "+49176000", "1234", "old", entry=entry, refresh_token="old_r"
+    )
+    keeper._token_store = None
+    keeper._auth_rejected = True
+
+    keeper.update_tokens("new_s", "new_r", device_id="dev_reauth")
+    assert keeper._auth_rejected is False
+    assert keeper.session_token == "new_s"
+    assert keeper.refresh_token == "new_r"
+    assert keeper.device_id == "dev_reauth"
+
+
+@pytest.mark.asyncio
+async def test_keeper_stop_flushes_tokens_and_unsubs_stop_event() -> None:
+    """start() registers EVENT_HOMEASSISTANT_STOP and async_stop() unsubscribes and flushes."""
+    unsub = MagicMock()
+    hass = MagicMock()
+    hass.data = {}
+    hass.bus = MagicMock()
+    hass.bus.async_listen_once = MagicMock(return_value=unsub)
+    hass.async_create_background_task = MagicMock(
+        side_effect=lambda coro, name=None: (
+            coro.close(),
+            MagicMock(done=lambda: True),
+        )[1]
+    )
+    entry = MagicMock()
+    entry.entry_id = "e_stop"
+
+    keeper = TradeRepublicWSKeeper(
+        hass,
+        "+49176000",
+        "1234",
+        "s1",
+        entry=entry,
+        refresh_token="r1",
+        ws_keepalive=True,
+    )
+    keeper._token_store = MagicMock()
+    keeper._token_store.async_save = AsyncMock()
+
+    keeper.start()
+    hass.bus.async_listen_once.assert_called_once()
+    assert hass.async_create_background_task.call_count == 2
+
+    await keeper.async_stop()
+    unsub.assert_called_once()
+    keeper._token_store.async_save.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_keeper_rotate_prefers_addon_tokens_with_fallback() -> None:
+    """async_rotate_now pulls from companion add-on first and falls back to native refresh."""
+    hass = MagicMock()
+    hass.data = {}
+    hass.config_entries = MagicMock()
+    entry = MagicMock()
+    entry.entry_id = "e_addon"
+    entry.data = {CONF_TR_DEVICE_ID: "dev_old"}
+    now = int(time.time())
+    expired_tok = _make_jwt(now - 400, now - 10)
+    addon_tok = _make_jwt(now, now + 600)
+
+    keeper = TradeRepublicWSKeeper(
+        hass,
+        "+49176000",
+        "1234",
+        expired_tok,
+        entry=entry,
+        refresh_token="ref_old",
+        device_id="dev_old",
+        addon_url="http://127.0.0.1:8095",
+        addon_token="secret_tok",
+    )
+    keeper._token_store = MagicMock()
+    keeper._token_store.async_save = AsyncMock()
+
+    with (
+        patch.object(
+            keeper,
+            "_async_pull_addon_tokens",
+            new=AsyncMock(
+                return_value={
+                    "session_token": addon_tok,
+                    "refresh_token": "ref_addon",
+                    "device_id": "dev_addon",
+                }
+            ),
+        ),
+        patch(
+            "custom_components.finance_hub.traderepublic_keeper.async_refresh_session",
+            new=AsyncMock(),
+        ) as native_refresh,
+    ):
+        ok = await keeper.async_rotate_now()
+
+    assert ok is True
+    assert keeper.session_token == addon_tok
+    assert keeper.refresh_token == "ref_addon"
+    assert keeper.device_id == "dev_addon"
+    native_refresh.assert_not_called()

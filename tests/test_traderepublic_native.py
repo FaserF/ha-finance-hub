@@ -170,8 +170,11 @@ async def test_tr_native_flow_push_reauth() -> None:
     with (
         patch.dict(sys.modules, {"homeassistant.helpers.aiohttp_client": MagicMock()}),
         patch(
-            "custom_components.finance_hub.traderepublic_flow.async_get_clientsession",
-            return_value=MagicMock(),
+            "custom_components.finance_hub.traderepublic_flow.create_tr_http_session",
+            return_value=MagicMock(
+                __aenter__=AsyncMock(return_value=MagicMock()),
+                __aexit__=AsyncMock(return_value=None),
+            ),
         ),
         patch(
             "custom_components.finance_hub.traderepublic_flow.async_web_login_init",

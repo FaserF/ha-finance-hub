@@ -17,6 +17,7 @@ from .const import (
     CONF_CONNECTION_TYPE,
     CONF_INCLUDE_PAPER_TRADING,
     CONF_PIN,
+    CONF_TR_DEVICE_ID,
     CONF_TR_PHONE_NUMBER,
     CONF_TR_REFRESH_TOKEN,
     CONF_TR_SESSION_TOKEN,
@@ -38,7 +39,12 @@ from .providers import (
 from .providers.informer import async_resolve_informer
 from .providers.yahoo import async_fetch_yahoo_quote_and_chart
 from .traderepublic_api import CannotConnectError, InvalidAuthError, OTPRequiredError
-from .traderepublic_auth import async_web_login_init, async_web_login_verify
+from .traderepublic_auth import (
+    async_web_login_init,
+    async_web_login_verify,
+    create_tr_http_session,
+    generate_device_id,
+)
 from .ws_moneymanager import async_register_moneymanager_ws
 from .ws_options import async_register_options_ws
 
@@ -87,7 +93,6 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
         return
     try:
         from homeassistant.components import websocket_api
-        from homeassistant.helpers.aiohttp_client import async_get_clientsession
     except ImportError:
         return
 
@@ -372,6 +377,8 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
         "type": "finance_hub/tr_login_init",
         vol.Required("phone_number"): str,
         vol.Required("pin"): str,
+        vol.Optional("entry_id"): str,
+        vol.Optional("device_id"): str,
     }
 
     @websocket_api.websocket_command(login_init_schema)
@@ -382,17 +389,38 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
         connection: websocket_api.ActiveConnection,
         msg: dict[str, Any],
     ) -> None:
-        session = async_get_clientsession(hass)
+        coord = _get_tr_coord(hass, msg.get("entry_id"))
+        existing_dev = (
+            str(coord.config_entry.data.get(CONF_TR_DEVICE_ID) or "")
+            if coord is not None
+            else ""
+        )
+        device_id = (
+            str(msg.get("device_id") or "").strip()
+            or existing_dev
+            or generate_device_id()
+        )
         try:
-            res = await async_web_login_init(session, msg["phone_number"], msg["pin"])
+            async with create_tr_http_session() as tr_session:
+                res = await async_web_login_init(
+                    tr_session,
+                    msg["phone_number"],
+                    msg["pin"],
+                    device_id=device_id,
+                )
         except (InvalidAuthError, CannotConnectError) as err:
             _LOGGER.warning("TR Copilot login_init failed: %s", err)
             connection.send_error(msg["id"], "login_failed", str(err))
             return
+        process_id = str(res["processId"])
+        hass.data.setdefault(DOMAIN, {}).setdefault("_tr_login_devices", {})[
+            process_id
+        ] = device_id
         connection.send_result(
             msg["id"],
             {
-                "process_id": res["processId"],
+                "process_id": process_id,
+                "device_id": device_id,
                 "required_action": res.get("requiredAction", "DEVICE_CONFIRMATION"),
             },
         )
@@ -404,12 +432,19 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
         refresh_token: str = "",
         phone_number: str = "",
         pin: str = "",
+        device_id: str = "",
     ) -> None:
         entry = coord.config_entry
+        effective_device_id = (
+            device_id.strip()
+            or str(entry.data.get(CONF_TR_DEVICE_ID) or "")
+            or generate_device_id()
+        )
         new_data = {
             **entry.data,
             CONF_CONNECTION_TYPE: CONNECTION_TYPE_TR_NATIVE,
             CONF_TR_SESSION_TOKEN: session_token,
+            CONF_TR_DEVICE_ID: effective_device_id,
         }
         if refresh_token:
             new_data[CONF_TR_REFRESH_TOKEN] = refresh_token
@@ -423,7 +458,10 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
         hass.config_entries.async_update_entry(entry, data=new_data)
         keeper = hass.data.get(DOMAIN, {}).get(f"{entry.entry_id}_tr_keeper")
         if keeper is not None:
-            keeper.update_tokens(session_token, refresh_token or None)
+            keeper.clear_auth_rejected()
+            keeper.update_tokens(
+                session_token, refresh_token or None, device_id=effective_device_id
+            )
 
     login_verify_schema: dict[Any, Any] = {
         "type": "finance_hub/tr_login_verify",
@@ -432,6 +470,7 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
         vol.Optional("phone_number", default=""): str,
         vol.Optional("pin", default=""): str,
         vol.Optional("entry_id"): str,
+        vol.Optional("device_id"): str,
     }
 
     @websocket_api.websocket_command(login_verify_schema)
@@ -448,11 +487,24 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
                 msg["id"], "not_ready", "No Trade Republic native entry"
             )
             return
-        session = async_get_clientsession(hass)
+        process_id = str(msg["process_id"])
+        pending_devices = hass.data.setdefault(DOMAIN, {}).setdefault(
+            "_tr_login_devices", {}
+        )
+        device_id = (
+            str(pending_devices.pop(process_id, "") or "")
+            or str(msg.get("device_id") or "").strip()
+            or str(coord.config_entry.data.get(CONF_TR_DEVICE_ID) or "")
+            or generate_device_id()
+        )
         try:
-            tokens = await async_web_login_verify(
-                session, msg["process_id"], msg.get("code", "")
-            )
+            async with create_tr_http_session() as tr_session:
+                tokens = await async_web_login_verify(
+                    tr_session,
+                    process_id,
+                    msg.get("code", ""),
+                    device_id=device_id,
+                )
         except (OTPRequiredError, InvalidAuthError, CannotConnectError) as err:
             _LOGGER.warning("TR Copilot login_verify failed: %s", err)
             connection.send_error(msg["id"], "verify_failed", str(err))
@@ -464,7 +516,13 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
             tokens.get("refresh_token", ""),
             msg.get("phone_number", ""),
             msg.get("pin", ""),
+            device_id=device_id,
         )
+        keeper = hass.data.get(DOMAIN, {}).get(
+            f"{coord.config_entry.entry_id}_tr_keeper"
+        )
+        if keeper is not None:
+            await keeper.async_save_tokens()
         await coord.async_request_refresh()
         hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
         if hub is not None:

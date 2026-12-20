@@ -19,6 +19,8 @@ from homeassistant.helpers.update_coordinator import (
 from .const import (
     CONF_PIN,
     CONF_SCAN_INTERVAL,
+    CONF_TR_ADDON_TOKEN,
+    CONF_TR_ADDON_URL,
     CONF_TR_INTEREST_RATE,
     CONF_TR_PHONE_NUMBER,
     CONF_TR_SESSION_TOKEN,
@@ -35,7 +37,7 @@ from .traderepublic_api import (
     OTPRequiredError,
     TradeRepublicAPIClient,
 )
-from .traderepublic_auth import is_jwt_expired
+from .traderepublic_auth import create_tr_http_session, is_jwt_expired
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -114,6 +116,52 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "last_success": datetime.now(UTC).isoformat(),
             }
         return None
+
+    async def _async_fetch_addon_portfolio(self) -> dict[str, Any] | None:
+        """Optionally fetch live portfolio payload from TR companion add-on."""
+        addon_url = (
+            str(
+                self.config_entry.options.get(
+                    CONF_TR_ADDON_URL, self.config_entry.data.get(CONF_TR_ADDON_URL, "")
+                )
+                or ""
+            )
+            .strip()
+            .rstrip("/")
+        )
+        if not addon_url:
+            return None
+        addon_token = str(
+            self.config_entry.options.get(
+                CONF_TR_ADDON_TOKEN, self.config_entry.data.get(CONF_TR_ADDON_TOKEN, "")
+            )
+            or ""
+        ).strip()
+        headers: dict[str, str] = {}
+        if addon_token:
+            headers["Authorization"] = f"Bearer {addon_token}"
+        try:
+            async with (
+                create_tr_http_session() as session,
+                session.get(
+                    f"{addon_url}/api/portfolio", headers=headers, timeout=15
+                ) as resp,
+            ):
+                if resp.status >= 400:
+                    _LOGGER.debug(
+                        "TR companion add-on /api/portfolio returned HTTP %s",
+                        resp.status,
+                    )
+                    return None
+                body: Any = await resp.json()
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("TR companion add-on portfolio fetch failed: %s", err)
+            return None
+        if not isinstance(body, dict) or not (
+            "net_value" in body or "available_cash" in body or "total_net_worth" in body
+        ):
+            return None
+        return body
 
     async def _async_update_data(self) -> dict[str, Any]:
         """Fetch updated Trade Republic portfolio data with anti-ban protection."""
@@ -213,6 +261,18 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         cached = dict(self.data)
                         cached["stale"] = True
                         return cached
+
+            addon_data = await self._async_fetch_addon_portfolio()
+            if addon_data is not None:
+                self._consecutive_failures = 0
+                self._backoff_until = None
+                self._last_success = datetime.now(UTC)
+                self._has_fetched_live = True
+                self._reauth_notified = False
+                self._failed_token = None
+                addon_data["last_success"] = self._last_success.isoformat()
+                await self.store.async_save(addon_data)
+                return addon_data
 
             pin = str(self.config_entry.data.get(CONF_PIN, ""))
             client = TradeRepublicAPIClient(
