@@ -1,24 +1,33 @@
 import { LitElement, html, nothing, svg } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import type { CopilotSnapshot, HassLike, PositionItem, XRayDimensionItem } from "../../shared/types";
-import { fmtDate, fmtEur, fmtPct, infoTip, type NetWorthSeriesToggle, renderDonutChart, renderHorizontalBars, renderIncomeExpenseBars, renderNetWorthChart, renderTwrorChart, sliceSnapshots } from "./charts";
+import { fmtDate, fmtEur, fmtPct, infoTip, type NetWorthSeriesToggle, renderDividendCalendarChart, renderDonutChart, renderHorizontalBars, renderIncomeExpenseBars, renderNetWorthChart, renderTwrorChart, sliceSnapshots } from "./charts";
 import { type Lang, resolveLang, tr } from "./i18n";
 import repoMeta from "virtual:ha-repo-meta";
 import {
   resolveInitialPanelRoute,
   reloadIntegrationConfigEntry,
   extractFlowValues,
+  getStoredFaserfPrivacy,
   type AboutViewState,
+  type CommandPaletteItem,
   type ConfigViewState,
   type HaNavItem,
   fetchOpenGitHubIssues,
   loadIntegrationOptionsFlow,
   renderAboutView,
+  renderBentoKpiCard,
+  renderBottomSheet,
+  renderCommandPalette,
   renderConfigView,
+  renderFab,
   renderHaNav,
   renderHaTopBar,
+  renderPrivacyToggle,
+  renderSafeToSpendGauge,
   renderSkeletonCards,
   renderSkeletonRows,
+  setStoredFaserfPrivacy,
   submitIntegrationOptionsFlow,
 } from "@faserf/ha-ui";
 import { panelStyles } from "./styles";
@@ -44,9 +53,17 @@ export class FinTSCopilotPanel extends LitElement {
   static styles = panelStyles;
 
   @property({ attribute: false }) public hass?: HassLike;
+  @property({ attribute: false }) public route?: { path?: string; prefix?: string };
   @property({ type: Boolean }) public narrow = false;
+  @property({ type: Boolean, reflect: true }) public standalone = false;
+  @state() private _privacyHidden = false;
+  @state() private _cmdOpen = false;
+  @state() private _cmdQuery = "";
+  @state() private _xrayDrilldown: { title: string; items: Array<{ name?: string; isin?: string; value?: number }> } | null = null;
   @state() private _tab: TabId = "overview";
   @state() private _sysTab: "config" | "about" = "config";
+  @state() private _preferredEntryId?: string;
+  private _issuesFetchedAt = 0;
   @state() private _about: AboutViewState = {
     subTab: "overview",
     readmeSectionId: repoMeta.readmeSections[0]?.id ?? "overview",
@@ -164,12 +181,90 @@ export class FinTSCopilotPanel extends LitElement {
     e.preventDefault();
     this._installPrompt = e;
   };
+  private _onKeyDown = (e: KeyboardEvent) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      this._cmdOpen = !this._cmdOpen;
+      this._cmdQuery = "";
+    } else if (e.key === "Escape") {
+      if (this._cmdOpen) this._cmdOpen = false;
+      if (this._xrayDrilldown) this._xrayDrilldown = null;
+    }
+  };
+
+  private _onLocationChanged = () => {
+    this._applyRouteFromLocation(false);
+  };
+
+  private _applyRouteFromLocation(isInitial = false): void {
+    try {
+      const search = window.location.search || "";
+      const pathname = this.route?.path || window.location.pathname || "";
+      const params = new URLSearchParams(search);
+      const urlBank = params.get("bank");
+      if (urlBank) this._globalBank = urlBank;
+
+      const entryId = params.get("config_entry") || undefined;
+      const tabParam = (params.get("tab") || params.get("view") || "").toLowerCase();
+      const pathLow = pathname.replace(/\/+$/, "").toLowerCase();
+      const knownTabs: TabId[] = ["overview", "banking", "portfolio", "cash", "cashflow", "accounts"];
+
+      if (
+        entryId ||
+        tabParam === "settings" ||
+        tabParam === "config" ||
+        pathLow.endsWith("/settings") ||
+        pathLow.endsWith("/config")
+      ) {
+        this._tab = "system";
+        this._sysTab = "config";
+        this._preferredEntryId = entryId;
+        if (
+          !isInitial &&
+          this.hass?.callApi &&
+          !this._cfg.loading &&
+          (!this._cfg.entries || (entryId && this._cfg.selectedEntryId !== entryId))
+        ) {
+          void this._loadConfig(entryId);
+        }
+        return;
+      }
+
+      if (tabParam === "about" || pathLow.endsWith("/about")) {
+        this._tab = "system";
+        this._sysTab = "about";
+        return;
+      }
+
+      if (tabParam && knownTabs.includes(tabParam as TabId)) {
+        this._tab = tabParam as TabId;
+        return;
+      }
+
+      if (isInitial) {
+        const resolved = resolveInitialPanelRoute(repoMeta.panelConfig, search);
+        if (resolved.tab === "system") {
+          this._tab = "system";
+          this._sysTab = resolved.sysTab;
+          this._preferredEntryId = resolved.entryId;
+        }
+      }
+    } catch {
+      // Ignore routing errors in restricted contexts
+    }
+  }
 
   connectedCallback(): void {
     super.connectedCallback();
     this._loadDefaults();
+    this._applyRouteFromLocation(true);
+    this._privacyHidden = getStoredFaserfPrivacy();
+    setStoredFaserfPrivacy(this._privacyHidden, this);
     try {
       window.addEventListener("beforeinstallprompt", this._onBeforeInstall);
+      window.addEventListener("keydown", this._onKeyDown);
+      window.addEventListener("location-changed", this._onLocationChanged);
+      window.addEventListener("popstate", this._onLocationChanged);
       if (!document.querySelector('link[data-fh-manifest="1"]')) {
         const link = document.createElement("link");
         link.rel = "manifest";
@@ -192,6 +287,9 @@ export class FinTSCopilotPanel extends LitElement {
     super.disconnectedCallback();
     try {
       window.removeEventListener("beforeinstallprompt", this._onBeforeInstall);
+      window.removeEventListener("keydown", this._onKeyDown);
+      window.removeEventListener("location-changed", this._onLocationChanged);
+      window.removeEventListener("popstate", this._onLocationChanged);
     } catch {
       // Ignore
     }
@@ -279,7 +377,22 @@ export class FinTSCopilotPanel extends LitElement {
   }
 
   protected updated(changed: Map<string, unknown>): void {
-    if (changed.has("hass") && this.hass && !this._snap && !this._busy) void this._load();
+    if (changed.has("route") && changed.get("route") !== undefined) {
+      this._applyRouteFromLocation(false);
+    }
+    if (changed.has("hass") && this.hass) {
+      if (!this._snap && !this._busy) void this._load();
+      if (
+        this._tab === "system" &&
+        this._sysTab === "config" &&
+        this.hass.callApi &&
+        !this._cfg.loading &&
+        (!this._cfg.entries ||
+          (this._preferredEntryId && this._cfg.selectedEntryId !== this._preferredEntryId))
+      ) {
+        void this._loadConfig(this._preferredEntryId);
+      }
+    }
   }
 
   private _setToast(msg: string, isError = false): void {
@@ -535,16 +648,25 @@ export class FinTSCopilotPanel extends LitElement {
       .filter(([name]) => this._matchesBank(name))
       .sort((a, b) => b[1] - a[1]);
 
+    const avail = this._snap?.plus?.available_income;
+    const nwSpark = slice.map((x) => Number(x.net_worth || 0));
+    const depotSpark = slice.map((x) => Number(x.total_depot || 0));
+    const cashSpark = slice.map((x) => Number(x.total_cash || 0));
+    const expAnnualInt = Number(p?.expected_annual_interest || 0);
+    const incRatio = avail && avail.income_month > 0
+      ? Math.max(0, Math.min(1, avail.available_to_month_end / avail.income_month))
+      : 0;
+
     return html`
-      <div class="card">
+      <div class="ha-hero-card">
         <div class="card-head">
           <div>
-            <div class="k">${isFiltered ? `Filtered (${[this._globalBank, this._globalClass.toUpperCase()].filter(Boolean).join(" · ")})` : tr(resolveLang(this.hass?.locale?.language), "total_net_worth")} ${infoTip("Sum of all deduplicated cash accounts, securities depots, and supplemental manual accounts.")}</div>
-            <div class="hero">${fmtEur(netWorthVal, 2)}</div>
+            <div class="ha-hero-eyebrow">${isFiltered ? `Filtered (${[this._globalBank, this._globalClass.toUpperCase()].filter(Boolean).join(" · ")})` : tr(resolveLang(this.hass?.locale?.language), "total_net_worth")} ${infoTip("Sum of all deduplicated cash accounts, securities depots, and supplemental manual accounts.")}</div>
+            <div class="ha-hero-value hero faserf-num privacy-val">${fmtEur(netWorthVal, 2)}</div>
             <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
-              <span class="pill ${delta < 0 ? "neg" : "pos"}">${delta >= 0 ? "+" : ""}${fmtEur(delta, 2)} (${fmtPct(deltaPct)}) · ${rangeLabel}</span>
+              <span class="pill ${delta < 0 ? "neg" : "pos"} privacy-val">${delta >= 0 ? "+" : ""}${fmtEur(delta, 2)} (${fmtPct(deltaPct)}) · ${rangeLabel}</span>
               ${!isFiltered && p?.inflation_adjusted_net_worth
-                ? html`<span class="pill">${tr(lang, "real_adj")}: ${fmtEur(p.inflation_adjusted_net_worth)} ${infoTip(tr(lang, "real_adj_tip"))}</span>`
+                ? html`<span class="pill privacy-val">${tr(lang, "real_adj")}: ${fmtEur(p.inflation_adjusted_net_worth)} ${infoTip(tr(lang, "real_adj_tip"))}</span>`
                 : ""}
             </div>
           </div>
@@ -573,27 +695,61 @@ export class FinTSCopilotPanel extends LitElement {
         })}
       </div>
 
-      <div class="grid">
-        <div class="kpi">
-          <div class="k">${tr(lang, "depot_value")} ${infoTip("Current market value of all deduplicated ETF, stock, and crypto positions across brokers.")}</div>
-          <div class="v">${fmtEur(depotVal, 2)}</div>
-          <div class="v-sub ${pnlVal < 0 ? "neg" : "pos"}">
-            PnL: ${fmtEur(pnlVal, 2)} (${fmtPct(pnlPctVal)}) ${infoTip(tr(lang, "pnl_tip"))}
-          </div>
-        </div>
-        <div class="kpi">
-          <div class="k">Cashflow (${this._range}) ${infoTip("Net external cashflow and savings rate calculated across transactions in the selected time range.")}</div>
-          <div class="v ${rangeInc - rangeExp < 0 ? "neg" : "pos"}">${fmtEur(rangeInc - rangeExp, 0)}</div>
-          <div class="v-sub">In: ${fmtEur(rangeInc, 0)} · Out: ${fmtEur(rangeExp, 0)} (${rangeSavingsPct.toFixed(1)}% saved)</div>
-        </div>
-        <div class="kpi">
-          <div class="k">CAGR / ${this._range} Return ${infoTip("Annualized growth rate (CAGR) or period return in the selected range. 1Y Vol is annualized daily return volatility.")}</div>
-          <div class="v">${slice.length >= 2 ? fmtPct(deltaPct) : risk?.cagr_pct != null ? fmtPct(risk.cagr_pct) : risk?.twror_pct != null ? fmtPct(risk.twror_pct) : "—"}</div>
-          <div class="v-sub">${risk?.cagr_pct != null ? `CAGR: ${fmtPct(risk.cagr_pct)} · ` : ""}1Y Vol: ${risk?.volatility_1y_pct != null ? `${risk.volatility_1y_pct.toFixed(1)}%` : "—"}</div>
-        </div>
+      <div class="ha-bento-grid">
+        ${renderBentoKpiCard({
+          label: tr(lang, "depot_value"),
+          value: fmtEur(depotVal, 2),
+          delta: fmtPct(pnlPctVal),
+          deltaTone: pnlVal < 0 ? "neg" : "pos",
+          sub: `PnL: ${fmtEur(pnlVal, 0)}`,
+          sparkline: depotSpark,
+          privacy: true,
+          onClick: () => (this._tab = "portfolio"),
+        })}
+        ${renderBentoKpiCard({
+          label: "Cash & Liquidity",
+          value: fmtEur(cashVal, 2),
+          delta: expAnnualInt > 0 ? `+${fmtEur(expAnnualInt, 0)}/y` : undefined,
+          deltaTone: expAnnualInt > 0 ? "pos" : "neutral",
+          sub: p?.weighted_cash_interest_rate ? `Avg: ${Number(p.weighted_cash_interest_rate).toFixed(2)}% p.a.` : "All cash accounts",
+          sparkline: cashSpark,
+          privacy: true,
+          onClick: () => (this._tab = "banking"),
+        })}
+        ${renderBentoKpiCard({
+          label: `Cashflow (${this._range})`,
+          value: fmtEur(rangeInc - rangeExp, 0),
+          delta: `${rangeSavingsPct.toFixed(1)}% saved`,
+          deltaTone: rangeInc - rangeExp < 0 ? "neg" : "pos",
+          sub: `In: ${fmtEur(rangeInc, 0)} · Out: ${fmtEur(rangeExp, 0)}`,
+          sparkline: nwSpark,
+          privacy: true,
+          onClick: () => (this._tab = "cashflow"),
+        })}
+        ${renderBentoKpiCard({
+          label: `CAGR / ${this._range}`,
+          value: slice.length >= 2 ? fmtPct(deltaPct) : risk?.cagr_pct != null ? fmtPct(risk.cagr_pct) : risk?.twror_pct != null ? fmtPct(risk.twror_pct) : "—",
+          delta: risk?.volatility_1y_pct != null ? `Vol ${risk.volatility_1y_pct.toFixed(1)}%` : undefined,
+          deltaTone: deltaPct >= 0 ? "pos" : "neg",
+          sub: risk?.cagr_pct != null ? `CAGR: ${fmtPct(risk.cagr_pct)}` : "Portfolio return",
+          sparkline: nwSpark,
+          onClick: () => (this._tab = "portfolio"),
+        })}
+      </div>
+      ${avail
+        ? html`<div style="margin-bottom:14px;">${renderSafeToSpendGauge({
+            label: "Frei verfügbares Einkommen (Safe-to-Spend)",
+            availableText: fmtEur(avail.available_to_month_end, 2),
+            dailyText: `${fmtEur(avail.daily_budget, 2)} / Tag`,
+            daysLeftText: `${avail.days_remaining} Tage verbleibend · Einnahmen ${fmtEur(avail.income_month, 0)}`,
+            ratio: incRatio,
+            privacy: true,
+          })}</div>`
+        : nothing}
+      <div class="grid" style="margin-bottom:14px;">
         <div class="kpi">
           <div class="k">Sharpe / Max DD ${infoTip("Sharpe Ratio = (Return - ECB Deposit Rate) / Volatility. Max Drawdown is the largest peak-to-trough depot drop in stored snapshots.")}</div>
-          <div class="v">${risk?.sharpe_ratio != null ? risk.sharpe_ratio.toFixed(2) : "—"}</div>
+          <div class="v faserf-num">${risk?.sharpe_ratio != null ? risk.sharpe_ratio.toFixed(2) : "—"}</div>
           <div class="v-sub">Max Drawdown: ${risk?.max_drawdown_pct != null ? `${risk.max_drawdown_pct.toFixed(1)}%` : "—"}</div>
         </div>
       </div>
@@ -669,9 +825,10 @@ export class FinTSCopilotPanel extends LitElement {
             <div class="kpi"><div class="k">Erhaltene Dividenden</div><div class="v pos">${fmtEur(plus?.dividend_interest_calendar?.received_dividends_total, 2)}</div><div class="v-sub">Yield: ${Number(plus?.dividend_interest_calendar?.dividend_yield_pct || 0).toFixed(2)}%</div></div>
             <div class="kpi"><div class="k">Erhaltene Zinsen</div><div class="v pos">${fmtEur(plus?.dividend_interest_calendar?.received_interest_total, 2)}</div><div class="v-sub">Est./mo: ${fmtEur(plus?.dividend_interest_calendar?.expected_monthly_interest, 2)}</div></div>
           </div>
-          ${Object.entries(plus?.dividend_interest_calendar?.dividends_by_month ?? {}).slice(-4).map(([ym, v]) => html`
-            <div class="row-item"><span>${ym} (Dividende)</span><strong class="pos">${fmtEur(v, 2)}</strong></div>
-          `)}
+          ${renderDividendCalendarChart(
+            plus?.dividend_interest_calendar?.dividends_by_month ?? {},
+            plus?.dividend_interest_calendar?.interest_by_month ?? {},
+          )}
         </div>
       </div>
 
@@ -904,7 +1061,18 @@ export class FinTSCopilotPanel extends LitElement {
             ).map(([k, lbl]) => html`<button class="sm ${this._xrayDim === k ? "active" : ""}" @click=${() => (this._xrayDim = k)}>${lbl}</button>`)}
           </div>
         </div>
-        ${renderHorizontalBars(dimItems())}
+        ${renderHorizontalBars(dimItems(), "var(--accent)", (label) => {
+          const raw = (xrayScope?.[this._xrayDim] ?? xray?.[this._xrayDim] ?? []) as XRayDimensionItem[];
+          const found = raw.find((item) => String(item.label) === label);
+          const posItems = (found?.positions && found.positions.length)
+            ? found.positions
+            : (this._snap?.portfolio?.all_positions ?? []).slice(0, 10).map((pos) => ({
+                name: pos.name,
+                isin: pos.isin,
+                value: Number(pos.market_value ?? pos.value ?? 0),
+              }));
+          this._xrayDrilldown = { title: `${label} (${this._xrayDim})`, items: posItems };
+        })}
       </div>
 
       <div class="card">
@@ -2068,6 +2236,11 @@ export class FinTSCopilotPanel extends LitElement {
                       <span>Auto-discover Trading 212</span>
                     </label>
                   ` : nothing}
+                  <label style="display:flex;align-items:center;gap:6px;font-size:12px;">
+                    <input type="checkbox" .checked=${Boolean(hubOpts.include_paper_trading)}
+                      @change=${(e: Event) => (hubOpts.include_paper_trading = (e.target as HTMLInputElement).checked)} />
+                    <span>Include paper/demo trading accounts (e.g. Alpaca Paper)</span>
+                  </label>
                   <div class="form-grid" style="margin-top:0;">
                     <select .value=${String(hubOpts.inflation_mode ?? "auto")}
                       @change=${(e: Event) => (hubOpts.inflation_mode = (e.target as HTMLSelectElement).value)}>
@@ -2093,6 +2266,18 @@ export class FinTSCopilotPanel extends LitElement {
                       @change=${(e: Event) => (hubOpts.amortize_annual_in_stats = (e.target as HTMLInputElement).checked)} />
                     <span>Amortize annual recurring payments monthly in statistics (1/12)</span>
                   </label>
+                  <div class="form-grid" style="margin-top:6px;">
+                    <select .value=${String(hubOpts.pwa_auth_mode ?? "ingress_only")}
+                      aria-label="Standalone PWA login mode"
+                      @change=${(e: Event) => (hubOpts.pwa_auth_mode = (e.target as HTMLSelectElement).value)}>
+                      <option value="ingress_only">PWA Auth: Ingress / HA Session Only (Default)</option>
+                      <option value="oidc">PWA Auth: Home Assistant OIDC Server SSO</option>
+                      <option value="none">PWA Auth: None — No Login (Not Recommended)</option>
+                    </select>
+                    <input placeholder="Allowed OIDC groups (owner,admin)"
+                      .value=${String(hubOpts.pwa_allowed_groups ?? "owner,admin")}
+                      @input=${(e: Event) => (hubOpts.pwa_allowed_groups = (e.target as HTMLInputElement).value)} />
+                  </div>
                 </div>
 
                 <div class="form-stack">
@@ -2154,7 +2339,7 @@ export class FinTSCopilotPanel extends LitElement {
                     <button class="primary sm" ?disabled=${this._busy}
                       @click=${() => this._saveEntryOptions(hub.entry_id, {
                         ...hubOpts,
-                        ...(this._hubMariaPw ? { REDACTED_SECRET_31248: this._hubMariaPw } : {}),
+                        ...(this._hubMariaPw ? { mariadb_password: this._hubMariaPw } : {}),
                         ...(this._hubDestatisTok ? { destatis_api_token: this._hubDestatisTok } : {}),
                       }, "Hub options")}>Save Hub Settings</button>
                   </div>
@@ -2609,11 +2794,17 @@ export class FinTSCopilotPanel extends LitElement {
     `;
   }
 
-  private _openSystem(sub: "config" | "about" = "config"): void {
+  private _openSystem(sub: "config" | "about" = "config", entryId?: string): void {
     this._tab = "system";
     this._sysTab = sub;
-    if (sub === "config" && this.hass?.callApi && !this._cfg.entries && !this._cfg.loading) {
-      void this._loadConfig();
+    if (entryId) this._preferredEntryId = entryId;
+    if (
+      sub === "config" &&
+      this.hass?.callApi &&
+      !this._cfg.loading &&
+      (!this._cfg.entries || (entryId && this._cfg.selectedEntryId !== entryId))
+    ) {
+      void this._loadConfig(entryId ?? this._preferredEntryId);
     }
     if (sub === "about" && this._about.subTab === "issues" && !this._about.issues && !this._about.issuesLoading) {
       void this._loadIssues();
@@ -2671,10 +2862,19 @@ export class FinTSCopilotPanel extends LitElement {
     }
   }
 
-  private async _loadIssues(): Promise<void> {
+  private async _loadIssues(force = false): Promise<void> {
+    if (!force && this._about.issues && Date.now() - this._issuesFetchedAt < 5 * 60 * 1000) {
+      return;
+    }
     this._about = { ...this._about, issuesLoading: true, issuesError: "" };
     try {
-      const issues = await fetchOpenGitHubIssues(repoMeta.githubRepo);
+      const issues = await Promise.race([
+        fetchOpenGitHubIssues(repoMeta.githubRepo),
+        new Promise<never>((_, reject) =>
+          window.setTimeout(() => reject(new Error("GitHub API timeout (5s)")), 5000),
+        ),
+      ]);
+      this._issuesFetchedAt = Date.now();
       this._about = { ...this._about, issues, issuesLoading: false };
     } catch (err) {
       this._about = { ...this._about, issuesLoading: false, issuesError: err instanceof Error ? err.message : String(err) };
@@ -2684,19 +2884,54 @@ export class FinTSCopilotPanel extends LitElement {
   render() {
     const lang = this._lang();
     const tabs: Array<HaNavItem<Exclude<TabId, "system">>> = [
-      { id: "overview", label: tr(lang, "tab_overview"), icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>` },
+      { id: "overview", label: tr(lang, "tab_overview"), shortLabel: "Home", icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>` },
       { id: "banking", label: tr(lang, "tab_banking"), shortLabel: "Banking", icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M20 4H4c-1.11 0-1.99.89-1.99 2L2 18c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V6c0-1.11-.89-2-2-2zm0 14H4v-6h16v6zm0-10H4V6h16v2z"/></svg>` },
       { id: "portfolio", label: tr(lang, "tab_portfolio"), shortLabel: "Portfolio", icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M11 2v20c-5.07-.5-9-4.79-9-10s3.93-9.5 9-10zm2.03 0v8.99H22c-.47-4.74-4.24-8.52-8.97-8.99zm0 11.01V22c4.74-.47 8.5-4.25 8.97-8.99h-8.97z"/></svg>` },
-      { id: "cash", label: tr(lang, "tab_cash"), shortLabel: "Cash", icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M21 18v1c0 1.1-.9 2-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14c1.1 0 2 .9 2 2v1h-9a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h9zm-9-2h10V8H12v8zm4-2.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/></svg>` },
       { id: "cashflow", label: tr(lang, "tab_cashflow"), shortLabel: "Cashflow", icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M16 6l2.29 2.29-4.88 4.88-4-4L2 16.59 3.41 18l6-6 4 4 6.3-6.29L22 12V6z"/></svg>` },
-      { id: "accounts", label: tr(lang, "tab_accounts"), shortLabel: "Accounts", icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M4 10v7h3v-7H4zm6 0v7h3v-7h-3zM2 22h19v-3H2v3zm14-12v7h3v-7h-3zm-4.5-9L2 6v2h19V6l-9.5-5z"/></svg>` },
+      { id: "accounts", label: tr(lang, "tab_accounts"), shortLabel: "More", icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M4 10v7h3v-7H4zm6 0v7h3v-7h-3zM2 22h19v-3H2v3zm14-12v7h3v-7h-3zm-4.5-9L2 6v2h19V6l-9.5-5z"/></svg>` },
     ];
     const activeFilters = (this._globalBank ? 1 : 0) + (this._globalClass ? 1 : 0);
     const brandIcon = svg`<svg width="18" height="18" viewBox="0 0 32 32" fill="none">
       <polygon points="16,2 29,16 16,30 3,16" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="2.2"/>
       <polyline points="10,20 14,15 17,18 22,11" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
     </svg>`;
+    const cmdItems: CommandPaletteItem[] = [
+      { id: "t-ov", group: "Views", title: "Home / Overview", rightText: "Tab", run: () => (this._tab = "overview") },
+      { id: "t-bk", group: "Views", title: "Banking & Contracts", rightText: "Tab", run: () => (this._tab = "banking") },
+      { id: "t-pf", group: "Views", title: "Portfolio & X-Ray", rightText: "Tab", run: () => (this._tab = "portfolio") },
+      { id: "t-ca", group: "Views", title: "Cash & Interest Hub", rightText: "Tab", run: () => (this._tab = "cash") },
+      { id: "t-cf", group: "Views", title: "Cashflow & Ledger", rightText: "Tab", run: () => (this._tab = "cashflow") },
+      { id: "t-ac", group: "Views", title: "Accounts, Goals & Import", rightText: "Tab", run: () => (this._tab = "accounts") },
+      { id: "t-sy", group: "Views", title: "Settings & About (PWA Auth)", rightText: "Config", run: () => this._openSystem("config") },
+      { id: "a-pr", group: "Actions", title: this._privacyHidden ? "Show balances" : "Hide balances (Privacy Blur)", rightText: "Eye", run: () => { this._privacyHidden = setStoredFaserfPrivacy(!this._privacyHidden, this); } },
+      { id: "a-sy", group: "Actions", title: "Sync Now", rightText: "Action", run: () => void this._callAction({ type: "finance_hub/sync_now" }, "Sync triggered.") },
+      { id: "a-pw", group: "Actions", title: "Install Standalone PWA", rightText: "PWA", run: () => this._triggerPwaShortcut() },
+      ...((this._snap?.portfolio?.all_positions ?? []).slice(0, 40).map((pos) => ({
+        id: `pos-${pos.isin || pos.name}`,
+        group: "Positions",
+        title: String(pos.name || pos.isin || "Position"),
+        subtitle: `${pos.broker || ""} ${pos.isin || ""}`.trim(),
+        rightText: fmtEur(pos.market_value ?? pos.value ?? 0),
+        run: () => { this._tab = "portfolio"; void this._openSecurityDetail(pos); },
+      }))),
+    ];
+
     const actions = html`
+      <button
+        class="ha-icon-btn"
+        title="Quick Search (Ctrl+K)"
+        aria-label="Quick Search"
+        @click=${() => { this._cmdOpen = true; this._cmdQuery = ""; }}
+      >
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+        </svg>
+      </button>
+      ${renderPrivacyToggle(
+        this._privacyHidden,
+        () => { this._privacyHidden = setStoredFaserfPrivacy(!this._privacyHidden, this); },
+        this._privacyHidden ? "Show balances" : "Hide balances (Privacy Blur)",
+      )}
       ${this._snap
         ? html`
             <button
@@ -2771,6 +3006,7 @@ export class FinTSCopilotPanel extends LitElement {
         title: "Finance & Banking Hub",
         icon: brandIcon,
         actions,
+        standalone: this.standalone,
         showBack: this._tab !== "overview",
         onBack: () => (this._tab = "overview"),
       })}
@@ -2792,6 +3028,15 @@ export class FinTSCopilotPanel extends LitElement {
                     (k, v) => (this._cfg = { ...this._cfg, values: { ...this._cfg.values, [k]: v } }),
                     () => void this._saveConfig(),
                     (eid) => void this._loadConfig(eid),
+                    this,
+                    {
+                      meta: repoMeta,
+                      onReloadEntry: (eid) => void this._reloadEntry(eid),
+                      onOpenReadme: (secId) => {
+                        this._sysTab = "about";
+                        this._about = { ...this._about, subTab: "readme", readmeSectionId: secId };
+                      },
+                    },
                   )
                 : renderAboutView(
                     repoMeta,
@@ -2802,7 +3047,7 @@ export class FinTSCopilotPanel extends LitElement {
                         void this._loadIssues();
                       }
                     },
-                    () => void this._loadIssues(),
+                    () => void this._loadIssues(true),
                   )}
             `
           : html`
@@ -2831,6 +3076,34 @@ export class FinTSCopilotPanel extends LitElement {
       })}
       ${this._renderDetailModal()}
       ${this._renderPwaModal()}
+      ${renderBottomSheet({
+        open: Boolean(this._xrayDrilldown),
+        title: this._xrayDrilldown?.title ?? "Breakdown",
+        subtitle: `${this._xrayDrilldown?.items.length ?? 0} contributing positions`,
+        onClose: () => (this._xrayDrilldown = null),
+        body: html`
+          ${(this._xrayDrilldown?.items ?? []).map((it) => html`
+            <div class="row-item">
+              <span><strong>${it.name || it.isin || "—"}</strong>${it.isin ? html`<div class="sub">${it.isin}</div>` : nothing}</span>
+              <strong class="faserf-num privacy-val">${it.value != null ? fmtEur(it.value, 2) : "—"}</strong>
+            </div>
+          `)}
+        `,
+      })}
+      ${renderCommandPalette({
+        open: this._cmdOpen,
+        query: this._cmdQuery,
+        items: cmdItems,
+        onQuery: (q: string) => (this._cmdQuery = q),
+        onClose: () => (this._cmdOpen = false),
+      })}
+      ${this._tab === "overview" || this._tab === "banking" || this._tab === "cashflow"
+        ? renderFab({
+            label: "Booking",
+            compact: this.narrow,
+            onClick: () => { this._tab = "cashflow"; },
+          })
+        : nothing}
       ${this._error || this._msg
         ? html`
             <div class="ha-toast ${this._error ? "err" : "ok"}" role="status">

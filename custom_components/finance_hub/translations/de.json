@@ -200,6 +200,7 @@
           "included_fints_entries": "Im Finance & Banking Hub enthaltene Verbindungen",
           "discover_traderepublic": "Automatisch erkannte Trade Republic Integration einbeziehen",
           "discover_trading212": "Automatisch erkannte Trading 212 Integration einbeziehen",
+          "include_paper_trading": "Paper-/Demo-Trading-Konten (z. B. Alpaca Paper) im Finance Hub einbeziehen",
           "inflation_mode": "Quelle der Inflationsrate",
           "inflation_rate": "Manuelle / Fallback-Inflationsrate (% p.a.)",
           "enable_granular_entities": "Einzel-Positions-Entitäten erstellen (standardmäßig deaktiviert)",
@@ -208,12 +209,14 @@
           "mariadb_port": "MariaDB Port",
           "mariadb_database": "MariaDB Datenbank",
           "mariadb_user": "MariaDB Benutzername",
-          "REDACTED_SECRET_31248": "MariaDB Passwort (leer lassen um bestehendes zu behalten)",
+          "mariadb_password": "MariaDB Passwort (leer lassen um bestehendes zu behalten)",
           "retention_days": "Aufbewahrungsdauer Historie in Tagen (0 = unbegrenzt mit MariaDB)",
           "macro_scan_interval_days": "Aktualisierungsintervall Makrodaten & Zinsen in Tagen (Standard 7)",
           "destatis_api_token": "Destatis GENESIS API-Token oder Benutzer:Passwort (optional)",
           "ff_backfill_enabled": "42-Monats-Cashflow-Historie von Finanzfluss nachladen (optional, ohne Duplikate)",
-          "amortize_annual_in_stats": "Jährliche Zahlungen in Statistiken automatisch monatlich anteilhaft berechnen"
+          "amortize_annual_in_stats": "Jährliche Zahlungen in Statistiken automatisch monatlich anteilhaft berechnen",
+          "pwa_auth_mode": "Standalone-PWA Login-Modus (Standard: nur Ingress; Ohne ist nicht empfohlen)",
+          "pwa_allowed_groups": "Erlaubte OIDC-Gruppen für Standalone-PWA (kommagetrennt, z. B. owner,admin)"
         }
       }
     }

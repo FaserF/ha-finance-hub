@@ -23,6 +23,7 @@ except ImportError:  # pragma: no cover - test stub environment
 from ..const import DOMAIN
 from .dashboard_bundle import async_setup_dashboard_bundle
 from .panel import async_setup_panel
+from .standalone_pwa import async_setup_finance_standalone_pwa
 from .static_files import async_setup_static_files
 
 if TYPE_CHECKING:
@@ -53,13 +54,13 @@ class FinanceHubManifestView(HomeAssistantView):
             "theme_color": "#03a9f4",
             "icons": [
                 {
-                    "src": "/finance_hub_static/brand/icon.png",
+                    "src": "/api/finance_hub/static/brand/icon.png",
                     "sizes": "256x256",
                     "type": "image/png",
                     "purpose": "any maskable",
                 },
                 {
-                    "src": "/finance_hub_static/brand/icon@2x.png",
+                    "src": "/api/finance_hub/static/brand/icon@2x.png",
                     "sizes": "512x512",
                     "type": "image/png",
                     "purpose": "any maskable",
@@ -91,6 +92,7 @@ async def async_setup_frontend(
         ):
             hass.http.register_view(FinanceHubManifestView())
             hass.data[DATA_MANIFEST_REG] = True
+        await async_setup_finance_standalone_pwa(hass)
         if "frontend" not in components:
 
             @callback

@@ -200,6 +200,7 @@
           "included_fints_entries": "Connections included in Finance & Banking Hub",
           "discover_traderepublic": "Include auto-discovered Trade Republic integration",
           "discover_trading212": "Include auto-discovered Trading 212 integration",
+          "include_paper_trading": "Include paper/demo trading accounts (e.g. Alpaca Paper) in Finance Hub totals",
           "inflation_mode": "Inflation rate source",
           "inflation_rate": "Manual / fallback annual inflation rate (%)",
           "enable_granular_entities": "Create per-position entities (disabled by default)",
@@ -208,12 +209,14 @@
           "mariadb_port": "MariaDB port",
           "mariadb_database": "MariaDB database",
           "mariadb_user": "MariaDB username",
-          "REDACTED_SECRET_31248": "MariaDB password (leave blank to keep existing)",
+          "mariadb_password": "MariaDB password (leave blank to keep existing)",
           "retention_days": "History retention in days (0 = unlimited with MariaDB)",
           "macro_scan_interval_days": "Macro & interest rate refresh interval in days (default 7)",
           "destatis_api_token": "Destatis GENESIS API token or user:password (optional)",
           "ff_backfill_enabled": "Enable 42-month Finanzfluss cashflow history backfill (opt-in, deduplicated)",
-          "amortize_annual_in_stats": "Amortize annual recurring payments monthly in statistics"
+          "amortize_annual_in_stats": "Amortize annual recurring payments monthly in statistics",
+          "pwa_auth_mode": "Standalone PWA login mode (default: Ingress only; None is not recommended)",
+          "pwa_allowed_groups": "Allowed OIDC groups for standalone PWA (comma-separated, e.g. owner,admin)"
         }
       }
     }

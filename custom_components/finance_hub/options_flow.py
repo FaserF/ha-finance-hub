@@ -37,6 +37,7 @@ from .const import (
     CONF_ENABLE_GRANULAR_ENTITIES,
     CONF_FETCH_TRANSACTIONS,
     CONF_FF_BACKFILL_ENABLED,
+    CONF_INCLUDE_PAPER_TRADING,
     CONF_INFLATION_MODE,
     CONF_INFLATION_RATE,
     CONF_MACRO_SCAN_INTERVAL_DAYS,
@@ -48,6 +49,8 @@ from .const import (
     CONF_MARIADB_USER,
     CONF_PAPERLESS_PENDING_MAX_AGE_DAYS,
     CONF_PRODUCT_ID,
+    CONF_PWA_ALLOWED_GROUPS,
+    CONF_PWA_AUTH_MODE,
     CONF_RETENTION_DAYS,
     CONF_SCAN_INTERVAL,
     CONF_TAN_MEDIUM,
@@ -56,6 +59,7 @@ from .const import (
     CONNECTION_TYPE_TR_NATIVE,
     DEFAULT_AI_REFRESH_HOURS,
     DEFAULT_FETCH_TRANSACTIONS,
+    DEFAULT_INCLUDE_PAPER_TRADING,
     DEFAULT_INFLATION_MODE,
     DEFAULT_INFLATION_RATE,
     DEFAULT_MACRO_SCAN_INTERVAL_DAYS,
@@ -66,6 +70,8 @@ from .const import (
     DEFAULT_PAPERLESS_PENDING_MAX_AGE_DAYS,
     DEFAULT_PRODUCT_ID,
     DEFAULT_PSD2_SCAN_INTERVAL,
+    DEFAULT_PWA_ALLOWED_GROUPS,
+    DEFAULT_PWA_AUTH_MODE,
     DEFAULT_RETENTION_DAYS,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_TR_SCAN_INTERVAL,
@@ -74,6 +80,9 @@ from .const import (
     MIN_PSD2_SCAN_INTERVAL,
     MIN_SCAN_INTERVAL,
     MIN_TR_SCAN_INTERVAL,
+    PWA_AUTH_INGRESS_ONLY,
+    PWA_AUTH_NONE,
+    PWA_AUTH_OIDC,
 )
 from .hub_coordinator import (
     CONF_INCLUDED_FINTS_ENTRIES,
@@ -111,16 +120,22 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
                 if existing_destatis:
                     updated[CONF_DESTATIS_API_TOKEN] = existing_destatis
             if updated.get(CONF_INFLATION_MODE, DEFAULT_INFLATION_MODE) == "auto":
-                live_rate = await async_fetch_ecb_rate(self.hass, ECB_DE_HICP_URL)
-                if live_rate is not None:
-                    updated[CONF_INFLATION_RATE] = live_rate
-                    if hub_coord is not None:
-                        hub_coord.history_store.data["inflation_cache"] = {
-                            "rate": live_rate,
-                            "fetched_at": datetime.now(UTC).isoformat(),
-                            "source": "ECB (DE HICP)",
-                        }
-                        await hub_coord.history_store.async_save()
+                cached_inf = (
+                    hub_coord.history_store.data.get("inflation_cache")
+                    if hub_coord is not None
+                    else None
+                )
+                if not (isinstance(cached_inf, dict) and "rate" in cached_inf):
+                    live_rate = await async_fetch_ecb_rate(self.hass, ECB_DE_HICP_URL)
+                    if live_rate is not None:
+                        updated[CONF_INFLATION_RATE] = live_rate
+                        if hub_coord is not None:
+                            hub_coord.history_store.data["inflation_cache"] = {
+                                "rate": live_rate,
+                                "fetched_at": datetime.now(UTC).isoformat(),
+                                "source": "ECB (DE HICP)",
+                            }
+                            await hub_coord.history_store.async_save()
             return self.async_create_entry(title="", data=updated)
 
         is_psd2 = (
@@ -159,53 +174,6 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
             self._config_entry.data.get(
                 CONF_TRANSACTION_DAYS, DEFAULT_TRANSACTION_DAYS
             ),
-        )
-
-        detected_labels: list[str] = []
-        fints_entries = [
-            e
-            for e in self.hass.config_entries.async_entries(DOMAIN)
-            if e.disabled_by is None
-        ]
-        tr_entries = [
-            e
-            for e in self.hass.config_entries.async_entries("traderepublic")
-            if e.disabled_by is None
-        ]
-        t212_entries = [
-            e
-            for e in self.hass.config_entries.async_entries("trading212")
-            if e.disabled_by is None
-        ]
-        if fints_entries:
-            detected_labels.extend(
-                e.title or f"FinTS ({e.entry_id[:6]})" for e in fints_entries
-            )
-        if tr_entries:
-            detected_labels.extend(e.title or "Trade Republic" for e in tr_entries)
-        if t212_entries:
-            detected_labels.extend(e.title or "Trading 212" for e in t212_entries)
-        from .mariadb_kv import async_detect_mariadb
-
-        maria_probe = await async_detect_mariadb()
-        if maria_probe.get("detected"):
-            detected_labels.append(
-                f"MariaDB ({maria_probe['host']}:{maria_probe['port']})"
-            )
-        detected_summary = (
-            ", ".join(detected_labels) if detected_labels else "None detected"
-        )
-
-        fints_options = [
-            SelectOptionDict(
-                value=e.entry_id,
-                label=str(e.title or f"FinTS ({e.entry_id[:6]})"),
-            )
-            for e in fints_entries
-        ]
-        default_included = self._config_entry.options.get(
-            CONF_INCLUDED_FINTS_ENTRIES,
-            [e.entry_id for e in fints_entries],
         )
 
         opts = self._config_entry.options
@@ -261,6 +229,60 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
                 },
             )
 
+        from .discovery import is_paper_trading_entry
+        from .mariadb_kv import async_detect_mariadb
+
+        include_paper = bool(
+            opts.get(CONF_INCLUDE_PAPER_TRADING, DEFAULT_INCLUDE_PAPER_TRADING)
+        )
+        detected_labels: list[str] = []
+        fints_entries = [
+            e
+            for e in self.hass.config_entries.async_entries(DOMAIN)
+            if e.disabled_by is None
+            and e.data.get(CONF_CONNECTION_TYPE) != "hub"
+            and (include_paper or not is_paper_trading_entry(e))
+        ]
+        tr_entries = [
+            e
+            for e in self.hass.config_entries.async_entries("traderepublic")
+            if e.disabled_by is None
+        ]
+        t212_entries = [
+            e
+            for e in self.hass.config_entries.async_entries("trading212")
+            if e.disabled_by is None
+        ]
+        if fints_entries:
+            detected_labels.extend(
+                e.title or f"FinTS ({e.entry_id[:6]})" for e in fints_entries
+            )
+        if tr_entries:
+            detected_labels.extend(e.title or "Trade Republic" for e in tr_entries)
+        if t212_entries:
+            detected_labels.extend(e.title or "Trading 212" for e in t212_entries)
+
+        maria_probe = await async_detect_mariadb()
+        if maria_probe.get("detected"):
+            detected_labels.append(
+                f"MariaDB ({maria_probe['host']}:{maria_probe['port']})"
+            )
+        detected_summary = (
+            ", ".join(detected_labels) if detected_labels else "None detected"
+        )
+
+        fints_options = [
+            SelectOptionDict(
+                value=e.entry_id,
+                label=str(e.title or f"FinTS ({e.entry_id[:6]})"),
+            )
+            for e in fints_entries
+        ]
+        default_included = self._config_entry.options.get(
+            CONF_INCLUDED_FINTS_ENTRIES,
+            [e.entry_id for e in fints_entries],
+        )
+
         if fints_options:
             schema_dict[
                 vol.Optional(CONF_INCLUDED_FINTS_ENTRIES, default=default_included)
@@ -285,17 +307,23 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
                     default=opts.get(CONF_DISCOVER_TRADING212, True),
                 )
             ] = bool
+        schema_dict[
+            vol.Optional(
+                CONF_INCLUDE_PAPER_TRADING,
+                default=include_paper,
+            )
+        ] = bool
 
         current_inflation_mode = opts.get(CONF_INFLATION_MODE, DEFAULT_INFLATION_MODE)
         current_inflation_rate = opts.get(CONF_INFLATION_RATE, DEFAULT_INFLATION_RATE)
-        if current_inflation_mode == "auto":
-            live_rate = await async_fetch_ecb_rate(self.hass, ECB_DE_HICP_URL)
-            if live_rate is not None:
-                current_inflation_rate = live_rate
-            elif hub_coord is not None:
-                cached = hub_coord.history_store.data.get("inflation_cache")
-                if isinstance(cached, dict) and "rate" in cached:
-                    current_inflation_rate = float(cached["rate"])
+        if current_inflation_mode == "auto" and hub_coord is not None:
+            cached = hub_coord.history_store.data.get("inflation_cache")
+            if isinstance(cached, dict) and "rate" in cached:
+                current_inflation_rate = float(cached["rate"])
+            else:
+                hub_portfolio = (hub_coord.data or {}).get("portfolio")
+                if isinstance(hub_portfolio, dict) and hub_portfolio.get("inflation_rate") is not None:
+                    current_inflation_rate = float(hub_portfolio["inflation_rate"])
 
         schema_dict[
             vol.Optional(CONF_INFLATION_MODE, default=current_inflation_mode)
@@ -422,6 +450,36 @@ class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
         ] = vol.All(vol.Coerce(int), vol.Range(min=1, max=720))
         schema_dict[
             vol.Optional(CONF_AI_NOTIFY_SERVICE, default=str(opts.get(CONF_AI_NOTIFY_SERVICE) or ""))
+        ] = str
+        schema_dict[
+            vol.Optional(
+                CONF_PWA_AUTH_MODE,
+                default=str(opts.get(CONF_PWA_AUTH_MODE, DEFAULT_PWA_AUTH_MODE)),
+            )
+        ] = SelectSelector(
+            SelectSelectorConfig(
+                mode=SelectSelectorMode.DROPDOWN,
+                options=[
+                    SelectOptionDict(
+                        value=PWA_AUTH_INGRESS_ONLY,
+                        label="Ingress / HA Session Only (Default)",
+                    ),
+                    SelectOptionDict(
+                        value=PWA_AUTH_OIDC,
+                        label="Home Assistant OIDC Server SSO",
+                    ),
+                    SelectOptionDict(
+                        value=PWA_AUTH_NONE,
+                        label="None — No Login (Not Recommended)",
+                    ),
+                ],
+            )
+        )
+        schema_dict[
+            vol.Optional(
+                CONF_PWA_ALLOWED_GROUPS,
+                default=str(opts.get(CONF_PWA_ALLOWED_GROUPS, DEFAULT_PWA_ALLOWED_GROUPS)),
+            )
         ] = str
 
         return self.async_show_form(

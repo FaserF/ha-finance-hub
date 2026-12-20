@@ -1,10 +1,22 @@
 import { css } from "lit";
-import { haAboutStyles, haConfigStyles, haPanelShellStyles, haUiPrimitiveStyles, haUiTokens } from "@faserf/ha-ui";
+import {
+  haAboutStyles,
+  haBottomSheetStyles,
+  haCommandPaletteStyles,
+  haConfigStyles,
+  haFintechStyles,
+  haPanelShellStyles,
+  haUiPrimitiveStyles,
+  haUiTokens,
+} from "@faserf/ha-ui";
 
 export const panelStyles = [
   haUiTokens,
   haPanelShellStyles,
   haUiPrimitiveStyles,
+  haFintechStyles,
+  haBottomSheetStyles,
+  haCommandPaletteStyles,
   haAboutStyles,
   haConfigStyles,
   css`
@@ -94,6 +106,8 @@ export const panelStyles = [
   .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 8px; }
 
   .bar-row { margin-bottom: 10px; }
+  .bar-row-clickable { cursor: pointer; border-radius: 8px; padding: 4px 6px; margin: 0 -6px 6px; transition: background 140ms ease; }
+  .bar-row-clickable:hover { background: var(--surface-2); }
   .bar-head { display: flex; justify-content: space-between; font-size: 0.84rem; margin-bottom: 4px; gap: 8px; }
   .bar-track { height: 8px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
   .bar-fill { height: 100%; border-radius: 999px; background: var(--accent); transition: width 0.25s ease; }

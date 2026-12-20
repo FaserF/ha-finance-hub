@@ -15,6 +15,7 @@ from .const import (
     CONF_ENABLE_GRANULAR_ENTITIES,
     CONF_FETCH_TRANSACTIONS,
     CONF_FF_BACKFILL_ENABLED,
+    CONF_INCLUDE_PAPER_TRADING,
     CONF_INFLATION_MODE,
     CONF_INFLATION_RATE,
     CONF_MACRO_SCAN_INTERVAL_DAYS,
@@ -25,6 +26,8 @@ from .const import (
     CONF_MARIADB_PORT,
     CONF_MARIADB_USER,
     CONF_PRODUCT_ID,
+    CONF_PWA_ALLOWED_GROUPS,
+    CONF_PWA_AUTH_MODE,
     CONF_RETENTION_DAYS,
     CONF_SCAN_INTERVAL,
     CONF_TAN_MEDIUM,
@@ -33,6 +36,7 @@ from .const import (
     CONNECTION_TYPE_HUB,
     CONNECTION_TYPE_TR_NATIVE,
     DEFAULT_FETCH_TRANSACTIONS,
+    DEFAULT_INCLUDE_PAPER_TRADING,
     DEFAULT_INFLATION_MODE,
     DEFAULT_INFLATION_RATE,
     DEFAULT_MACRO_SCAN_INTERVAL_DAYS,
@@ -42,6 +46,8 @@ from .const import (
     DEFAULT_MARIADB_USER,
     DEFAULT_PRODUCT_ID,
     DEFAULT_PSD2_SCAN_INTERVAL,
+    DEFAULT_PWA_ALLOWED_GROUPS,
+    DEFAULT_PWA_AUTH_MODE,
     DEFAULT_RETENTION_DAYS,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_TR_SCAN_INTERVAL,
@@ -50,7 +56,11 @@ from .const import (
     MIN_PSD2_SCAN_INTERVAL,
     MIN_SCAN_INTERVAL,
     MIN_TR_SCAN_INTERVAL,
+    PWA_AUTH_INGRESS_ONLY,
+    PWA_AUTH_NONE,
+    PWA_AUTH_OIDC,
 )
+from .discovery import is_paper_trading_entry
 from .hub_coordinator import CONF_INCLUDED_FINTS_ENTRIES
 from .mariadb_kv import async_detect_mariadb, async_test_mariadb_connection
 
@@ -68,11 +78,15 @@ def _min_interval_for(conn_type: str) -> tuple[int, int]:
 
 def _serialize_hub_entry(hass: HomeAssistant, entry: Any) -> dict[str, Any]:
     opts = dict(entry.options or {})
+    include_paper = bool(
+        opts.get(CONF_INCLUDE_PAPER_TRADING, DEFAULT_INCLUDE_PAPER_TRADING)
+    )
     fints_entries = [
         {"entry_id": e.entry_id, "title": str(e.title or f"FinTS ({e.entry_id[:6]})")}
         for e in hass.config_entries.async_entries(DOMAIN)
         if e.disabled_by is None
         and dict(e.data or {}).get(CONF_CONNECTION_TYPE) != CONNECTION_TYPE_HUB
+        and (include_paper or not is_paper_trading_entry(e))
     ]
     tr_entries = [
         e
@@ -102,6 +116,7 @@ def _serialize_hub_entry(hass: HomeAssistant, entry: Any) -> dict[str, Any]:
                 opts.get(CONF_DISCOVER_TRADEREPUBLIC, True)
             ),
             CONF_DISCOVER_TRADING212: bool(opts.get(CONF_DISCOVER_TRADING212, True)),
+            CONF_INCLUDE_PAPER_TRADING: include_paper,
             CONF_INFLATION_MODE: str(
                 opts.get(CONF_INFLATION_MODE, DEFAULT_INFLATION_MODE)
             ),
@@ -130,6 +145,12 @@ def _serialize_hub_entry(hass: HomeAssistant, entry: Any) -> dict[str, Any]:
             CONF_FF_BACKFILL_ENABLED: bool(opts.get(CONF_FF_BACKFILL_ENABLED, False)),
             CONF_AMORTIZE_ANNUAL_IN_STATS: bool(
                 opts.get(CONF_AMORTIZE_ANNUAL_IN_STATS, False)
+            ),
+            CONF_PWA_AUTH_MODE: str(
+                opts.get(CONF_PWA_AUTH_MODE, DEFAULT_PWA_AUTH_MODE)
+            ),
+            CONF_PWA_ALLOWED_GROUPS: str(
+                opts.get(CONF_PWA_ALLOWED_GROUPS, DEFAULT_PWA_ALLOWED_GROUPS)
             ),
         },
     }
@@ -261,6 +282,17 @@ def async_register_options_ws(hass: HomeAssistant, websocket_api: Any) -> None:
             incoming[CONF_MACRO_SCAN_INTERVAL_DAYS] = max(
                 1, min(30, int(incoming[CONF_MACRO_SCAN_INTERVAL_DAYS]))
             )
+        if CONF_PWA_AUTH_MODE in incoming:
+            mode = str(incoming[CONF_PWA_AUTH_MODE] or "").strip().lower()
+            incoming[CONF_PWA_AUTH_MODE] = (
+                mode
+                if mode in (PWA_AUTH_INGRESS_ONLY, PWA_AUTH_OIDC, PWA_AUTH_NONE)
+                else DEFAULT_PWA_AUTH_MODE
+            )
+        if CONF_PWA_ALLOWED_GROUPS in incoming:
+            incoming[CONF_PWA_ALLOWED_GROUPS] = str(
+                incoming[CONF_PWA_ALLOWED_GROUPS] or DEFAULT_PWA_ALLOWED_GROUPS
+            ).strip()
 
         updated.update(incoming)
         hass.config_entries.async_update_entry(entry, options=updated)

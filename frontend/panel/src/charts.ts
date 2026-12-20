@@ -297,17 +297,29 @@ export function renderDonutChart(
 export function renderHorizontalBars(
   items: Array<{ label: string; pct: number; value?: number }>,
   color = "var(--accent)",
+  onSelect?: (label: string) => void,
 ): TemplateResult {
   if (!items.length) return html`<div class="empty">No breakdown data available.</div>`;
   const maxPct = Math.max(...items.map((i) => i.pct), 1);
   return html`
     ${items.slice(0, 12).map(
       (item) => html`
-        <div class="bar-row">
+        <div
+          class="bar-row ${onSelect ? "bar-row-clickable" : ""}"
+          role=${onSelect ? "button" : "presentation"}
+          tabindex=${onSelect ? "0" : "-1"}
+          @click=${() => onSelect?.(item.label)}
+          @keydown=${(e: KeyboardEvent) => {
+            if (onSelect && (e.key === "Enter" || e.key === " ")) {
+              e.preventDefault();
+              onSelect(item.label);
+            }
+          }}
+        >
           <div class="bar-head">
             <span>${item.label}</span>
-            <span>
-              ${item.value !== undefined ? html`<strong>${fmtEur(item.value)}</strong> · ` : ""}
+            <span class="faserf-num">
+              ${item.value !== undefined ? html`<strong class="privacy-val">${fmtEur(item.value)}</strong> · ` : ""}
               <span class="sub">${item.pct.toFixed(1)}%</span>
             </span>
           </div>
@@ -317,6 +329,41 @@ export function renderHorizontalBars(
         </div>
       `,
     )}
+  `;
+}
+
+export function renderDividendCalendarChart(
+  dividendsByMonth: Record<string, number>,
+  interestByMonth: Record<string, number>,
+): TemplateResult {
+  const months = Array.from(new Set([...Object.keys(dividendsByMonth), ...Object.keys(interestByMonth)]))
+    .sort()
+    .slice(-12);
+  if (!months.length) return html`<div class="empty">No dividend or interest payouts recorded yet.</div>`;
+  const totals = months.map((m) => (dividendsByMonth[m] || 0) + (interestByMonth[m] || 0));
+  const maxVal = Math.max(...totals, 1);
+  return html`
+    <div style="display:grid;grid-template-columns:repeat(${months.length},minmax(0,1fr));gap:6px;align-items:end;height:132px;padding-top:10px;">
+      ${months.map((m) => {
+        const div = Number(dividendsByMonth[m] || 0);
+        const intr = Number(interestByMonth[m] || 0);
+        const divH = Math.round((div / maxVal) * 92);
+        const intH = Math.round((intr / maxVal) * 92);
+        return html`
+          <div title="${m}: Div ${fmtEur(div, 2)} · Int ${fmtEur(intr, 2)}" style="display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;justify-content:flex-end;">
+            <div style="display:flex;flex-direction:column-reverse;gap:2px;width:100%;max-width:26px;align-items:center;">
+              ${div > 0 ? html`<div style="width:100%;height:${Math.max(4, divH)}px;background:var(--accent);border-radius:3px;"></div>` : ""}
+              ${intr > 0 ? html`<div style="width:100%;height:${Math.max(4, intH)}px;background:var(--pos);border-radius:3px;"></div>` : ""}
+            </div>
+            <span class="sub faserf-num" style="font-size:0.66rem;">${m.slice(5)}/${m.slice(2, 4)}</span>
+          </div>
+        `;
+      })}
+    </div>
+    <div style="display:flex;gap:14px;font-size:0.74rem;color:var(--muted);margin-top:8px;">
+      <span><span class="dot" style="background:var(--accent)"></span>Dividends</span>
+      <span><span class="dot" style="background:var(--pos)"></span>Interest</span>
+    </div>
   `;
 }
 
