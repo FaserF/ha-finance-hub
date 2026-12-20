@@ -288,27 +288,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if ctype == CONNECTION_TYPE_TRADING212:
         t212_coord = Trading212Coordinator(hass, entry)
         await t212_coord.async_load_cache()
-        try:
-            await t212_coord.async_config_entry_first_refresh()
-        except (ConfigEntryAuthFailed, UpdateFailed):
-            if (
-                entry.options.get("keep_cached_on_unavailable", True)
-                and t212_coord.data
-            ):
-                t212_coord.data["stale"] = True
-            else:
-                raise
+        entry.async_create_background_task(
+            hass,
+            t212_coord.async_refresh(),
+            f"{DOMAIN}_t212_deferred_{entry.entry_id}",
+        )
         domain_data[entry.entry_id] = t212_coord
     elif ctype == CONNECTION_TYPE_ALPACA:
         alp_coord = AlpacaCoordinator(hass, entry)
         await alp_coord.async_load_cache()
-        try:
-            await alp_coord.async_config_entry_first_refresh()
-        except (ConfigEntryAuthFailed, UpdateFailed):
-            if entry.options.get("keep_cached_on_unavailable", True) and alp_coord.data:
-                alp_coord.data["stale"] = True
-            else:
-                raise
+        entry.async_create_background_task(
+            hass,
+            alp_coord.async_refresh(),
+            f"{DOMAIN}_alp_deferred_{entry.entry_id}",
+        )
         domain_data[entry.entry_id] = alp_coord
     elif ctype == CONNECTION_TYPE_FINANZFLUSS:
         if "finanzfluss" not in (entry.title or "").lower():
@@ -319,28 +312,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 )
         ff_coord = FinanzflussCoordinator(hass, entry)
         await ff_coord.async_load_cache()
-        if ff_coord.data:
-            entry.async_create_background_task(
-                hass,
-                ff_coord.async_refresh(),
-                f"{DOMAIN}_ff_first_refresh_{entry.entry_id}",
-            )
-        else:
-            try:
-                await ff_coord.async_config_entry_first_refresh()
-            except (ConfigEntryAuthFailed, UpdateFailed):
-                if (
-                    entry.options.get("keep_cached_on_unavailable", True)
-                    and ff_coord.data
-                ):
-                    ff_coord.data["stale"] = True
-                else:
-                    raise
+        entry.async_create_background_task(
+            hass,
+            ff_coord.async_refresh(),
+            f"{DOMAIN}_ff_first_refresh_{entry.entry_id}",
+        )
         domain_data[entry.entry_id] = ff_coord
     elif ctype == CONNECTION_TYPE_MONEYMANAGER:
         mm_coord = MoneyManagerCoordinator(hass, entry)
         await mm_coord.async_load_cache()
-        await mm_coord.async_refresh()
+        entry.async_create_background_task(
+            hass,
+            mm_coord.async_refresh(),
+            f"{DOMAIN}_mm_deferred_{entry.entry_id}",
+        )
         domain_data[entry.entry_id] = mm_coord
     elif ctype == CONNECTION_TYPE_TR_NATIVE:
         tr_coord = TradeRepublicNativeCoordinator(hass, entry)
