@@ -333,7 +333,7 @@ ANALYTICS_SENSOR_DESCRIPTIONS: tuple[FinTSAnalyticsSensorDescription, ...] = (
         device_class=SensorDeviceClass.MONETARY,
         state_class=SensorStateClass.TOTAL,
         native_unit_of_measurement="EUR",
-        entity_registry_enabled_default=False,
+        entity_registry_enabled_default=True,
         value_fn=lambda d: d.get("analytics", {}).get("budget_total_remaining"),
         attrs_fn=lambda d: {
             "limit": d.get("analytics", {}).get("budget_total_limit"),
