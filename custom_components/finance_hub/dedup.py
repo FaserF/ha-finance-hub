@@ -230,13 +230,35 @@ def deduplicate_transactions(
                 for _, c_amt, c_txt, cand in window_cands:
                     c_dt = str(cand.get("date") or "")[:10]
                     dd = abs(_date_diff_days(c_dt, date_str))
-                    if abs(c_amt - amt) <= 0.01 and dd <= 2:
+                    if dd > 2:
+                        m_ku = re.search(r"kaufumsatz\s*(\d{2})\.(\d{2})", c_txt)
+                        if m_ku and len(c_dt) >= 4 and c_dt[:4].isdigit():
+                            ku_dt = f"{c_dt[:4]}-{m_ku.group(2)}-{m_ku.group(1)}"
+                            dd = min(dd, abs(_date_diff_days(ku_dt, date_str)))
+                    if abs(c_amt - amt) <= 0.01 and dd <= 4:
                         matched_primary = cand
                         break
                     if abs(c_amt - amt) <= 0.50 and dd <= 4 and mm_tokens:
                         if any(tok in c_txt for tok in mm_tokens):
                             matched_primary = cand
                             break
+                    # Annual 12M split-linker: e.g. MM 9.04 EUR ("108,43€" / "12M") vs bank debit -108.43 EUR
+                    if (
+                        amt < 0
+                        and c_amt < 0
+                        and dd <= 4
+                        and abs(c_amt * 1 - amt * 12) <= 0.50
+                        and (
+                            "12m" in f"{mm_name} {mm_note}".lower()
+                            or "jahres" in f"{mm_name} {mm_note}".lower()
+                            or f"{abs(c_amt):.2f}".replace(".", ",") in mm_note
+                            or f"{abs(c_amt):.2f}" in mm_note
+                        )
+                    ):
+                        matched_primary = cand
+                        matched_primary["amortize_months"] = 12
+                        matched_primary["dedup_reason"] = "annual_split_linked"
+                        break
             if matched_primary is not None:
                 c_app = str(matched_primary.get("applicant_name") or "").strip()
                 if mm_name and (not c_app or c_app.upper().startswith(("DE", "VISA"))):

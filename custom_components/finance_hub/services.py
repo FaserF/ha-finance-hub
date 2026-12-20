@@ -732,6 +732,148 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         supports_response=SupportsResponse.OPTIONAL,
     )
 
+    async def async_handle_set_exclusion(call: ServiceCall) -> dict[str, Any]:
+        hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
+        if hub is None or not hasattr(hub, "history_store"):
+            raise HomeAssistantError("Finance Hub coordinator not ready")
+        item_type = str(call.data["item_type"])
+        item_id = str(call.data["item_id"])
+        action = str(call.data.get("action", "exclude"))
+        reason = str(call.data.get("reason", ""))
+        ex_list: list[dict[str, Any]] = list(
+            hub.history_store.data.get("exclusions") or []
+        )
+        ex_list = [
+            e
+            for e in ex_list
+            if not (e.get("item_type") == item_type and e.get("item_id") == item_id)
+        ]
+        if action == "exclude":
+            ex_list.append(
+                {
+                    "item_type": item_type,
+                    "item_id": item_id,
+                    "reason": reason,
+                    "status": "excluded",
+                    "payload": {},
+                }
+            )
+        elif action == "approve":
+            ex_list.append(
+                {
+                    "item_type": item_type,
+                    "item_id": item_id,
+                    "reason": reason,
+                    "status": "approved",
+                    "payload": {},
+                }
+            )
+        hub.history_store.data["exclusions"] = ex_list
+        await hub.history_store.async_save()
+        await hub.async_recompute()
+        return {"ok": True, "item_type": item_type, "item_id": item_id, "action": action}
+
+    async def async_handle_review_quarantine(call: ServiceCall) -> dict[str, Any]:
+        hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
+        if hub is None or not hasattr(hub, "history_store"):
+            raise HomeAssistantError("Finance Hub coordinator not ready")
+        item_id = str(call.data["item_id"])
+        decision = str(call.data["decision"])
+        q_map: dict[str, dict[str, Any]] = hub.history_store.data.setdefault(
+            "quarantine_queue", {}
+        )
+        entry = q_map.get(item_id)
+        if not isinstance(entry, dict):
+            raise HomeAssistantError(f"Quarantine item not found: {item_id}")
+        if decision == "restore_original" and entry.get("item_type") == "snapshot":
+            date_key = item_id.split(":", 1)[-1]
+            orig = entry.get("original")
+            if isinstance(orig, dict):
+                hub.history_store.data.setdefault("snapshots", {})[date_key] = dict(orig)
+            entry["status"] = "restored"
+        else:
+            entry["status"] = "approved"
+        await hub.history_store.async_save()
+        await hub.async_recompute()
+        return {"ok": True, "item_id": item_id, "decision": decision}
+
+    async def async_handle_recompute_auto_budgets(call: ServiceCall) -> dict[str, Any]:
+        from .analytics import compute_auto_budgets
+
+        hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
+        if hub is None or not hasattr(hub, "history_store"):
+            raise HomeAssistantError("Finance Hub coordinator not ready")
+        months = int(call.data.get("months", 6))
+        data = hub.data or {}
+        existing = hub.history_store.data.get("budgets", {})
+        ex_list = list(hub.history_store.data.get("exclusions") or [])
+        updated = compute_auto_budgets(
+            list(data.get("transactions") or hub.history_store.get_all_transactions()),
+            existing,
+            own_ibans=set(data.get("own_ibans") or ()),
+            own_names=set(data.get("own_names") or ()),
+            custom_rules=hub.history_store.data.get("category_rules", []),
+            excluded_tx_ids={
+                str(e.get("item_id"))
+                for e in ex_list
+                if e.get("item_type") == "tx" and e.get("status") == "excluded"
+            },
+            excluded_accounts={
+                str(e.get("item_id"))
+                for e in ex_list
+                if e.get("item_type") == "account" and e.get("status") == "excluded"
+            },
+            months=months,
+        )
+        hub.history_store.data["budgets"] = updated
+        await hub.history_store.async_save()
+        await hub.async_recompute()
+        return {"ok": True, "budgets": updated}
+
+    hass.services.async_register(
+        DOMAIN,
+        "set_exclusion",
+        async_handle_set_exclusion,
+        schema=vol.Schema(
+            {
+                vol.Required("item_type"): vol.In(["tx", "account", "snapshot"]),
+                vol.Required("item_id"): cv.string,
+                vol.Optional("action", default="exclude"): vol.In(
+                    ["exclude", "approve", "revert"]
+                ),
+                vol.Optional("reason", default=""): cv.string,
+            }
+        ),
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        "review_quarantine",
+        async_handle_review_quarantine,
+        schema=vol.Schema(
+            {
+                vol.Required("item_id"): cv.string,
+                vol.Required("decision"): vol.In(
+                    ["keep_repaired", "restore_original"]
+                ),
+            }
+        ),
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        "recompute_auto_budgets",
+        async_handle_recompute_auto_budgets,
+        schema=vol.Schema(
+            {
+                vol.Optional("months", default=6): vol.All(
+                    vol.Coerce(int), vol.Range(min=3, max=12)
+                ),
+            }
+        ),
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+
 
 def _resolve_provider_coord(
     hass: HomeAssistant, cls: type[Any], entry_id: str | None = None
@@ -773,6 +915,9 @@ async def async_unload_services(hass: HomeAssistant) -> None:
             SERVICE_SET_ASSET_OVERRIDE,
             SERVICE_SYNC_PAPERLESS,
             "ingest_receipt",
+            "set_exclusion",
+            "review_quarantine",
+            "recompute_auto_budgets",
             *BROKER_SERVICES,
         ):
             hass.services.async_remove(DOMAIN, svc)

@@ -95,6 +95,17 @@ SCHEMA_STATEMENTS = (
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     """,
+    """
+    CREATE TABLE IF NOT EXISTS fints_exclusions (
+        item_type VARCHAR(32) NOT NULL,
+        item_id VARCHAR(128) NOT NULL,
+        reason VARCHAR(128) DEFAULT '',
+        status VARCHAR(32) NOT NULL DEFAULT 'excluded',
+        payload_json LONGTEXT,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (item_type, item_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """,
 )
 
 
@@ -114,6 +125,9 @@ def _sync_to_mariadb(
     budgets: dict[str, float],
     asset_overrides: dict[str, str] | None = None,
     inflation_cache: dict[str, Any] | None = None,
+    extra_kv: dict[str, Any] | None = None,
+    exclusions: list[dict[str, Any]] | None = None,
+    repaired_snapshots: dict[str, dict[str, Any]] | None = None,
     retention_days: int = 0,
 ) -> None:
     """Synchronize hub data to MariaDB (runs in executor)."""
@@ -299,6 +313,74 @@ def _sync_to_mariadb(
                 ("history:meta", meta_payload),
             )
 
+            # Upsert any repaired historical snapshots so MariaDB stays consistent with quarantine repairs
+            if repaired_snapshots:
+                snap_rows = [
+                    (
+                        str(s_dt)[:10],
+                        float(
+                            s_val.get("net_worth")
+                            or s_val.get("total_net_worth")
+                            or 0.0
+                        ),
+                        float(s_val.get("total_cash") or 0.0),
+                        float(s_val.get("total_depot") or 0.0),
+                        float(s_val.get("etfs_total") or 0.0),
+                        float(s_val.get("stocks_total") or 0.0),
+                        float(s_val.get("crypto_total") or 0.0),
+                    )
+                    for s_dt, s_val in repaired_snapshots.items()
+                    if isinstance(s_val, dict) and s_val.get("interpolated")
+                ]
+                if snap_rows:
+                    cur.executemany(
+                        """
+                        INSERT INTO fints_snapshots
+                            (snapshot_date, net_worth, total_cash, total_depot, etfs_total, stocks_total, crypto_total)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s)
+                        ON DUPLICATE KEY UPDATE
+                            net_worth=VALUES(net_worth), total_cash=VALUES(total_cash),
+                            total_depot=VALUES(total_depot), etfs_total=VALUES(etfs_total),
+                            stocks_total=VALUES(stocks_total), crypto_total=VALUES(crypto_total)
+                        """,
+                        snap_rows,
+                    )
+
+            # Persist full Hub SSoT blobs (LKG cache, AI insights, quarantine queue, goals, recurring, tags)
+            for kv_key, kv_val in (extra_kv or {}).items():
+                if kv_val is None:
+                    continue
+                cur.execute(
+                    """
+                    INSERT INTO fints_kv_store (store_key, payload)
+                    VALUES (%s, %s)
+                    ON DUPLICATE KEY UPDATE payload = VALUES(payload)
+                    """,
+                    (f"hub:{kv_key}"[:191], json.dumps(kv_val, ensure_ascii=False)),
+                )
+
+            if exclusions is not None:
+                cur.execute("DELETE FROM fints_exclusions")
+                if exclusions:
+                    cur.executemany(
+                        """
+                        INSERT INTO fints_exclusions
+                            (item_type, item_id, reason, status, payload_json)
+                        VALUES (%s, %s, %s, %s, %s)
+                        """,
+                        [
+                            (
+                                str(ex.get("item_type") or "tx")[:32],
+                                str(ex.get("item_id") or "")[:128],
+                                str(ex.get("reason") or "")[:128],
+                                str(ex.get("status") or "excluded")[:32],
+                                json.dumps(ex.get("payload") or {}, ensure_ascii=False),
+                            )
+                            for ex in exclusions
+                            if ex.get("item_id")
+                        ],
+                    )
+
         conn.commit()
     finally:
         conn.close()
@@ -321,6 +403,9 @@ async def async_sync_mariadb(
     budgets: dict[str, float],
     asset_overrides: dict[str, str] | None = None,
     inflation_cache: dict[str, Any] | None = None,
+    extra_kv: dict[str, Any] | None = None,
+    exclusions: list[dict[str, Any]] | None = None,
+    repaired_snapshots: dict[str, dict[str, Any]] | None = None,
     retention_days: int = 0,
 ) -> bool:
     """Sync Wealth & Portfolio Hub data to MariaDB without blocking the event loop."""
@@ -343,6 +428,9 @@ async def async_sync_mariadb(
                 budgets=budgets,
                 asset_overrides=asset_overrides,
                 inflation_cache=inflation_cache,
+                extra_kv=extra_kv,
+                exclusions=exclusions,
+                repaired_snapshots=repaired_snapshots,
                 retention_days=retention_days,
             )
         )
@@ -415,6 +503,7 @@ def _load_history_from_mariadb_sync(
                 dt_str = str(row[0])[:10]
                 out["snapshots"][dt_str] = {
                     "date": dt_str,
+                    "net_worth": float(row[1]),
                     "total_net_worth": float(row[1]),
                     "total_cash": float(row[2]),
                     "total_depot": float(row[3]),
@@ -457,6 +546,28 @@ def _load_history_from_mariadb_sync(
                     out["asset_overrides"] = meta["asset_overrides"]
                 if isinstance(meta.get("inflation_cache"), dict):
                     out["inflation_cache"] = meta["inflation_cache"]
+
+            cur.execute(
+                "SELECT store_key, payload FROM fints_kv_store WHERE store_key LIKE 'hub:%'"
+            )
+            for k_row in cur.fetchall():
+                short_key = str(k_row[0])[4:]
+                if k_row[1]:
+                    out[short_key] = json.loads(k_row[1])
+
+            cur.execute(
+                "SELECT item_type, item_id, reason, status, payload_json FROM fints_exclusions"
+            )
+            out["exclusions"] = [
+                {
+                    "item_type": str(r[0]),
+                    "item_id": str(r[1]),
+                    "reason": str(r[2] or ""),
+                    "status": str(r[3] or "excluded"),
+                    "payload": json.loads(r[4]) if r[4] else {},
+                }
+                for r in cur.fetchall()
+            ]
         return out
     finally:
         conn.close()

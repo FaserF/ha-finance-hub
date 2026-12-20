@@ -11,7 +11,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
-from .analytics import compute_cashflow_analytics
+from .analytics import compute_auto_budgets, compute_cashflow_analytics
 from .const import (
     CONF_AMORTIZE_ANNUAL_IN_STATS,
     CONF_CONNECTION_TYPE,
@@ -253,9 +253,24 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 for r in loaded.get("category_rules") or []:
                     if r.get("pattern") not in existing_pats:
                         self.history_store.data["category_rules"].append(r)
+                for kv_k in (
+                    "provider_lkg_cache",
+                    "ai_insights",
+                    "quarantine_queue",
+                    "financial_goals",
+                    "recurring_rules",
+                    "position_tags",
+                ):
+                    if kv_k in loaded and not self.history_store.data.get(kv_k):
+                        self.history_store.data[kv_k] = loaded[kv_k]
+                if isinstance(loaded.get("exclusions"), list) and not self.history_store.data.get("exclusions"):
+                    self.history_store.data["exclusions"] = loaded["exclusions"]
 
         cache_mgr = ProviderCacheManager(self.history_store.data)
-        repair_corrupted_snapshots(self.history_store.data.setdefault("snapshots", {}))
+        repair_corrupted_snapshots(
+            self.history_store.data.setdefault("snapshots", {}),
+            store_data=self.history_store.data,
+        )
         bank_coords = self._get_bank_coordinators()
         excluded_ids: set[str] = set(options.get("excluded_fints_entries") or [])
         include_paper = bool(
@@ -429,6 +444,30 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             deduplicate_transactions,
             self.history_store.get_all_transactions() + mm_transactions,
         )
+        exclusions_list: list[dict[str, Any]] = list(
+            self.history_store.data.get("exclusions") or []
+        )
+        excluded_tx_ids = {
+            str(e.get("item_id"))
+            for e in exclusions_list
+            if e.get("item_type") == "tx" and e.get("status") == "excluded"
+        }
+        excluded_accounts = {
+            str(e.get("item_id"))
+            for e in exclusions_list
+            if e.get("item_type") == "account" and e.get("status") == "excluded"
+        }
+        auto_budgets = compute_auto_budgets(
+            all_txs,
+            self.history_store.data.get("budgets", {}),
+            own_ibans=own_ibans,
+            own_names=own_names,
+            custom_rules=self.history_store.data.get("category_rules", []),
+            excluded_tx_ids=excluded_tx_ids,
+            excluded_accounts=excluded_accounts,
+        )
+        if auto_budgets and auto_budgets != self.history_store.data.get("budgets", {}):
+            self.history_store.data["budgets"] = auto_budgets
         analytics = compute_cashflow_analytics(
             all_txs,
             own_ibans=own_ibans,
@@ -436,8 +475,10 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             custom_rules=self.history_store.data.get("category_rules", []),
             budgets=self.history_store.data.get("budgets", {}),
             amortize_annual_in_stats=bool(
-                options.get(CONF_AMORTIZE_ANNUAL_IN_STATS, False)
+                options.get(CONF_AMORTIZE_ANNUAL_IN_STATS, True)
             ),
+            excluded_tx_ids=excluded_tx_ids,
+            excluded_accounts=excluded_accounts,
         )
         analytics["multi_year_summary"] = compute_multi_year_summary(
             all_txs, own_ibans, own_names
@@ -461,6 +502,7 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if cache_mgr.should_record_snapshot(
             self.history_store.data.get("snapshots", {}),
             float(portfolio["total_net_worth"]),
+            candidate_cash=float(portfolio.get("total_cash") or 0.0),
         ):
             self.history_store.record_daily_snapshot(
                 {
@@ -544,6 +586,28 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                             "asset_overrides", {}
                         ),
                         inflation_cache=self.history_store.data.get("inflation_cache"),
+                        extra_kv={
+                            "provider_lkg_cache": self.history_store.data.get(
+                                "provider_lkg_cache"
+                            ),
+                            "ai_insights": self.history_store.data.get("ai_insights"),
+                            "quarantine_queue": self.history_store.data.get(
+                                "quarantine_queue"
+                            ),
+                            "financial_goals": self.history_store.data.get(
+                                "financial_goals"
+                            ),
+                            "recurring_rules": self.history_store.data.get(
+                                "recurring_rules"
+                            ),
+                            "position_tags": self.history_store.data.get(
+                                "position_tags"
+                            ),
+                        },
+                        exclusions=list(
+                            self.history_store.data.get("exclusions") or []
+                        ),
+                        repaired_snapshots=self.history_store.data.get("snapshots", {}),
                         retention_days=retention_days,
                     )
                 else:
@@ -627,6 +691,11 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "own_ibans": sorted(own_ibans),
             "own_names": sorted(own_names),
             "degraded_providers": cache_mgr.degraded_providers,
+            "provider_health": cache_mgr.provider_health,
+            "quarantine_queue": dict(
+                self.history_store.data.get("quarantine_queue") or {}
+            ),
+            "exclusions": list(self.history_store.data.get("exclusions") or []),
         }
         self.async_set_updated_data(payload)
         return payload

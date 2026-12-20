@@ -13,6 +13,18 @@ from .ai_engine import async_call_ha_ai_json
 _LOGGER = logging.getLogger(__name__)
 
 
+def _is_excluded_from_stats(tx: dict[str, Any]) -> bool:
+    """Exclude pending invoices, internal transfers, zero holds, and security trades."""
+    if str(tx.get("source") or "") == "paperless_pending":
+        return True
+    if bool(tx.get("is_internal")):
+        return True
+    if float(tx.get("amount") or 0.0) == 0.0:
+        return True
+    hay = f"{tx.get('applicant_name', '')} {tx.get('purpose', '')}".lower()
+    return "wp.abrechnung" in hay or "wertpapierabrechnung" in hay
+
+
 def compute_yearly_metrics(
     transactions: list[dict[str, Any]],
     snapshots: dict[str, dict[str, Any]] | None = None,
@@ -20,7 +32,7 @@ def compute_yearly_metrics(
     """Aggregate exact per-year cashflow, top categories, and depot deltas."""
     buckets: dict[str, dict[str, Any]] = {}
     for tx in transactions:
-        if str(tx.get("source") or "") == "paperless_pending":
+        if _is_excluded_from_stats(tx):
             continue
         raw_date = str(tx.get("date") or "")[:4]
         if not raw_date.isdigit():
@@ -87,7 +99,7 @@ def compute_forecast_baseline(
     monthly_inc: dict[str, float] = defaultdict(float)
     monthly_exp: dict[str, float] = defaultdict(float)
     for tx in transactions:
-        if str(tx.get("source") or "") == "paperless_pending":
+        if _is_excluded_from_stats(tx):
             continue
         d = str(tx.get("date") or "")[:10]
         if len(d) < 7 or d < cutoff:
@@ -135,7 +147,7 @@ def detect_anomaly_candidates(
     cutoff = (date.today() - timedelta(days=120)).isoformat()
     by_merchant: dict[str, list[float]] = defaultdict(list)
     for tx in transactions:
-        if str(tx.get("source") or "") == "paperless_pending":
+        if _is_excluded_from_stats(tx):
             continue
         amt = float(tx.get("amount") or 0.0)
         if amt >= 0:
@@ -146,7 +158,7 @@ def detect_anomaly_candidates(
 
     anomalies: list[dict[str, Any]] = []
     for tx in transactions:
-        if str(tx.get("source") or "") == "paperless_pending":
+        if _is_excluded_from_stats(tx):
             continue
         d = str(tx.get("date") or "")[:10]
         amt = float(tx.get("amount") or 0.0)

@@ -136,4 +136,4 @@ async def test_services_unload(mock_hass):
     """Test unloading services."""
     mock_hass.data[DOMAIN] = {}
     await async_unload_services(mock_hass)
-    assert mock_hass.services.async_remove.call_count == 17
+    assert mock_hass.services.async_remove.call_count == 20

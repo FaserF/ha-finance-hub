@@ -308,6 +308,68 @@ def _find_matched_transfer_ids(transactions: list[dict[str, Any]]) -> set[str]:
     return matched
 
 
+def compute_auto_budgets(
+    transactions: list[dict[str, Any]],
+    existing_budgets: dict[str, float] | None = None,
+    *,
+    own_ibans: set[str] | None = None,
+    own_names: set[str] | None = None,
+    custom_rules: list[dict[str, str]] | None = None,
+    excluded_tx_ids: set[str] | None = None,
+    excluded_accounts: set[str] | None = None,
+    months: int = 6,
+) -> dict[str, float]:
+    """Derive clean median monthly category budgets from trailing full months, preserving existing limits."""
+    from statistics import median
+
+    existing = {str(k): float(v) for k, v in (existing_budgets or {}).items()}
+    now = datetime.now(UTC)
+    current_ym = now.strftime("%Y-%m")
+    cutoff = (now - timedelta(days=max(90, months * 32))).strftime("%Y-%m")
+    ex_tx = excluded_tx_ids or set()
+    ex_acc = excluded_accounts or set()
+    ibans = own_ibans or set()
+
+    per_cat_month: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    for tx in transactions:
+        tx_id = str(tx.get("id") or "")
+        acc_id = str(tx.get("account_id") or "")
+        if tx_id in ex_tx or acc_id in ex_acc:
+            continue
+        if str(tx.get("source") or "") == "paperless_pending":
+            continue
+        ym = str(tx.get("date") or "")[:7]
+        if len(ym) != 7 or ym >= current_ym or ym < cutoff:
+            continue
+        amt = float(tx.get("amount") or 0.0)
+        if amt >= 0:
+            continue
+        if bool(tx.get("is_internal")) or is_internal_transfer(tx, ibans, own_names):
+            continue
+        cat = categorize_transaction(tx, custom_rules)
+        if cat in ("Internal", "Investments", "Salary", "Side Income & Sales", "Other Income"):
+            continue
+        per_cat_month[cat][ym] += abs(amt)
+
+    merged = dict(existing)
+    for cat, month_map in per_cat_month.items():
+        if cat in existing:
+            continue
+        vals = [v for v in month_map.values() if v > 0]
+        if len(vals) < 2:
+            continue
+        buffered = median(vals) * 1.10
+        if buffered <= 100:
+            rounded = round((int((buffered + 9) // 10)) * 10.0, 2)
+        elif buffered <= 500:
+            rounded = round((int((buffered + 24) // 25)) * 25.0, 2)
+        else:
+            rounded = round((int((buffered + 49) // 50)) * 50.0, 2)
+        if rounded > 0:
+            merged[cat] = rounded
+    return merged
+
+
 def compute_cashflow_analytics(
     transactions: list[dict[str, Any]],
     *,
@@ -317,12 +379,22 @@ def compute_cashflow_analytics(
     budgets: dict[str, float] | None = None,
     reference_month: str | None = None,
     amortize_annual_in_stats: bool = False,
+    excluded_tx_ids: set[str] | None = None,
+    excluded_accounts: set[str] | None = None,
 ) -> dict[str, Any]:
     """Compute rolling 30-day & monthly income, expenses, savings rate, budgets, and subscriptions."""
     now = datetime.now(UTC)
     target_month = reference_month or now.strftime("%Y-%m")
     cutoff_30d = (now - timedelta(days=30)).strftime("%Y-%m-%d")
-    matched_ids = _find_matched_transfer_ids(transactions)
+    ex_tx = excluded_tx_ids or set()
+    ex_acc = excluded_accounts or set()
+    active_txs = [
+        tx
+        for tx in transactions
+        if str(tx.get("id") or "") not in ex_tx
+        and str(tx.get("account_id") or "") not in ex_acc
+    ]
+    matched_ids = _find_matched_transfer_ids(active_txs)
 
     income_30d = 0.0
     expenses_30d = 0.0
@@ -334,7 +406,7 @@ def compute_cashflow_analytics(
     month_expenses = 0.0
     by_category_month: dict[str, float] = defaultdict(float)
 
-    for tx in transactions:
+    for tx in active_txs:
         tx_date = str(tx.get("date") or "")[:10]
         if not tx_date:
             continue
@@ -394,7 +466,7 @@ def compute_cashflow_analytics(
         }
 
     subscriptions = detect_subscriptions(
-        transactions, own_ibans, amortize_annual=amortize_annual_in_stats
+        active_txs, own_ibans, amortize_annual=amortize_annual_in_stats
     )
     subs_monthly_cost = sum(s["monthly_cost"] for s in subscriptions)
     price_hikes = [s for s in subscriptions if s.get("price_alert") == "price_hike"]
@@ -402,7 +474,7 @@ def compute_cashflow_analytics(
     monthly_buckets: dict[str, dict[str, float]] = defaultdict(
         lambda: {"income": 0.0, "expenses": 0.0}
     )
-    for tx in transactions:
+    for tx in active_txs:
         ym = str(tx.get("date") or "")[:7]
         if len(ym) != 7:
             continue
@@ -419,7 +491,7 @@ def compute_cashflow_analytics(
         apply_annual_amortization(
             monthly_buckets,
             subscriptions,
-            transactions,
+            active_txs,
             own_ibans,
             is_internal_transfer,
         )
@@ -463,7 +535,7 @@ def compute_cashflow_analytics(
         "amortize_annual_in_stats": amortize_annual_in_stats,
         "recent_transactions": [
             t
-            for t in transactions
+            for t in active_txs
             if str(t.get("id") or "") not in matched_ids
             and not is_internal_transfer(t, own_ibans, own_names)
         ][:20],

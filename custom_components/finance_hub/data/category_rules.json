@@ -53,6 +53,21 @@
     "weiteres": "Other"
   },
   "categories": {
+    "Investments": [
+      "sparplan",
+      "wertpapier",
+      "wp.abrechnung",
+      "kauf isin",
+      "verkauf isin",
+      "boerse",
+      "etf",
+      "depot",
+      "dividende",
+      "zins/dividende",
+      "zinsgutschrift",
+      "ausschüttung",
+      "kapitalertrag"
+    ],
     "Salary": [
       "gehalt",
       "lohn",
@@ -66,7 +81,12 @@
       "verkäufe",
       "cashback",
       "kleinanzeigen",
-      "ebay"
+      "ebay",
+      "vinted",
+      "rückerstattung",
+      "erstattung",
+      "refund",
+      "trinkgeld"
     ],
     "Housing": [
       "miete",
@@ -147,21 +167,6 @@
       "gym",
       "fitness"
     ],
-    "Investments": [
-      "sparplan",
-      "wertpapier",
-      "wp.abrechnung",
-      "kauf isin",
-      "verkauf isin",
-      "boerse",
-      "etf",
-      "depot",
-      "dividende",
-      "zins/dividende",
-      "zinsgutschrift",
-      "ausschüttung",
-      "kapitalertrag"
-    ],
     "Shopping": [
       "amazon",
       "paypal",
@@ -209,17 +214,6 @@
       "1&1",
       "congstar",
       "winsim"
-    ],
-    "Side Income & Sales": [
-      "kleinanzeigen",
-      "ebay",
-      "vinted",
-      "cashback",
-      "rückerstattung",
-      "erstattung",
-      "refund",
-      "verkauf",
-      "trinkgeld"
     ]
   }
 }

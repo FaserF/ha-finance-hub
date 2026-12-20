@@ -402,3 +402,57 @@ ingest_receipt:
       required: false
       selector:
         object: {}
+
+set_exclusion:
+  name: Set exclusion
+  description: Dynamically exclude, approve, or revert a transaction, account, or snapshot in hub statistics.
+  fields:
+    item_type:
+      name: Item type
+      required: true
+      selector:
+        select:
+          options: [tx, account, snapshot]
+    item_id:
+      name: Item ID
+      required: true
+      selector:
+        text:
+    action:
+      name: Action
+      default: exclude
+      selector:
+        select:
+          options: [exclude, approve, revert]
+    reason:
+      name: Reason
+      selector:
+        text:
+
+review_quarantine:
+  name: Review quarantine item
+  description: Approve a repaired outlier snapshot or restore the original raw value.
+  fields:
+    item_id:
+      name: Item ID
+      required: true
+      selector:
+        text:
+    decision:
+      name: Decision
+      required: true
+      selector:
+        select:
+          options: [keep_repaired, restore_original]
+
+recompute_auto_budgets:
+  name: Recompute auto budgets
+  description: Generate median monthly budgets for unconfigured categories from trailing full months.
+  fields:
+    months:
+      name: Trailing months
+      default: 6
+      selector:
+        number:
+          min: 3
+          max: 12
