@@ -113,14 +113,36 @@ export const haAboutStyles = css`
   }
 `;
 
-export async function fetchOpenGitHubIssues(githubRepo: string): Promise<GitHubIssueItem[]> {
+const GITHUB_ISSUES_TTL_MS = 5 * 60 * 1000;
+const _issuesCache = new Map<string, { at: number; items: GitHubIssueItem[] }>();
+
+export async function fetchOpenGitHubIssues(
+  githubRepo: string,
+  force = false,
+): Promise<GitHubIssueItem[]> {
   if (!githubRepo) return [];
-  const res = await fetch(`https://api.github.com/repos/${githubRepo}/issues?state=open&per_page=8`, {
-    headers: { Accept: "application/vnd.github+json" },
-  });
-  if (!res.ok) throw new Error(`GitHub API ${res.status}`);
-  const data = (await res.json()) as Array<GitHubIssueItem & { pull_request?: unknown }>;
-  return data.filter((item) => !item.pull_request);
+  const cached = _issuesCache.get(githubRepo);
+  if (!force && cached && Date.now() - cached.at < GITHUB_ISSUES_TTL_MS) {
+    return cached.items;
+  }
+  const controller = typeof AbortController !== "undefined" ? new AbortController() : undefined;
+  const timer = controller ? setTimeout(() => controller.abort(), 5000) : undefined;
+  try {
+    const res = await fetch(`https://api.github.com/repos/${githubRepo}/issues?state=open&per_page=8`, {
+      headers: { Accept: "application/vnd.github+json" },
+      signal: controller?.signal,
+    });
+    if (!res.ok) throw new Error(`GitHub API ${res.status}`);
+    const data = (await res.json()) as Array<GitHubIssueItem & { pull_request?: unknown }>;
+    const items = data.filter((item) => !item.pull_request);
+    _issuesCache.set(githubRepo, { at: Date.now(), items });
+    return items;
+  } catch (err) {
+    if (cached) return cached.items;
+    throw err;
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
 }
 
 export function renderAboutView(
