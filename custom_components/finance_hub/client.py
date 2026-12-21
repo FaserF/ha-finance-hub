@@ -136,10 +136,27 @@ class FinTSClient:
             ) from err
         except FinTSConnectionError as err:
             _LOGGER.error("FinTS connection error: %s", err)
-            raise UpdateFailed(f"Cannot connect to FinTS server: {err}") from err
+            hint = (
+                " (Check the bank's HBCI/FinTS endpoint URL and ensure a valid DK-registered FinTS Product ID is configured.)"
+                if "403" in str(err)
+                else ""
+            )
+            raise UpdateFailed(f"Cannot connect to FinTS server: {err}{hint}") from err
         except FinTSError as err:
             _LOGGER.error("FinTS error during setup verification: %s", err)
-            raise UpdateFailed(f"FinTS error: {err}") from err
+            hint = (
+                " (Verify the BLZ/HBCI URL and configure a valid FinTS Product ID registered with Die Deutsche Kreditwirtschaft.)"
+                if "BPD" in str(err) or "dialog" in str(err).lower()
+                else ""
+            )
+            raise UpdateFailed(f"FinTS error: {err}{hint}") from err
+        except ValueError as err:
+            _LOGGER.error("FinTS protocol error during setup verification: %s", err)
+            if "system_id" in str(err):
+                raise UpdateFailed(
+                    f"FinTS dialog rejected ({err}): verify the bank's HBCI/FinTS URL and configure a valid DK-registered FinTS Product ID."
+                ) from err
+            raise HomeAssistantError(f"Unexpected FinTS error: {err}") from err
         except Exception as err:
             _LOGGER.exception("Unexpected error during FinTS verification: %s", err)
             raise HomeAssistantError(f"Unexpected FinTS error: {err}") from err
