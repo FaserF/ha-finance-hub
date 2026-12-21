@@ -38,6 +38,7 @@ from .const import (
     CONF_SERVER,
     CONF_TAN_MEDIUM,
     CONNECTION_TYPE_ENABLE_BANKING,
+    CONNECTION_TYPE_TR_NATIVE,
     DEFAULT_PRODUCT_ID,
     DOMAIN,
 )
@@ -83,9 +84,29 @@ class FinTSRepairFlow(RepairsFlow):
             ir.async_delete_issue(self.hass, DOMAIN, self._issue_id)
             return self.async_abort(reason="entry_not_found")
 
-        if entry.data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_ENABLE_BANKING:
+        ctype = entry.data.get(CONF_CONNECTION_TYPE)
+        if ctype == CONNECTION_TYPE_ENABLE_BANKING:
             return await self.async_step_renew_psd2(user_input)
+        if ctype == CONNECTION_TYPE_TR_NATIVE:
+            return await self.async_step_renew_traderepublic(user_input)
         return await self.async_step_renew_fints(user_input)
+
+    async def async_step_renew_traderepublic(
+        self, user_input: dict[str, Any] | None = None
+    ) -> data_entry_flow.FlowResult:
+        """Trigger Trade Republic native re-authentication directly from Repairs."""
+        entry = self._get_entry()
+        if entry is None:
+            return self.async_abort(reason="entry_not_found")
+        if user_input is not None:
+            ir.async_delete_issue(self.hass, DOMAIN, self._issue_id)
+            entry.async_start_reauth(self.hass)
+            return self.async_create_entry(title="", data={})
+        return self.async_show_form(
+            step_id="renew_traderepublic",
+            data_schema=vol.Schema({}),
+            description_placeholders={"bank": str(entry.title or "Trade Republic")},
+        )
 
     async def async_step_renew_psd2(
         self, user_input: dict[str, Any] | None = None

@@ -9,6 +9,7 @@ import {
 } from "../charts";
 import { tr } from "../i18n";
 import { fmtEur, fmtPct, fmtRangeLabel, getGreeting } from "../utils/format";
+import { _rangeDays } from "./moneymanager";
 import type { MoreSubTab, PanelViewContext, TabId } from "./types";
 
 export function renderOverviewView(ctx: PanelViewContext): TemplateResult {
@@ -69,12 +70,20 @@ export function renderOverviewView(ctx: PanelViewContext): TemplateResult {
   const deltaPct = firstVal > 0 ? (delta / firstVal) * 100 : 0;
   const rangeDisp = fmtRangeLabel(ctx.range, lang);
 
-  // Use consistent 30D cashflow KPIs from backend (fixes savings rate mismatch)
+  // Range-reactive cashflow KPIs from backend (falls back to 30D)
   const a = snap.analytics;
-  const inc30 = Number(a?.income_30d ?? a?.monthly_income ?? 0);
-  const exp30 = Number(a?.expenses_30d ?? a?.monthly_expenses ?? 0);
-  const net30 = Number(a?.net_cashflow_30d ?? a?.monthly_balance ?? inc30 - exp30);
-  const sav30 = Number(a?.savings_rate_30d ?? a?.monthly_savings_rate ?? (inc30 > 0 ? ((inc30 - exp30) / inc30) * 100 : 0));
+  const cfRange = (a as any)?.cashflow_by_range?.[ctx.range];
+  const incRange = Number(cfRange?.income ?? a?.income_30d ?? a?.monthly_income ?? 0);
+  const expRange = Number(cfRange?.expenses ?? a?.expenses_30d ?? a?.monthly_expenses ?? 0);
+  const netRange = Number(cfRange?.net ?? a?.net_cashflow_30d ?? a?.monthly_balance ?? incRange - expRange);
+  const savRange = Number(
+    cfRange?.savings_rate ?? a?.savings_rate_30d ?? a?.monthly_savings_rate ?? (incRange > 0 ? ((incRange - expRange) / incRange) * 100 : 0),
+  );
+  const infRate = Number(p?.inflation_rate ?? 0);
+  const availDays = ctx.availableHistoryDays();
+  const rangeDays = _rangeDays(ctx.range, availDays);
+  const realAdjVal = infRate > 0 ? netWorthVal / Math.pow(1 + infRate / 100, rangeDays / 365) : netWorthVal;
+  const infDragPct = netWorthVal > 0 ? ((realAdjVal - netWorthVal) / netWorthVal) * 100 : 0;
 
   const risk = snap.xray?.performance ?? snap.xray?.performance_risk;
   const byBroker = Object.entries(p?.by_broker || {})
@@ -102,7 +111,6 @@ export function renderOverviewView(ctx: PanelViewContext): TemplateResult {
       : tr(lang, "status_all_live");
 
   const briefing = snap.personal_briefing ?? [];
-  const availDays = ctx.availableHistoryDays();
 
   return html`
     <div class="ha-greeting-bar">
@@ -142,8 +150,8 @@ export function renderOverviewView(ctx: PanelViewContext): TemplateResult {
             <span class="pill ${delta < 0 ? "neg" : "pos"} privacy-val">
               ${delta >= 0 ? "+" : ""}${fmtEur(delta, 2, locale)} (${fmtPct(deltaPct, true, locale)}) · ${rangeDisp}
             </span>
-            ${!isFiltered && p?.inflation_adjusted_net_worth
-              ? html`<span class="pill privacy-val">${tr(lang, "real_adj")}: ${fmtEur(p.inflation_adjusted_net_worth, 0, locale)} ${infoTip(tr(lang, "real_adj_tip"))}</span>`
+            ${netWorthVal > 0 && infRate > 0
+              ? html`<span class="pill privacy-val">${tr(lang, "real_adj")} (${rangeDisp}, ${fmtPct(infDragPct, true, locale)}): ${fmtEur(realAdjVal, 0, locale)} ${infoTip(tr(lang, "real_adj_tip"))}</span>`
               : nothing}
           </div>
         </div>
@@ -201,22 +209,22 @@ export function renderOverviewView(ctx: PanelViewContext): TemplateResult {
         onClick: () => ctx.setTab("banking"),
       })}
       ${renderBentoKpiCard({
-        label: `${tr(lang, "cashflow_short")} (${fmtRangeLabel("30D", lang)})`,
-        value: fmtEur(net30, 0, locale),
-        delta: `${sav30.toFixed(1).replace(".", locale.startsWith("de") ? "," : ".")}% ${tr(lang, "saved_suffix")}`,
-        deltaTone: net30 < 0 ? "neg" : "pos",
-        sub: `+${fmtEur(inc30, 0, locale)} · -${fmtEur(exp30, 0, locale)}`,
+        label: `${tr(lang, "cashflow_short")} (${rangeDisp})`,
+        value: fmtEur(netRange, 0, locale),
+        delta: `${savRange.toFixed(1).replace(".", locale.startsWith("de") ? "," : ".")}% ${tr(lang, "saved_suffix")}`,
+        deltaTone: netRange < 0 ? "neg" : "pos",
+        sub: `+${fmtEur(incRange, 0, locale)} · -${fmtEur(expRange, 0, locale)}`,
         sparkline: nwSpark,
         privacy: true,
         onClick: () => ctx.setTab("cashflow"),
       })}
       ${renderBentoKpiCard({
-        label: tr(lang, "return_vol"),
-        value: risk?.twror_pct != null ? fmtPct(risk.twror_pct, true, locale) : fmtPct(deltaPct, true, locale),
+        label: `${tr(lang, "return_vol")} (${rangeDisp})`,
+        value: slice.length >= 2 ? fmtPct(deltaPct, true, locale) : risk?.twror_pct != null ? fmtPct(risk.twror_pct, true, locale) : fmtPct(0, true, locale),
         delta: risk?.volatility_1y_pct != null
-          ? `Vol ${risk.volatility_1y_pct.toFixed(1).replace(".", locale.startsWith("de") ? "," : ".")}%`
+          ? `1Y Vol ${risk.volatility_1y_pct.toFixed(1).replace(".", locale.startsWith("de") ? "," : ".")}%`
           : undefined,
-        deltaTone: (risk?.twror_pct ?? deltaPct) >= 0 ? "pos" : "neg",
+        deltaTone: (slice.length >= 2 ? deltaPct : (risk?.twror_pct ?? 0)) >= 0 ? "pos" : "neg",
         sub: risk?.cagr_pct != null ? `CAGR: ${fmtPct(risk.cagr_pct, true, locale)}` : tr(lang, "positions_twror"),
         sparkline: nwSpark,
         onClick: () => ctx.setTab("portfolio"),

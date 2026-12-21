@@ -11,6 +11,7 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import (
     DataUpdateCoordinator,
     UpdateFailed,
@@ -81,6 +82,28 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     self._last_success = datetime.fromisoformat(cache["last_success"])
                 except ValueError, TypeError:
                     self._last_success = None
+
+    def _create_tr_reauth_repair_issue(self) -> None:
+        """Create a fixable HA Repair issue when the native TR session expires."""
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            f"auth_renewal_required_{self.config_entry.entry_id}",
+            is_fixable=True,
+            is_persistent=True,
+            severity=ir.IssueSeverity.ERROR,
+            data={"entry_id": self.config_entry.entry_id},
+            translation_key="auth_renewal_required",
+            translation_placeholders={
+                "bank": str(self.config_entry.title or "Trade Republic"),
+            },
+        )
+
+    def _clear_tr_reauth_repair_issue(self) -> None:
+        """Clear the TR auth renewal repair issue after successful live authentication."""
+        ir.async_delete_issue(
+            self.hass, DOMAIN, f"auth_renewal_required_{self.config_entry.entry_id}"
+        )
 
     def _try_psd2_fallback(self) -> dict[str, Any] | None:
         """Synthesize portfolio data from a paired Trade Republic PSD2 (Enable Banking) entry."""
@@ -305,6 +328,7 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self._has_fetched_live = True
                 self._reauth_notified = False
                 self._failed_token = None
+                self._clear_tr_reauth_repair_issue()
                 data["last_success"] = self._last_success.isoformat()
                 await self.store.async_save(data)
                 return data
@@ -358,6 +382,7 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                             data["last_success"] = self._last_success.isoformat()
                             await self.store.async_save(data)
                             return data
+                self._create_tr_reauth_repair_issue()
                 if (psd2_data := self._try_psd2_fallback()) is not None:
                     _LOGGER.info(
                         "Trade Republic native session expired (%s); using PSD2 (Enable Banking) fallback.",
@@ -389,6 +414,7 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     "Trade Republic authentication failed. Please re-authenticate."
                 ) from err
             except OTPRequiredError as err:
+                self._create_tr_reauth_repair_issue()
                 if (psd2_data := self._try_psd2_fallback()) is not None:
                     _LOGGER.info(
                         "Trade Republic native session expired (%s); using PSD2 (Enable Banking) fallback.",

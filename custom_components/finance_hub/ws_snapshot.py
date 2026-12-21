@@ -45,6 +45,17 @@ def _jwt_ttl(tok: str | None) -> int | None:
         return None
 
 
+def _downsample_snapshots(
+    snaps: list[dict[str, Any]], max_points: int = 400
+) -> list[dict[str, Any]]:
+    """Keep first, last, and evenly spaced snapshots so MAX charts remain fast."""
+    if len(snaps) <= max_points:
+        return snaps
+    step = (len(snaps) - 1) / (max_points - 1)
+    idxs = sorted({round(i * step) for i in range(max_points - 1)} | {len(snaps) - 1})
+    return [snaps[i] for i in idxs]
+
+
 def build_copilot_snapshot(hass: HomeAssistant, hub: Any) -> dict[str, Any]:
     """Assemble the full finance_hub/copilot_snapshot payload."""
     domain_data = hass.data.get(DOMAIN, {})
@@ -207,7 +218,7 @@ def build_copilot_snapshot(hass: HomeAssistant, hub: Any) -> dict[str, Any]:
                 }
             )
 
-    snapshots = hub.history_store.get_recent_snapshots(3650)
+    snapshots = _downsample_snapshots(hub.history_store.get_recent_snapshots(3650), 400)
     all_raw_txs = data.get("transactions") or hub.history_store.get_all_transactions()
     own_ibans = set(data.get("own_ibans") or [])
     own_names = set(data.get("own_names") or [])
@@ -219,50 +230,64 @@ def build_copilot_snapshot(hass: HomeAssistant, hub: Any) -> dict[str, Any]:
         custom_rules=custom_rules,
     )
     now_utc = datetime.now(UTC)
-    range_cutoffs = {
-        "1D": (now_utc - timedelta(days=1)).strftime("%Y-%m-%d"),
-        "7D": (now_utc - timedelta(days=7)).strftime("%Y-%m-%d"),
-        "30D": (now_utc - timedelta(days=30)).strftime("%Y-%m-%d"),
-        "90D": (now_utc - timedelta(days=90)).strftime("%Y-%m-%d"),
-        "YTD": f"{now_utc.year}-01-01",
-        "1Y": (now_utc - timedelta(days=365)).strftime("%Y-%m-%d"),
-        "MAX": "",
-    }
-    analytics_payload = dict(data.get("analytics") or {})
-    enriched_all = enrich_transactions(
-        all_raw_txs,
-        own_ibans=own_ibans,
-        own_names=own_names,
-        custom_rules=custom_rules,
+    cache_key = (
+        len(all_raw_txs),
+        str(all_raw_txs[0].get("id") or "") if all_raw_txs else "",
+        len(custom_rules),
+        now_utc.strftime("%Y-%m-%d"),
     )
-    cashflow_by_range: dict[str, dict[str, float]] = {}
-    for r_key, cutoff in range_cutoffs.items():
-        inc = 0.0
-        exp = 0.0
-        for t in enriched_all:
-            if t.get("is_internal"):
-                continue
-            if cutoff and str(t.get("date") or "") < cutoff:
-                continue
-            amt = float(t.get("amount") or 0.0)
-            if amt > 0:
-                inc += amt
-            elif amt < 0:
-                exp += abs(amt)
-        if inc == 0.0 and exp == 0.0 and r_key in ("1Y", "MAX", "YTD"):
-            m_cutoff = cutoff[:7] if cutoff else ""
-            for m in analytics_payload.get("monthly_series") or []:
-                ym = str(m.get("month") or "")
-                if not m_cutoff or ym >= m_cutoff:
-                    inc += float(m.get("income") or 0.0)
-                    exp += float(m.get("expenses") or 0.0)
-        sav_pct = ((inc - exp) / inc * 100.0) if inc > 0 else 0.0
-        cashflow_by_range[r_key] = {
-            "income": round(inc, 2),
-            "expenses": round(exp, 2),
-            "net": round(inc - exp, 2),
-            "savings_rate": round(sav_pct, 1),
+    cached_cf = getattr(hub, "_snapshot_cf_cache", None)
+    analytics_payload = dict(data.get("analytics") or {})
+    if isinstance(cached_cf, tuple) and len(cached_cf) == 2 and cached_cf[0] == cache_key:
+        cashflow_by_range = cached_cf[1]
+    else:
+        range_cutoffs = {
+            "1D": (now_utc - timedelta(days=1)).strftime("%Y-%m-%d"),
+            "7D": (now_utc - timedelta(days=7)).strftime("%Y-%m-%d"),
+            "30D": (now_utc - timedelta(days=30)).strftime("%Y-%m-%d"),
+            "90D": (now_utc - timedelta(days=90)).strftime("%Y-%m-%d"),
+            "YTD": f"{now_utc.year}-01-01",
+            "1Y": (now_utc - timedelta(days=365)).strftime("%Y-%m-%d"),
+            "MAX": "",
         }
+        enriched_all = enrich_transactions(
+            all_raw_txs,
+            own_ibans=own_ibans,
+            own_names=own_names,
+            custom_rules=custom_rules,
+        )
+        cashflow_by_range = {}
+        for r_key, cutoff in range_cutoffs.items():
+            inc = 0.0
+            exp = 0.0
+            for t in enriched_all:
+                if t.get("is_internal"):
+                    continue
+                if cutoff and str(t.get("date") or "") < cutoff:
+                    continue
+                amt = float(t.get("amount") or 0.0)
+                if amt > 0:
+                    inc += amt
+                elif amt < 0:
+                    exp += abs(amt)
+            if inc == 0.0 and exp == 0.0 and r_key in ("1Y", "MAX", "YTD"):
+                m_cutoff = cutoff[:7] if cutoff else ""
+                for m in analytics_payload.get("monthly_series") or []:
+                    ym = str(m.get("month") or "")
+                    if not m_cutoff or ym >= m_cutoff:
+                        inc += float(m.get("income") or 0.0)
+                        exp += float(m.get("expenses") or 0.0)
+            sav_pct = ((inc - exp) / inc * 100.0) if inc > 0 else 0.0
+            cashflow_by_range[r_key] = {
+                "income": round(inc, 2),
+                "expenses": round(exp, 2),
+                "net": round(inc - exp, 2),
+                "savings_rate": round(sav_pct, 1),
+            }
+        try:
+            hub._snapshot_cf_cache = (cache_key, cashflow_by_range)
+        except AttributeError:
+            pass
     analytics_payload["cashflow_by_range"] = cashflow_by_range
     manual_accounts = [
         {**acc, "iban": mask_iban(acc.get("iban")) if acc.get("iban") else ""}

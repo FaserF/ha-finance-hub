@@ -296,6 +296,10 @@
               "pin": "PIN",
               "tan_medium": "TAN-Medium (optional)"
             }
+          },
+          "renew_traderepublic": {
+            "title": "Trade Republic neu anmelden ({bank})",
+            "description": "Deine Trade Republic Sitzung für {bank} ist abgelaufen (HTTP 401). Klicke auf Absenden, um die erneute Anmeldung zu starten."
           }
         },
         "error": {

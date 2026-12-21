@@ -296,6 +296,10 @@
               "pin": "PIN",
               "tan_medium": "TAN Medium (optional)"
             }
+          },
+          "renew_traderepublic": {
+            "title": "Re-authenticate Trade Republic ({bank})",
+            "description": "Your Trade Republic session for {bank} has expired (HTTP 401). Click Submit to start the re-authentication flow."
           }
         },
         "error": {
