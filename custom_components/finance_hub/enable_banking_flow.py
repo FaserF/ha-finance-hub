@@ -88,7 +88,7 @@ def _validate_pem_private_key(pem_text: str) -> bool:
     try:
         load_pem_private_key(pem_text.strip().encode("utf-8"), password=None)
         return True
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         return False
 
 

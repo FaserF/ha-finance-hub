@@ -363,7 +363,7 @@ class FinTSClient:
                             tx_list = [
                                 normalize_fints_tx(tx, currency) for tx in cc_txs
                             ]
-                    except (FinTSUnsupportedOperation, Exception):
+                    except FinTSUnsupportedOperation, Exception:
                         pass
 
             # Sort transactions descending by date
@@ -387,7 +387,7 @@ class FinTSClient:
                 FinTSSCARequiredError,
             ):
                 raise
-            except (FinTSUnsupportedOperation, Exception):
+            except FinTSUnsupportedOperation, Exception:
                 pass
 
             account_key = iban or account_number

@@ -143,7 +143,9 @@ class ProviderCacheManager:
                 )
                 return data
             reason = (
-                "offline_lkg_cache" if self._is_fresh(cached, now) else "stale_lkg_cache"
+                "offline_lkg_cache"
+                if self._is_fresh(cached, now)
+                else "stale_lkg_cache"
             )
             self._set_health(
                 label, "offline_lkg", last_sync=cached_ts, age_hours=age, reason=reason
@@ -305,7 +307,9 @@ class ProviderCacheManager:
             accounts.extend(copy.deepcopy(cached.get("accounts") or []))
             positions.extend(copy.deepcopy(cached.get("positions") or []))
             reason = (
-                "startup_lkg_cache" if self._is_fresh(cached, now) else "stale_lkg_cache"
+                "startup_lkg_cache"
+                if self._is_fresh(cached, now)
+                else "stale_lkg_cache"
             )
             self._set_health(
                 b_key.replace("_", " ").title(),
@@ -391,7 +395,9 @@ def repair_corrupted_snapshots(
     if len(snapshots) < 3:
         return 0
     quarantine_q = (
-        (store_data or {}).get("quarantine_queue") if isinstance(store_data, dict) else {}
+        (store_data or {}).get("quarantine_queue")
+        if isinstance(store_data, dict)
+        else {}
     )
     keys = sorted(snapshots.keys())
     repaired = 0

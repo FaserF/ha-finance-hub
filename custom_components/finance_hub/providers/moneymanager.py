@@ -46,7 +46,7 @@ def safe_float(val: Any) -> float | None:
         return None
     try:
         return round(float(str(val).replace(",", "").strip()), 2)
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         return None
 
 
@@ -273,7 +273,7 @@ class MoneyManagerApiClient:
                             "moneyBook/getSummaryDataByPeriod",
                             params={"startDate": s, "endDate": e, "mbid": mbid},
                         )
-                    except (MoneyManagerConnectionError, MoneyManagerResponseError):
+                    except MoneyManagerConnectionError, MoneyManagerResponseError:
                         return {}
 
                 (
@@ -355,7 +355,7 @@ class MoneyManagerApiClient:
         asset_chart_data: dict[str, Any] = {}
         try:
             asset_chart_data = await self.request("moneyBook/getEachAssetChartData")
-        except (MoneyManagerConnectionError, MoneyManagerResponseError):
+        except MoneyManagerConnectionError, MoneyManagerResponseError:
             pass
 
         transactions: list[dict[str, Any]] = []

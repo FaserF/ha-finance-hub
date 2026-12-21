@@ -69,7 +69,7 @@ def _load_universal_rules() -> tuple[
             custom_raw = json.loads(custom_path.read_text(encoding="utf-8"))
             if isinstance(custom_raw, dict):
                 _merge_rule_dict(internal_list, cats_map, mm_map, custom_raw)
-        except (OSError, ValueError):
+        except OSError, ValueError:
             pass
     cats = [(cat, tuple(kws)) for cat, kws in cats_map.items()]
     return tuple(internal_list), cats, mm_map
@@ -347,7 +347,13 @@ def compute_auto_budgets(
         if bool(tx.get("is_internal")) or is_internal_transfer(tx, ibans, own_names):
             continue
         cat = categorize_transaction(tx, custom_rules)
-        if cat in ("Internal", "Investments", "Salary", "Side Income & Sales", "Other Income"):
+        if cat in (
+            "Internal",
+            "Investments",
+            "Salary",
+            "Side Income & Sales",
+            "Other Income",
+        ):
             continue
         per_cat_month[cat][ym] += abs(amt)
 

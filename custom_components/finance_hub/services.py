@@ -771,7 +771,12 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         hub.history_store.data["exclusions"] = ex_list
         await hub.history_store.async_save()
         await hub.async_recompute()
-        return {"ok": True, "item_type": item_type, "item_id": item_id, "action": action}
+        return {
+            "ok": True,
+            "item_type": item_type,
+            "item_id": item_id,
+            "action": action,
+        }
 
     async def async_handle_review_quarantine(call: ServiceCall) -> dict[str, Any]:
         hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
@@ -789,7 +794,9 @@ async def async_setup_services(hass: HomeAssistant) -> None:
             date_key = item_id.split(":", 1)[-1]
             orig = entry.get("original")
             if isinstance(orig, dict):
-                hub.history_store.data.setdefault("snapshots", {})[date_key] = dict(orig)
+                hub.history_store.data.setdefault("snapshots", {})[date_key] = dict(
+                    orig
+                )
             entry["status"] = "restored"
         else:
             entry["status"] = "approved"
@@ -853,9 +860,7 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         schema=vol.Schema(
             {
                 vol.Required("item_id"): cv.string,
-                vol.Required("decision"): vol.In(
-                    ["keep_repaired", "restore_original"]
-                ),
+                vol.Required("decision"): vol.In(["keep_repaired", "restore_original"]),
             }
         ),
         supports_response=SupportsResponse.OPTIONAL,

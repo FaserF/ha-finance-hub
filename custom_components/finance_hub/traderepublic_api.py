@@ -383,7 +383,7 @@ class TradeRepublicAPIClient:
                                     )
                                 results["recent_transactions"] = txs
                                 has_timeline = True
-                        except (ValueError, KeyError, TypeError):
+                        except ValueError, KeyError, TypeError:
                             continue
                     elif status == "E":
                         try:
@@ -480,7 +480,7 @@ class TradeRepublicAPIClient:
                                     )
                                     if extracted_price is not None:
                                         prices[pos["isin"]] = extracted_price
-                            except (ValueError, KeyError, TypeError, AttributeError):
+                            except ValueError, KeyError, TypeError, AttributeError:
                                 continue
 
             # Phase 3: Calculate totals
@@ -494,7 +494,7 @@ class TradeRepublicAPIClient:
                 try:
                     net_size = float(pos.get("netSize", 0.0))
                     average_buy_in = float(pos.get("averageBuyIn", 0.0))
-                except (ValueError, TypeError):
+                except ValueError, TypeError:
                     continue
 
                 pos_invested = net_size * average_buy_in
@@ -563,7 +563,7 @@ class TradeRepublicAPIClient:
                 await self._send(f"unsub {sub_id}")
 
             return results
-        except (InvalidAuthError, OTPRequiredError):
+        except InvalidAuthError, OTPRequiredError:
             raise
         except Exception as exc:
             _LOGGER.error("Failed to fetch Trade Republic portfolio data: %s", exc)

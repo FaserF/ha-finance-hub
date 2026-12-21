@@ -263,7 +263,9 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 ):
                     if kv_k in loaded and not self.history_store.data.get(kv_k):
                         self.history_store.data[kv_k] = loaded[kv_k]
-                if isinstance(loaded.get("exclusions"), list) and not self.history_store.data.get("exclusions"):
+                if isinstance(
+                    loaded.get("exclusions"), list
+                ) and not self.history_store.data.get("exclusions"):
                     self.history_store.data["exclusions"] = loaded["exclusions"]
 
         cache_mgr = ProviderCacheManager(self.history_store.data)
