@@ -209,7 +209,7 @@
           "mariadb_port": "MariaDB Port",
           "mariadb_database": "MariaDB Datenbank",
           "mariadb_user": "MariaDB Benutzername",
-          "mariadb_password": "MariaDB Passwort (leer lassen um bestehendes zu behalten)",
+          "REDACTED_SECRET_65676": "MariaDB Passwort (leer lassen um bestehendes zu behalten)",
           "retention_days": "Aufbewahrungsdauer Historie in Tagen (0 = unbegrenzt mit MariaDB)",
           "macro_scan_interval_days": "Aktualisierungsintervall Makrodaten & Zinsen in Tagen (Standard 7)",
           "destatis_api_token": "Destatis GENESIS API-Token oder Benutzer:Passwort (optional)",
