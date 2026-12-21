@@ -21,7 +21,7 @@ _FALLBACK_EUR_PATTERN = re.compile(
     re.IGNORECASE,
 )
 _REF_PATTERN = re.compile(
-    r"(?:rechnungs(?:nummer|nr\.?)|invoice\s*(?:no\.?|number|#)|bestell(?:nummer|nr\.?)|order\s*(?:no\.?|#))[:\s#]*((?=[A-Z0-9\-/]*\d)[A-Z0-9\-/]{4,32})",
+    r"(?:rechnungs[\s\-]?(?:nummer|nr\.?)|invoice\s*(?:no\.?|number|#)|bestell[\s\-]?(?:nummer|nr\.?)|order\s*(?:no\.?|#))[:\s#]*((?=[A-Z0-9\-/]*\d)[A-Z0-9\-/]{4,32})",
     re.IGNORECASE,
 )
 

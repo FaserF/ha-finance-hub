@@ -369,3 +369,25 @@ def test_rejects_date_as_amount_and_amount_only_false_match() -> None:
 
     stats_all = reconcile_invoices_with_history([gs_old], store, pending_max_age_days=0)
     assert stats_all["pending_created"] == 1
+
+
+def test_netcup_hyphenated_invoice_ref_extraction() -> None:
+    netcup_doc = {
+        "id": 223,
+        "title": "netcup Rechnung Domain fabiseitz.de",
+        "correspondent_name": "netcup GmbH",
+        "document_type_name": "Rechnung",
+        "created": "2025-12-21",
+        "content": (
+            "netcup GmbH\nDatum 21.12.2025\nKunden-Nr. 254218\n"
+            "Rechnungs-Nr. nc-4771469\n"
+            "Zwischensumme 1,32 EUR\nzzgl. 19% MwSt. 0,25 EUR\n"
+            "Rechnungsbetrag 1,57 EUR"
+        ),
+    }
+    meta = extract_invoice_metadata(netcup_doc, "https://docs.fabiseitz.de")
+    assert meta is not None
+    assert meta["merchant"] == "netcup GmbH"
+    assert meta["amount"] == -1.57
+    assert meta["date"] == "2025-12-21"
+    assert meta["invoice_ref"] == "nc-4771469"
