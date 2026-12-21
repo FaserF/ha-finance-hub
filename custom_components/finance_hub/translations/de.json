@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Bank oder Broker verbinden",
-        "description": "Gib deine **IBAN**, **8-stellige BLZ** oder einen **Bank-/Zahlungsdienst-/Broker-Namen** ein (z. B. `DE89 5001 0517...`, `PayPal`, `Klarna`, `ING`, `Trade Republic`, `Trading 212`, `Alpaca`, `Finanzfluss`, `Sparkasse`, `Revolut`) — oder wähle oben direkt aus.\n- **Auto-Fill:** IBAN & BLZ füllen Bankname, FinTS-HTTPS-Server-URL und Anmelde-Tipp automatisch aus.\n\nDokumentation: [Unterstützte Banken & Einrichtung]({docs_url})",
+        "description": "{start_banner}\n\nGib deine **IBAN**, **8-stellige BLZ** oder einen **Bank-/Zahlungsdienst-/Broker-Namen** ein (z. B. `DE89 5001 0517...`, `PayPal`, `Klarna`, `ING`, `Trade Republic`, `Trading 212`, `Alpaca`, `Finanzfluss`, `Sparkasse`, `Revolut`) — oder wähle oben direkt aus.\n- **Auto-Fill:** IBAN & BLZ füllen Bankname, FinTS-HTTPS-Server-URL und Anmelde-Tipp automatisch aus.\n\nDokumentation: [Unterstützte Banken & Einrichtung]({docs_url})",
         "data": {
           "bank_selection": "IBAN, BLZ, Bank oder Broker suchen"
         }
@@ -153,7 +153,7 @@
       },
       "privacy": {
         "title": "Datenverarbeitung & Datenschutz",
-        "description": "**{integration_name}** — Transparenz-Übersicht:\n\n- **Verarbeitete Daten:** {data_scope}\n- **Ziel:** {destination}\n- **Aktualisierung:** {frequency}\n- **Lokale Speicherung:** {storage}",
+        "description": "**{integration_name}** — Transparenz-Übersicht:\n\n- **Verarbeitete Daten:** {data_scope}\n- **Externe APIs / Datenquellen:** {external_apis}\n- **Ziel:** {destination}\n- **Aktualisierung:** {frequency}\n- **Lokale Speicherung:** {storage}",
         "data": {
           "privacy_accepted": "Ich habe die Datenverarbeitung verstanden und akzeptiere sie"
         }
@@ -172,16 +172,27 @@
       "invalid_pin": "PIN muss 4-6 Ziffern lang sein.",
       "invalid_code": "Ungültiger Bestätigungscode.",
       "approval_pending": "Anmeldung noch nicht in der Trade Republic App bestätigt.",
-      "privacy_required": "Bitte bestätige den Datenschutzhinweis, um fortzufahren."
+      "privacy_required": "Bitte bestätige den Datenschutzhinweis, um fortzufahren.",
+      "timeout": "Zeitüberschreitung bei der Verbindung. Bitte erneut versuchen.",
+      "invalid_url": "Ungültiges URL-Format.",
+      "no_results": "Keine passenden Ergebnisse gefunden. Bitte Suche anpassen."
     },
     "abort": {
       "already_configured": "Dieses Bankkonto bzw. dieser Benutzer ist bereits eingerichtet.",
       "reauth_successful": "Die erneute Authentifizierung war erfolgreich.",
       "missing_parameters": "Erforderliche Bankparameter für den YAML-Import fehlen.",
-      "invalid_auth": "Ungültige Zugangsdaten oder falsche PIN von der Bank abgewiesen."
+      "invalid_auth": "Ungültige Zugangsdaten oder falsche PIN von der Bank abgewiesen.",
+      "reconfigure_successful": "Konfiguration erfolgreich aktualisiert.",
+      "single_instance_allowed": "Es wird nur eine Instanz unterstützt.",
+      "unknown": "Ein unerwarteter Fehler ist aufgetreten."
     },
     "progress": {
-      "connecting": "Verbindung wird hergestellt und Konfiguration wird geprüft..."
+      "connecting": "Verbindung wird hergestellt und Konfiguration wird geprüft...",
+      "discovering": "Suche nach lokalen Diensten und Geräten...",
+      "searching": "Suche verfügbare Einträge...",
+      "validating": "Zugangsdaten werden geprüft und Metadaten geladen...",
+      "authenticating": "Authentifizierung läuft...",
+      "loading": "Optionen und Dienstfunktionen werden geladen..."
     }
   },
   "options": {
