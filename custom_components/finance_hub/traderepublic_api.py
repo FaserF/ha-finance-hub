@@ -7,13 +7,19 @@ WARNING: Under no circumstances should buy, sell, or order execution methods be 
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import json
 import logging
 import ssl
 from typing import Any
 
 import websockets
+
+from .traderepublic_parsers import (
+    apply_cash_payload,
+    build_mock_portfolio_data,
+    parse_ticker_price,
+    parse_timeline_items,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -191,40 +197,7 @@ class TradeRepublicAPIClient:
         import time
 
         if self.phone_number.startswith("+4912345"):
-            # Return high-fidelity mockup data for testing
-            rate = interest_rate if interest_rate is not None else 2.25
-            rate_factor = rate / 100.0 if rate > 1.0 else rate
-            cash = 1420.50
-            return {
-                "net_value": 15420.50,
-                "initial_depot_value": 14000.00,
-                "committed_cash": 0.00,
-                "available_cash": cash,
-                "invested_capital": 14000.00,
-                "total_profit": 1420.50,
-                "total_profit_percent": 10.15,
-                "exemption_total": 1000.00,
-                "exemption_used": 120.45,
-                "savings_plans_count": 3,
-                "holdings": [
-                    {"isin": "US88160R1014", "name": "Tesla Inc.", "value": 4500.0},
-                    {"isin": "US0378331005", "name": "Apple Inc.", "value": 9500.0},
-                ],
-                "card_status": "ACTIVE",
-                "card_saveback_earned": 14.50,
-                "card_saveback_limit": 15.00,
-                "recent_transactions": [
-                    {
-                        "title": "Tesla Inc. Dividend",
-                        "subtitle": "Payout",
-                        "amount": 25.00,
-                        "timestamp": 1700000000,
-                    }
-                ],
-                "interest_rate": rate_factor * 100.0,
-                "accrued_interest_daily": cash * (rate_factor / 365.0),
-                "accrued_interest_monthly_est": cash * (rate_factor / 12.0),
-            }
+            return build_mock_portfolio_data(interest_rate)
 
         if not self.session_token:
             raise InvalidAuthError("Session token missing, authenticate first")
@@ -304,46 +277,7 @@ class TradeRepublicAPIClient:
                                 portfolio_payload = payload
                                 has_portfolio = True
                             elif sub_id == sub_cash_id:
-                                target_obj = (
-                                    payload[0]
-                                    if isinstance(payload, list) and len(payload) > 0
-                                    else payload
-                                )
-                                if isinstance(target_obj, dict):
-                                    results["available_cash"] = float(
-                                        target_obj.get("amount")
-                                        or target_obj.get("availableCash")
-                                        or 0.0
-                                    )
-                                    api_rate = (
-                                        target_obj.get("interestRate")
-                                        or target_obj.get("rate")
-                                        or target_obj.get("interest")
-                                    )
-                                    if api_rate is not None:
-                                        with contextlib.suppress(ValueError, TypeError):
-                                            results["api_interest_rate"] = float(
-                                                api_rate
-                                            )
-
-                                    ex_total = (
-                                        target_obj.get("availableTaxExemption")
-                                        or target_obj.get("taxExemptionTotal")
-                                        or target_obj.get("taxExemption")
-                                        or target_obj.get("exemptionTotal")
-                                    )
-                                    if ex_total is not None:
-                                        with contextlib.suppress(ValueError, TypeError):
-                                            results["exemption_total"] = float(ex_total)
-
-                                    ex_used = (
-                                        target_obj.get("usedTaxExemption")
-                                        or target_obj.get("taxExemptionUsed")
-                                        or target_obj.get("exemptionUsed")
-                                    )
-                                    if ex_used is not None:
-                                        with contextlib.suppress(ValueError, TypeError):
-                                            results["exemption_used"] = float(ex_used)
+                                apply_cash_payload(results, payload)
                                 has_cash = True
                             elif sub_id == sub_savings_id:
                                 results["savings_plans_count"] = len(
@@ -362,26 +296,9 @@ class TradeRepublicAPIClient:
                                 )
                                 has_card = True
                             elif sub_id == sub_timeline_id:
-                                items = payload.get("items", [])
-                                txs = []
-                                for item in items[:5]:
-                                    title = item.get("title")
-                                    subtitle = item.get("subtitle")
-                                    amount_val = 0.0
-                                    amount_obj = item.get("amount")
-                                    if isinstance(amount_obj, dict):
-                                        amount_val = float(
-                                            amount_obj.get("value") or 0.0
-                                        )
-                                    txs.append(
-                                        {
-                                            "title": title,
-                                            "subtitle": subtitle,
-                                            "amount": amount_val,
-                                            "timestamp": item.get("timestamp"),
-                                        }
-                                    )
-                                results["recent_transactions"] = txs
+                                results["recent_transactions"] = parse_timeline_items(
+                                    payload
+                                )
                                 has_timeline = True
                         except ValueError, KeyError, TypeError:
                             continue
@@ -460,24 +377,7 @@ class TradeRepublicAPIClient:
                                 if sub_id in ticker_subs:
                                     pos = ticker_subs[sub_id]
 
-                                    def _parse_p(val: Any) -> float | None:
-                                        if isinstance(val, (int, float)):
-                                            return float(val)
-                                        if isinstance(val, dict):
-                                            p = val.get("price")
-                                            if p is not None:
-                                                with contextlib.suppress(
-                                                    ValueError, TypeError
-                                                ):
-                                                    return float(p)
-                                        return None
-
-                                    extracted_price = (
-                                        _parse_p(payload.get("last"))
-                                        or _parse_p(payload.get("bid"))
-                                        or _parse_p(payload.get("ask"))
-                                        or _parse_p(payload.get("price"))
-                                    )
+                                    extracted_price = parse_ticker_price(payload)
                                     if extracted_price is not None:
                                         prices[pos["isin"]] = extracted_price
                             except ValueError, KeyError, TypeError, AttributeError:

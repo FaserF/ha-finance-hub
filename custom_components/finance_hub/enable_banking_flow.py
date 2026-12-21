@@ -4,27 +4,13 @@ from __future__ import annotations
 
 import hmac
 import logging
-import re
 import secrets
 from typing import TYPE_CHECKING, Any
-from urllib.parse import parse_qs, urlparse
 
 import voluptuous as vol
-from cryptography.hazmat.primitives.serialization import load_pem_private_key
 from homeassistant import config_entries
 from homeassistant.components.file_upload import process_uploaded_file
 from homeassistant.exceptions import ConfigEntryAuthFailed
-from homeassistant.helpers.selector import (
-    FileSelector,
-    FileSelectorConfig,
-    SelectOptionDict,
-    SelectSelector,
-    SelectSelectorConfig,
-    SelectSelectorMode,
-    TextSelector,
-    TextSelectorConfig,
-    TextSelectorType,
-)
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from .const import (
@@ -40,56 +26,28 @@ from .const import (
     DOMAIN,
 )
 from .enable_banking import EnableBankingClient
-
-_LOGGER = logging.getLogger(__name__)
-DEFAULT_EB_REDIRECT_URL = "https://enablebanking.com/"
-_UUID_RE = re.compile(
-    r"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})",
-    re.IGNORECASE,
+from .enable_banking_helpers import (
+    DEFAULT_EB_REDIRECT_URL,
+    _extract_app_id_from_filename,
+    _extract_auth_code,
+    _extract_auth_code_and_state,
+    _is_safe_redirect_url,
+    _validate_pem_private_key,
+    build_aspsp_select_schema,
+    build_eb_credentials_schema,
 )
 
+_LOGGER = logging.getLogger(__name__)
 
-def _is_safe_redirect_url(url: str) -> bool:
-    """Allow https:// redirect URLs or local http://localhost / 127.0.0.1 callbacks."""
-    parsed = urlparse(url.strip())
-    if parsed.scheme == "https" and bool(parsed.netloc):
-        return True
-    if parsed.scheme == "http" and parsed.hostname in ("localhost", "127.0.0.1", "::1"):
-        return True
-    return False
-
-
-def _extract_auth_code_and_state(raw_input: str) -> tuple[str, str | None]:
-    """Extract OAuth authorization code and optional state from raw code or callback URL."""
-    val = raw_input.strip()
-    if "code=" in val:
-        parsed = urlparse(val)
-        qs = parse_qs(parsed.query)
-        code = qs["code"][0] if qs.get("code") else val
-        state = qs["state"][0] if qs.get("state") else None
-        return code, state
-    return val, None
-
-
-def _extract_auth_code(raw_input: str) -> str:
-    """Extract OAuth authorization code from raw code or full callback URL."""
-    code, _ = _extract_auth_code_and_state(raw_input)
-    return code
-
-
-def _extract_app_id_from_filename(filename: str) -> str:
-    """Extract Enable Banking UUID Application ID from an uploaded `<uuid>.pem` filename."""
-    match = _UUID_RE.search(filename or "")
-    return match.group(1) if match else ""
-
-
-def _validate_pem_private_key(pem_text: str) -> bool:
-    """Return True if pem_text is a valid unencrypted RSA/EC PEM private key."""
-    try:
-        load_pem_private_key(pem_text.strip().encode("utf-8"), password=None)
-        return True
-    except ValueError, TypeError:
-        return False
+__all__ = [
+    "DEFAULT_EB_REDIRECT_URL",
+    "EnableBankingFlowMixin",
+    "_extract_app_id_from_filename",
+    "_extract_auth_code",
+    "_extract_auth_code_and_state",
+    "_is_safe_redirect_url",
+    "_validate_pem_private_key",
+]
 
 
 class EnableBankingFlowMixin(config_entries.ConfigFlow if TYPE_CHECKING else object):
@@ -134,7 +92,6 @@ class EnableBankingFlowMixin(config_entries.ConfigFlow if TYPE_CHECKING else obj
                 and existing is not None
                 and user_input.get("reuse_existing_key", True)
             ):
-                # Reuse stored private key without ever sending it back to the browser
                 priv_key = str(existing.data.get(CONF_EB_PRIVATE_KEY) or "")
 
             country = str(user_input.get(CONF_EB_COUNTRY, "DE")).strip().upper()
@@ -211,7 +168,6 @@ class EnableBankingFlowMixin(config_entries.ConfigFlow if TYPE_CHECKING else obj
                         )
                         match_country = country
                         if match is None:
-                            # Universal fallback: query all European ASPSPs in one call
                             all_aspsps: list[dict[str, Any]] = []
                             try:
                                 all_aspsps = await probe.async_get_aspsps(None)
@@ -274,16 +230,10 @@ class EnableBankingFlowMixin(config_entries.ConfigFlow if TYPE_CHECKING else obj
                             self._eb_data[CONF_EB_COUNTRY] = match_country
                             self._eb_data["eb_psu_type"] = "personal"
                             return await self._async_prepare_eb_auth(errors)
-                        if match is None and any(
+                        if any(
                             "mock" in str(a.get("name", "")).lower()
                             for a in self._eb_aspsps
                         ):
-                            _LOGGER.warning(
-                                "Enable Banking app appears to be in Sandbox mode (found Mock ASPSP, %d entries). "
-                                "Create/switch to a Production app in Enable Banking Control Panel for '%s'.",
-                                len(self._eb_aspsps),
-                                preset_bank,
-                            )
                             errors["base"] = "sandbox_no_bank"
                         _LOGGER.warning(
                             "No Enable Banking ASPSP match found for '%s' in %s or global list (%d entries)",
@@ -326,23 +276,7 @@ class EnableBankingFlowMixin(config_entries.ConfigFlow if TYPE_CHECKING else obj
         has_existing: bool = False,
     ) -> vol.Schema:
         """Build Enable Banking credentials upload schema."""
-        fields: dict[Any, Any] = {}
-        if has_existing:
-            fields[vol.Optional("reuse_existing_key", default=True)] = bool
-        fields.update(
-            {
-                vol.Optional("eb_key_file"): FileSelector(
-                    FileSelectorConfig(accept=".pem,.key,application/x-pem-file")
-                ),
-                vol.Optional(CONF_EB_APP_ID, default=app_id): str,
-                vol.Optional(CONF_EB_PRIVATE_KEY): TextSelector(
-                    TextSelectorConfig(multiline=True, type=TextSelectorType.TEXT)
-                ),
-                vol.Optional(CONF_EB_COUNTRY, default=country): str,
-                vol.Optional(CONF_EB_REDIRECT_URL, default=redirect_url): str,
-            }
-        )
-        return vol.Schema(fields)
+        return build_eb_credentials_schema(app_id, country, redirect_url, has_existing)
 
     async def async_step_eb_select_bank(
         self, user_input: dict[str, Any] | None = None
@@ -370,77 +304,7 @@ class EnableBankingFlowMixin(config_entries.ConfigFlow if TYPE_CHECKING else obj
             )
             return await self._async_prepare_eb_auth(errors)
 
-        from .fints_banks import PSD2_ASPSP_NAMES
-
-        by_name: dict[str, str] = {}
-        name_counts: dict[str, int] = {}
-        for a in self._eb_aspsps:
-            n = str(a.get("name") or "").strip()
-            if n:
-                name_counts[n] = name_counts.get(n, 0) + 1
-        for a in self._eb_aspsps:
-            name = str(a.get("name") or "").strip()
-            if not name:
-                continue
-            cc = str(
-                a.get("country") or self._eb_data.get(CONF_EB_COUNTRY) or ""
-            ).upper()
-            bic = str(a.get("bic") or "")
-            key = f"{name} ({cc})" if name_counts.get(name, 0) > 1 and cc else name
-            parts = [p for p in (cc, bic) if p]
-            by_name[key] = f"{name} ({' · '.join(parts)})" if parts else name
-
-        # Only add preset fallback if the live API returned zero entries
-        if not by_name:
-            for preset_name in PSD2_ASPSP_NAMES.values():
-                if preset_name:
-                    by_name[preset_name] = preset_name
-
-        options = [
-            SelectOptionDict(value=k, label=by_name[k])
-            for k in sorted(by_name, key=lambda s: by_name[s].lower())
-        ]
-        target_name = str(
-            self._eb_data.get(CONF_EB_ASPSP_NAME)
-            or getattr(self, "_eb_preset_bank", "")
-            or ""
-        ).lower()
-        selected_default = next(
-            (k for k in options if target_name and target_name in k["value"].lower()),
-            None,
-        )
-        field_key = (
-            vol.Required(CONF_EB_ASPSP_NAME, default=selected_default["value"])
-            if selected_default is not None
-            else vol.Required(CONF_EB_ASPSP_NAME)
-        )
-        schema = vol.Schema(
-            {
-                field_key: SelectSelector(
-                    SelectSelectorConfig(
-                        options=options,
-                        mode=SelectSelectorMode.DROPDOWN,
-                        custom_value=True,
-                    )
-                ),
-                vol.Optional("eb_psu_type", default="personal"): SelectSelector(
-                    SelectSelectorConfig(
-                        options=[
-                            SelectOptionDict(
-                                value="personal", label="Personal Account"
-                            ),
-                            SelectOptionDict(
-                                value="business", label="Business Account"
-                            ),
-                        ],
-                        mode=SelectSelectorMode.DROPDOWN,
-                    )
-                ),
-            }
-        )
-        return self.async_show_form(
-            step_id="eb_select_bank", data_schema=schema, errors=errors
-        )
+        return await self.async_step_eb_select_bank_form(errors)
 
     async def _async_prepare_eb_auth(
         self, errors: dict[str, str]
@@ -483,73 +347,10 @@ class EnableBankingFlowMixin(config_entries.ConfigFlow if TYPE_CHECKING else obj
         self, errors: dict[str, str]
     ) -> config_entries.ConfigFlowResult:
         """Render the sorted PSD2 bank selector form with error feedback."""
-        from .fints_banks import PSD2_ASPSP_NAMES
-
-        by_name: dict[str, str] = {}
-        name_counts: dict[str, int] = {}
-        for a in self._eb_aspsps:
-            n = str(a.get("name") or "").strip()
-            if n:
-                name_counts[n] = name_counts.get(n, 0) + 1
-        for a in self._eb_aspsps:
-            name = str(a.get("name") or "").strip()
-            if not name:
-                continue
-            cc = str(
-                a.get("country") or self._eb_data.get(CONF_EB_COUNTRY) or ""
-            ).upper()
-            bic = str(a.get("bic") or "")
-            key = f"{name} ({cc})" if name_counts.get(name, 0) > 1 and cc else name
-            parts = [p for p in (cc, bic) if p]
-            by_name[key] = f"{name} ({' · '.join(parts)})" if parts else name
-
-        # Only add preset fallback if the live API returned zero entries
-        if not by_name:
-            for preset_name in PSD2_ASPSP_NAMES.values():
-                if preset_name:
-                    by_name[preset_name] = preset_name
-
-        options = [
-            SelectOptionDict(value=k, label=by_name[k])
-            for k in sorted(by_name, key=lambda s: by_name[s].lower())
-        ]
-        target_name = str(
-            self._eb_data.get(CONF_EB_ASPSP_NAME)
-            or getattr(self, "_eb_preset_bank", "")
-            or ""
-        ).lower()
-        selected_default = next(
-            (k for k in options if target_name and target_name in k["value"].lower()),
-            None,
-        )
-        field_key = (
-            vol.Required(CONF_EB_ASPSP_NAME, default=selected_default["value"])
-            if selected_default is not None
-            else vol.Required(CONF_EB_ASPSP_NAME)
-        )
-        schema = vol.Schema(
-            {
-                field_key: SelectSelector(
-                    SelectSelectorConfig(
-                        options=options,
-                        mode=SelectSelectorMode.DROPDOWN,
-                        custom_value=True,
-                    )
-                ),
-                vol.Optional("eb_psu_type", default="personal"): SelectSelector(
-                    SelectSelectorConfig(
-                        options=[
-                            SelectOptionDict(
-                                value="personal", label="Personal Account"
-                            ),
-                            SelectOptionDict(
-                                value="business", label="Business Account"
-                            ),
-                        ],
-                        mode=SelectSelectorMode.DROPDOWN,
-                    )
-                ),
-            }
+        schema = build_aspsp_select_schema(
+            self._eb_aspsps,
+            self._eb_data,
+            getattr(self, "_eb_preset_bank", ""),
         )
         return self.async_show_form(
             step_id="eb_select_bank", data_schema=schema, errors=errors

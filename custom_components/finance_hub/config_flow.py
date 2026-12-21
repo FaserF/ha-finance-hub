@@ -12,9 +12,6 @@ from homeassistant.core import callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.selector import (
     SelectOptionDict,
-    SelectSelector,
-    SelectSelectorConfig,
-    SelectSelectorMode,
     TextSelector,
     TextSelectorConfig,
     TextSelectorType,
@@ -23,9 +20,14 @@ from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from .client import FinTSClient
 from .config_flow_base import BaseConfigFlow
+from .config_flow_fints import (
+    build_bank_selection_schema,
+    build_fints_setup_schema,
+    build_user_bank_catalog,
+    parse_fints_import_fields,
+)
 from .const import (
     CONF_BANK_CODE,
-    CONF_BLZ,
     CONF_CONNECTION_TYPE,
     CONF_CUSTOMER_ID,
     CONF_LOGIN,
@@ -116,73 +118,9 @@ class FinTSConfigFlow(
     ) -> config_entries.ConfigFlowResult:
         """Single-step universal search box: type an IBAN, BLZ, or bank/broker name."""
         bank_map = await async_get_fints_bank_map(self.hass)
-        psd2_map = {p.key: p for p in PSD2_BANK_PRESETS}
-        broker_quick_picks = [
-            SelectOptionDict(
-                value="psd2_traderepublic",
-                label="⭐ Trade Republic (Native API / Depot & Cash)",
-            ),
-            SelectOptionDict(
-                value="native_trading212",
-                label="⭐ Trading 212 (Native API / Depot & Pies)",
-            ),
-            SelectOptionDict(
-                value="native_alpaca",
-                label="⭐ Alpaca Markets (Native API / Paper & Live)",
-            ),
-            SelectOptionDict(
-                value="native_finanzfluss",
-                label="⭐ Finanzfluss Copilot (Multi-Bank Aggregator)",
-            ),
-            SelectOptionDict(
-                value="native_moneymanager",
-                label="⭐ MoneyManager (PC Manager / Cash & Ledger)",
-            ),
-        ]
-        popular_keys = (
-            "ing",
-            "dkb",
-            "sparkasse",
-            "volksbank",
-            "commerzbank",
-            "deutsche_bank",
-            "postbank",
-            "consorsbank",
-            "psd2_revolut",
-            "psd2_n26",
-            "psd2_c24",
+        psd2_map, regular_banks, all_opts = build_user_bank_catalog(
+            bank_map, list(PSD2_BANK_PRESETS)
         )
-        regular_banks = sorted(
-            [
-                *[p for k, p in bank_map.items() if k != "manual"],
-                *[
-                    p
-                    for p in PSD2_BANK_PRESETS
-                    if p.key not in ("psd2_other", "psd2_traderepublic")
-                ],
-            ],
-            key=lambda p: p.label.lower(),
-        )
-        popular_opts: list[SelectOptionDict] = list(broker_quick_picks)
-        seen_keys = {o["value"] for o in popular_opts}
-        for pk in popular_keys:
-            preset_obj = bank_map.get(pk) or psd2_map.get(pk)
-            if preset_obj is not None and pk not in seen_keys:
-                popular_opts.append(
-                    SelectOptionDict(value=pk, label=f"⭐ {preset_obj.label}")
-                )
-                seen_keys.add(pk)
-        remaining_opts = [
-            SelectOptionDict(value=p.key, label=p.label)
-            for p in regular_banks
-            if p.key not in seen_keys
-        ]
-        all_opts = [
-            *popular_opts,
-            *remaining_opts,
-            SelectOptionDict(value="psd2_other", label=psd2_map["psd2_other"].label),
-            SelectOptionDict(value="manual", label=bank_map["manual"].label),
-        ]
 
         if user_input is not None:
             key = str(user_input.get("bank_selection", "")).strip()
@@ -272,19 +210,8 @@ class FinTSConfigFlow(
             ]
             return self.async_show_form(
                 step_id="user",
-                data_schema=vol.Schema(
-                    {
-                        vol.Required(
-                            "bank_selection",
-                            default=matches[0].key if matches else "manual",
-                        ): SelectSelector(
-                            SelectSelectorConfig(
-                                options=back_opts,
-                                mode=SelectSelectorMode.DROPDOWN,
-                                custom_value=True,
-                            )
-                        )
-                    }
+                data_schema=build_bank_selection_schema(
+                    back_opts, matches[0].key if matches else "manual"
                 ),
                 errors={"base": "no_bank_found"} if not matches else {},
                 description_placeholders={
@@ -292,20 +219,9 @@ class FinTSConfigFlow(
                 },
             )
 
-        schema = vol.Schema(
-            {
-                vol.Required("bank_selection", default="ing"): SelectSelector(
-                    SelectSelectorConfig(
-                        options=all_opts,
-                        mode=SelectSelectorMode.DROPDOWN,
-                        custom_value=True,
-                    )
-                )
-            }
-        )
         return self.async_show_form(
             step_id="user",
-            data_schema=schema,
+            data_schema=build_bank_selection_schema(all_opts, "ing"),
             description_placeholders={
                 "docs_url": "https://github.com/FaserF/ha-finance-hub#-supported-providers"
             },
@@ -391,33 +307,11 @@ class FinTSConfigFlow(
                         },
                     )
 
-        auto_filled = bool(self._fints_preset_blz and self._fints_preset_server)
-        fields: dict[Any, Any] = {}
-        if not auto_filled:
-            fields[vol.Required(CONF_BANK_CODE, default=self._fints_preset_blz)] = str
-            fields[vol.Required(CONF_SERVER, default=self._fints_preset_server)] = str
-        fields[vol.Required(CONF_LOGIN)] = str
-        fields[vol.Required(CONF_PIN)] = TextSelector(
-            TextSelectorConfig(type=TextSelectorType.PASSWORD)
+        schema = build_fints_setup_schema(
+            self._fints_preset_blz,
+            self._fints_preset_server,
+            flow_section=_flow_section,
         )
-        advanced_fields: dict[Any, Any] = {}
-        if auto_filled:
-            advanced_fields[
-                vol.Optional(CONF_BANK_CODE, default=self._fints_preset_blz)
-            ] = str
-            advanced_fields[
-                vol.Optional(CONF_SERVER, default=self._fints_preset_server)
-            ] = str
-        advanced_fields[vol.Optional(CONF_CUSTOMER_ID)] = str
-        advanced_fields[vol.Optional(CONF_PRODUCT_ID, default=DEFAULT_PRODUCT_ID)] = str
-
-        if _flow_section is not None:
-            fields[vol.Optional("advanced")] = _flow_section(
-                vol.Schema(advanced_fields), {"collapsed": True}
-            )
-        else:
-            fields.update(advanced_fields)
-
         login_hint = get_bank_login_hint(
             self._fints_preset_blz,
             self._fints_preset_name,
@@ -425,7 +319,7 @@ class FinTSConfigFlow(
         )
         return self.async_show_form(
             step_id="fints_setup",
-            data_schema=vol.Schema(fields),
+            data_schema=schema,
             errors=errors,
             description_placeholders={
                 "bank_name": self._fints_preset_name or "Your Bank",
@@ -460,25 +354,13 @@ class FinTSConfigFlow(
                 title=f"Trade Republic ({phone})",
                 data=dict(import_data),
             )
-        bank_code = str(
-            import_data.get("bank_identification_number")
-            or import_data.get(CONF_BANK_CODE)
-            or import_data.get(CONF_BLZ)
-            or ""
-        ).strip()
-        login = str(
-            import_data.get("username") or import_data.get(CONF_LOGIN) or ""
-        ).strip()
-        pin = str(import_data.get(CONF_PIN) or "").strip()
-        server = str(
-            import_data.get("url") or import_data.get(CONF_SERVER) or ""
-        ).strip()
-        customer_id = import_data.get(CONF_CUSTOMER_ID)
-        if customer_id:
-            customer_id = str(customer_id).strip()
-        else:
-            customer_id = ""
-        product_id = str(import_data.get(CONF_PRODUCT_ID) or DEFAULT_PRODUCT_ID).strip()
+        entry_data = parse_fints_import_fields(import_data)
+        bank_code = entry_data[CONF_BANK_CODE]
+        login = entry_data[CONF_LOGIN]
+        pin = entry_data[CONF_PIN]
+        server = entry_data[CONF_SERVER]
+        customer_id = entry_data[CONF_CUSTOMER_ID]
+        product_id = entry_data[CONF_PRODUCT_ID]
 
         if not bank_code or not login or not pin or not server:
             _LOGGER.error(
@@ -492,24 +374,6 @@ class FinTSConfigFlow(
         unique_id = f"{bank_code}_{login}"
         await self.async_set_unique_id(unique_id)
         self._abort_if_unique_id_configured()
-
-        account_names: dict[str, str] = {}
-        for acc in import_data.get("accounts", []):
-            if isinstance(acc, dict) and "account" in acc:
-                acc_key = str(acc["account"]).replace(" ", "").upper()
-                acc_name = acc.get("name")
-                if acc_name:
-                    account_names[acc_key] = str(acc_name)
-
-        entry_data: dict[str, Any] = {
-            CONF_BANK_CODE: bank_code,
-            CONF_LOGIN: login,
-            CONF_PIN: pin,
-            CONF_SERVER: server,
-            CONF_CUSTOMER_ID: customer_id,
-            CONF_PRODUCT_ID: product_id,
-            "account_names": account_names,
-        }
 
         client = FinTSClient(
             hass=self.hass,
