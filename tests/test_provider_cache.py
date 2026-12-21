@@ -175,3 +175,68 @@ def test_backfill_overwrites_zero_snapshots_with_ff_periods() -> None:
     assert snaps["2026-02-01"]["net_worth"] > 0.0
     assert "2026-01-15" in snaps
     assert snaps["2026-01-15"]["net_worth"] > 0.0
+
+
+def test_repair_corrupted_snapshots_multi_day_outage_and_trailing_boot_dip() -> None:
+    """Multi-day outages up to 21 days and trailing 10 EUR boot-race snapshots are repaired."""
+    snaps: dict = {
+        "2026-12-01": {
+            "date": "2026-12-01",
+            "net_worth": 465000.0,
+            "total_depot": 450000.0,
+            "total_cash": 15000.0,
+        },
+    }
+    for d in range(2, 12):
+        ds = f"2026-12-{d:02d}"
+        snaps[ds] = {
+            "date": ds,
+            "net_worth": 1.0,
+            "total_depot": 0.0,
+            "total_cash": 1.0,
+        }
+    snaps["2026-12-12"] = {
+        "date": "2026-12-12",
+        "net_worth": 468000.0,
+        "total_depot": 453000.0,
+        "total_cash": 15000.0,
+    }
+    snaps["2026-12-13"] = {
+        "date": "2026-12-13",
+        "net_worth": 10.0,
+        "total_depot": 0.0,
+        "total_cash": 10.0,
+    }
+
+    repaired = repair_corrupted_snapshots(snaps)
+    assert repaired == 11
+    assert snaps["2026-12-06"]["net_worth"] > 460000.0
+    assert snaps["2026-12-13"]["net_worth"] > 460000.0
+    assert snaps["2026-12-13"]["interpolated"] is True
+
+
+def test_boot_race_guard_blocks_zero_depot_snapshot_even_without_degraded_list() -> (
+    None
+):
+    """should_record_snapshot rejects a 10 EUR / 0 depot snapshot even if degraded_providers is empty."""
+    mgr = ProviderCacheManager({})
+    snaps = {
+        "2026-12-20": {
+            "date": "2026-12-20",
+            "net_worth": 469494.91,
+            "total_depot": 455410.84,
+            "total_cash": 14084.07,
+        }
+    }
+    assert (
+        mgr.should_record_snapshot(
+            snaps, 10.0, candidate_cash=10.0, candidate_depot=0.0
+        )
+        is False
+    )
+    assert (
+        mgr.should_record_snapshot(
+            snaps, 468000.0, candidate_cash=14000.0, candidate_depot=454000.0
+        )
+        is True
+    )

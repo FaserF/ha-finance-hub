@@ -45,6 +45,7 @@ from .const import (
 from .dedup import deduplicate_transactions
 from .discovery import discover_external_brokers, is_paper_trading_entry
 from .history_backfill import (
+    async_build_yahoo_portfolio_history,
     backfill_historical_snapshots,
     merge_backfill_monthly_series,
 )
@@ -260,6 +261,7 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     "financial_goals",
                     "recurring_rules",
                     "position_tags",
+                    "safe_to_spend_config",
                 ):
                     if kv_k in loaded and not self.history_store.data.get(kv_k):
                         self.history_store.data[kv_k] = loaded[kv_k]
@@ -422,6 +424,8 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if macro_vals.get("ecb_deposit_rate") is not None
             else await self._async_get_ecb_deposit_rate()
         )
+        await self.xray_engine._ensure_loaded()
+        xray_names = self.xray_engine.get_cached_display_names()
         portfolio = compute_portfolio_analytics(
             fints_accounts=merged_accounts,
             fints_holdings_accounts=merged_holdings,
@@ -433,7 +437,35 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ),
             inflation_rate=inflation_rate,
             ecb_deposit_rate=ecb_deposit_rate,
+            security_name_map=xray_names,
         )
+        # Reconstruct truthful Yahoo Finance daily close portfolio history (cached 24h)
+        fx_rates = {
+            "EUR": 1.0,
+            "USD": float(macro_vals.get("ecb_eur_usd") or 1.08),
+            "CHF": float(macro_vals.get("ecb_eur_chf") or 0.94),
+        }
+        yahoo_history, yahoo_names = await async_build_yahoo_portfolio_history(
+            self.hass,
+            portfolio.get("all_positions", []),
+            fx_rates=fx_rates,
+            refresh_stale=True,
+        )
+        merged_name_map = {**yahoo_names, **xray_names}
+        if merged_name_map:
+            for pos in portfolio.get("all_positions", []):
+                p_isin = str(pos.get("isin") or "").strip().upper()
+                if p_isin and p_isin in merged_name_map:
+                    clean_nm = merged_name_map[p_isin]
+                    if pos.get("name") and pos.get("name") != clean_nm:
+                        pos.setdefault("raw_name", pos["name"])
+                    pos["display_name"] = clean_nm
+                    pos["name"] = clean_nm
+        yahoo_depot_by_date = {
+            str(pt["date"]): float(pt["total_depot"])
+            for pt in yahoo_history
+            if pt.get("date") and pt.get("total_depot")
+        }
         if macro_vals.get("bundesbank_tagesgeld_rate") is not None:
             bbk_tg = round(float(macro_vals["bundesbank_tagesgeld_rate"]), 2)
             portfolio["bundesbank_tagesgeld_rate"] = bbk_tg
@@ -481,6 +513,7 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ),
             excluded_tx_ids=excluded_tx_ids,
             excluded_accounts=excluded_accounts,
+            recurring_rules=list(self.history_store.data.get("recurring_rules") or []),
         )
         analytics["multi_year_summary"] = compute_multi_year_summary(
             all_txs, own_ibans, own_names
@@ -501,11 +534,13 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ff_backfill_enabled=ff_backfill,
         )
 
-        if cache_mgr.should_record_snapshot(
+        can_record_today = cache_mgr.should_record_snapshot(
             self.history_store.data.get("snapshots", {}),
             float(portfolio["total_net_worth"]),
             candidate_cash=float(portfolio.get("total_cash") or 0.0),
-        ):
+            candidate_depot=float(portfolio.get("total_depot") or 0.0),
+        )
+        if can_record_today:
             self.history_store.record_daily_snapshot(
                 {
                     "net_worth": portfolio["total_net_worth"],
@@ -524,6 +559,7 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             own_names=own_names,
             portfolio=portfolio,
             ff_backfill_enabled=ff_backfill,
+            yahoo_depot_by_date=yahoo_depot_by_date,
         )
         await self.history_store.async_save()
 
@@ -605,12 +641,16 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                             "position_tags": self.history_store.data.get(
                                 "position_tags"
                             ),
+                            "safe_to_spend_config": self.history_store.data.get(
+                                "safe_to_spend_config"
+                            ),
                         },
                         exclusions=list(
                             self.history_store.data.get("exclusions") or []
                         ),
                         repaired_snapshots=self.history_store.data.get("snapshots", {}),
                         retention_days=retention_days,
+                        record_today_snapshot=can_record_today,
                     )
                 else:
                     await async_sync_local_db(
@@ -644,6 +684,8 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             positions=portfolio.get("all_positions", []),
             snapshots=snapshots_365d,
             ecb_deposit_rate=ecb_deposit_rate,
+            force_for_panel=True,
+            yahoo_history=yahoo_history,
         )
 
         now_utc = datetime.now(UTC)
@@ -670,6 +712,7 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             manual_accounts=self.history_store.data.get("manual_accounts", {}),
             goals=list(self.history_store.data.get("financial_goals") or []),
             snapshots=snapshots_365d,
+            safe_to_spend_config=self.history_store.data.get("safe_to_spend_config"),
         )
         await self.xray_engine._ensure_loaded()
         plus_payload["breakdown"] = compute_portfolio_breakdown(
@@ -682,9 +725,13 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         payload = {
             "portfolio": portfolio,
+            "portfolio_history": yahoo_history,
             "analytics": analytics,
             "xray": xray_payload,
             "plus": plus_payload,
+            "safe_to_spend_config": dict(
+                self.history_store.data.get("safe_to_spend_config") or {}
+            ),
             "manual_accounts": dict(self.history_store.data.get("manual_accounts", {})),
             "snapshots_30d": self.history_store.get_recent_snapshots(30),
             "inflation_source": inflation_source,

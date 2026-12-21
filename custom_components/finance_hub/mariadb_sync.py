@@ -129,6 +129,7 @@ def _sync_to_mariadb(
     exclusions: list[dict[str, Any]] | None = None,
     repaired_snapshots: dict[str, dict[str, Any]] | None = None,
     retention_days: int = 0,
+    record_today_snapshot: bool = True,
 ) -> None:
     """Synchronize hub data to MariaDB (runs in executor)."""
     import pymysql
@@ -149,26 +150,27 @@ def _sync_to_mariadb(
                 cur.execute(stmt)
 
             today = datetime.now(UTC).strftime("%Y-%m-%d")
-            cur.execute(
-                """
-                INSERT INTO fints_snapshots
-                    (snapshot_date, net_worth, total_cash, total_depot, etfs_total, stocks_total, crypto_total)
-                VALUES (%s, %s, %s, %s, %s, %s, %s)
-                ON DUPLICATE KEY UPDATE
-                    net_worth=VALUES(net_worth), total_cash=VALUES(total_cash),
-                    total_depot=VALUES(total_depot), etfs_total=VALUES(etfs_total),
-                    stocks_total=VALUES(stocks_total), crypto_total=VALUES(crypto_total)
-                """,
-                (
-                    today,
-                    portfolio["total_net_worth"],
-                    portfolio["total_cash"],
-                    portfolio["total_depot"],
-                    portfolio["etfs_total"],
-                    portfolio["stocks_total"],
-                    portfolio["crypto_total"],
-                ),
-            )
+            if record_today_snapshot:
+                cur.execute(
+                    """
+                    INSERT INTO fints_snapshots
+                        (snapshot_date, net_worth, total_cash, total_depot, etfs_total, stocks_total, crypto_total)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    ON DUPLICATE KEY UPDATE
+                        net_worth=VALUES(net_worth), total_cash=VALUES(total_cash),
+                        total_depot=VALUES(total_depot), etfs_total=VALUES(etfs_total),
+                        stocks_total=VALUES(stocks_total), crypto_total=VALUES(crypto_total)
+                    """,
+                    (
+                        today,
+                        portfolio["total_net_worth"],
+                        portfolio["total_cash"],
+                        portfolio["total_depot"],
+                        portfolio["etfs_total"],
+                        portfolio["stocks_total"],
+                        portfolio["crypto_total"],
+                    ),
+                )
 
             cur.execute("DELETE FROM fints_positions")
             pos_rows = [
@@ -407,6 +409,7 @@ async def async_sync_mariadb(
     exclusions: list[dict[str, Any]] | None = None,
     repaired_snapshots: dict[str, dict[str, Any]] | None = None,
     retention_days: int = 0,
+    record_today_snapshot: bool = True,
 ) -> bool:
     """Sync Wealth & Portfolio Hub data to MariaDB without blocking the event loop."""
     if not host or not database or not user:
@@ -432,6 +435,7 @@ async def async_sync_mariadb(
                 exclusions=exclusions,
                 repaired_snapshots=repaired_snapshots,
                 retention_days=retention_days,
+                record_today_snapshot=record_today_snapshot,
             )
         )
         return True

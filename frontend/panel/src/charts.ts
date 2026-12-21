@@ -1,33 +1,9 @@
 import { html, svg, type TemplateResult } from "lit";
-import type { SnapshotPoint } from "../../shared/types";
+import type { PortfolioHistoryPoint, SnapshotPoint } from "../../shared/types";
+import { type Lang, tr } from "./i18n";
+import { fmtCompactEur, fmtDate, fmtEur, fmtPct } from "./utils/format";
 
-export const fmtEur = (n: number | undefined | null, decimals = 0): string =>
-  new Intl.NumberFormat("de-DE", {
-    style: "currency",
-    currency: "EUR",
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
-  }).format(Number(n || 0));
-
-export const fmtPct = (n: number | undefined | null, signed = true): string => {
-  const v = Number(n || 0);
-  const sign = signed && v > 0 ? "+" : "";
-  return `${sign}${v.toFixed(2)}%`;
-};
-
-export const fmtDate = (iso: string | undefined | null, locale = "de-DE"): string => {
-  if (!iso) return "—";
-  const raw = String(iso).slice(0, 10);
-  const parts = raw.split("-");
-  if (parts.length !== 3) return raw;
-  const dt = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
-  if (Number.isNaN(dt.getTime())) return raw;
-  return new Intl.DateTimeFormat(locale || "de-DE", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  }).format(dt);
-};
+export { fmtCompactEur, fmtDate, fmtEur, fmtPct };
 
 export const infoTip = (text: string): TemplateResult => html`
   <button
@@ -57,7 +33,9 @@ export interface DonutSegment {
   color: string;
 }
 
-export function sliceSnapshots(pts: SnapshotPoint[], range: "7D" | "30D" | "90D" | "YTD" | "1Y" | "MAX"): SnapshotPoint[] {
+export type ChartRange = "7D" | "30D" | "90D" | "YTD" | "1Y" | "MAX";
+
+export function sliceSnapshots(pts: SnapshotPoint[], range: ChartRange): SnapshotPoint[] {
   if (!pts.length) return [];
   if (range === "MAX") return pts;
   if (range === "YTD") {
@@ -69,29 +47,67 @@ export function sliceSnapshots(pts: SnapshotPoint[], range: "7D" | "30D" | "90D"
   return pts.slice(-(daysMap[range] ?? 90));
 }
 
-export const fmtCompactEur = (n: number): string => {
-  const abs = Math.abs(n);
-  if (abs >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M €`;
-  if (abs >= 1_000) return `${(n / 1_000).toFixed(abs >= 100_000 ? 0 : 1)}k €`;
-  return `${Math.round(n)} €`;
-};
-
-function smoothPath(pts: Array<{ x: number; y: number }>): string {
-  if (pts.length < 2) return "";
-  if (pts.length === 2) return `M ${pts[0].x.toFixed(1)},${pts[0].y.toFixed(1)} L ${pts[1].x.toFixed(1)},${pts[1].y.toFixed(1)}`;
-  let d = `M ${pts[0].x.toFixed(1)},${pts[0].y.toFixed(1)}`;
-  for (let i = 0; i < pts.length - 1; i++) {
-    const p0 = pts[Math.max(0, i - 1)];
-    const p1 = pts[i];
-    const p2 = pts[i + 1];
-    const p3 = pts[Math.min(pts.length - 1, i + 2)];
-    const c1x = p1.x + (p2.x - p0.x) / 6;
-    const c1y = p1.y + (p2.y - p0.y) / 6;
-    const c2x = p2.x - (p3.x - p1.x) / 6;
-    const c2y = p2.y - (p3.y - p1.y) / 6;
-    d += ` C ${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)} ${p2.x.toFixed(1)},${p2.y.toFixed(1)}`;
+export function slicePortfolioHistory(
+  pts: PortfolioHistoryPoint[],
+  range: Exclude<ChartRange, "7D">,
+): PortfolioHistoryPoint[] {
+  if (!pts.length) return [];
+  if (range === "MAX") return pts;
+  if (range === "YTD") {
+    const year = new Date().getFullYear().toString();
+    const ytd = pts.filter((p) => (p.date || "").startsWith(year));
+    return ytd.length >= 2 ? ytd : pts;
   }
-  return d;
+  const daysMap: Record<string, number> = { "30D": 22, "90D": 65, "1Y": 252 };
+  return pts.slice(-(daysMap[range] ?? 252));
+}
+
+/**
+ * Fritsch-Carlson monotone cubic Hermite interpolation (never overshoots min/max or 0).
+ */
+export function monotonePath(pts: ReadonlyArray<{ x: number; y: number }>): string {
+  const n = pts.length;
+  if (n < 2) return "";
+  if (n === 2) {
+    return `M ${pts[0].x.toFixed(1)},${pts[0].y.toFixed(1)} L ${pts[1].x.toFixed(1)},${pts[1].y.toFixed(1)}`;
+  }
+  const dx: number[] = new Array(n - 1);
+  const d: number[] = new Array(n - 1);
+  for (let i = 0; i < n - 1; i++) {
+    dx[i] = pts[i + 1].x - pts[i].x;
+    d[i] = dx[i] !== 0 ? (pts[i + 1].y - pts[i].y) / dx[i] : 0;
+  }
+  const m: number[] = new Array(n);
+  m[0] = d[0];
+  m[n - 1] = d[n - 2];
+  for (let i = 1; i < n - 1; i++) {
+    m[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
+  }
+  for (let i = 0; i < n - 1; i++) {
+    if (Math.abs(d[i]) < 1e-12) {
+      m[i] = 0;
+      m[i + 1] = 0;
+      continue;
+    }
+    const alpha = m[i] / d[i];
+    const beta = m[i + 1] / d[i];
+    const sq = alpha * alpha + beta * beta;
+    if (sq > 9) {
+      const tau = 3 / Math.sqrt(sq);
+      m[i] = tau * alpha * d[i];
+      m[i + 1] = tau * beta * d[i];
+    }
+  }
+  let path = `M ${pts[0].x.toFixed(1)},${pts[0].y.toFixed(1)}`;
+  for (let i = 0; i < n - 1; i++) {
+    const h = dx[i] / 3;
+    const c1x = pts[i].x + h;
+    const c1y = pts[i].y + m[i] * h;
+    const c2x = pts[i + 1].x - h;
+    const c2y = pts[i + 1].y - m[i + 1] * h;
+    path += ` C ${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)} ${pts[i + 1].x.toFixed(1)},${pts[i + 1].y.toFixed(1)}`;
+  }
+  return path;
 }
 
 export interface NetWorthSeriesToggle {
@@ -106,21 +122,28 @@ export function renderNetWorthChart(
   onHover: (idx: number | null) => void,
   series: NetWorthSeriesToggle = { net_worth: true, depot: false, cash: false },
   onToggleSeries?: (key: keyof NetWorthSeriesToggle) => void,
+  lang: Lang = "de",
+  locale = "de-DE",
 ): TemplateResult {
   if (slice.length < 2) {
-    return html`<div class="empty">Not enough daily history snapshots yet (at least 2 days needed for chart).</div>`;
+    return html`<div class="empty">${tr(lang, "not_enough_snaps")}</div>`;
   }
   const activeVals: number[] = [];
-  if (series.net_worth || (!series.depot && !series.cash)) activeVals.push(...slice.map((p) => Number(p.net_worth || 0)));
+  if (series.net_worth || (!series.depot && !series.cash)) {
+    activeVals.push(...slice.map((p) => Number(p.net_worth || 0)));
+  }
   if (series.depot) activeVals.push(...slice.map((p) => Number(p.total_depot || 0)));
   if (series.cash) activeVals.push(...slice.map((p) => Number(p.total_cash || 0)));
 
-  const min = Math.min(...activeVals);
-  const max = Math.max(...activeVals);
+  const rawMin = Math.min(...activeVals);
+  const rawMax = Math.max(...activeVals);
+  const padVal = Math.max((rawMax - rawMin) * 0.06, rawMax * 0.005 || 1);
+  const min = Math.max(0, rawMin - padVal);
+  const max = rawMax + padVal;
   const span = max - min || 1;
   const w = 740;
   const h = 196;
-  const padL = 54;
+  const padL = 56;
   const padR = 10;
   const padY = 16;
   const plotW = w - padL - padR;
@@ -137,12 +160,15 @@ export function renderNetWorthChart(
   const cashXY = toXY((p) => Number(p.total_cash || 0));
 
   const primaryXY = series.net_worth ? nwXY : series.depot ? depXY : cashXY;
-  const nwLine = smoothPath(nwXY);
+  const nwLine = monotonePath(nwXY);
   const nwArea = `${nwLine} L ${nwXY[nwXY.length - 1].x.toFixed(1)},${h - padY} L ${padL},${h - padY} Z`;
-  const depLine = smoothPath(depXY);
-  const cashLine = smoothPath(cashXY);
+  const depLine = monotonePath(depXY);
+  const cashLine = monotonePath(cashXY);
 
-  const activeIdx = hoverIdx !== null && hoverIdx >= 0 && hoverIdx < primaryXY.length ? hoverIdx : primaryXY.length - 1;
+  const activeIdx =
+    hoverIdx !== null && hoverIdx >= 0 && hoverIdx < primaryXY.length
+      ? hoverIdx
+      : primaryXY.length - 1;
   const active = primaryXY[activeIdx];
   const baseNw = Number(slice[0].net_worth || 0);
   const curNw = Number(active.p.net_worth || 0);
@@ -160,21 +186,19 @@ export function renderNetWorthChart(
 
   return html`
     <div class="chart-wrap">
-      <div class="chart-tooltip" style="justify-content:space-between;">
-        <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;">
-          <strong>${fmtDate(active.p.date)}</strong>
-          <span>Net Worth: <strong>${fmtEur(active.p.net_worth, 2)}</strong></span>
-          <span class="${ptDelta >= 0 ? "pos" : "neg"}">(${ptDelta >= 0 ? "+" : ""}${fmtEur(ptDelta, 0)} / ${fmtPct(ptDeltaPct)})</span>
-          ${active.p.total_depot !== undefined ? html`<span style="color:#10b981;">Depot: <strong>${fmtEur(active.p.total_depot)}</strong></span>` : ""}
-          ${active.p.total_cash !== undefined ? html`<span style="color:#06b6d4;">Cash: <strong>${fmtEur(active.p.total_cash)}</strong></span>` : ""}
-          ${active.p.interpolated ? html`<span class="pill warn" style="font-size:0.68rem;">Interpoliert</span>` : active.p.backfilled ? html`<span class="pill" style="font-size:0.68rem;">Backfill</span>` : ""}
+      <div class="chart-meta-row">
+        <div class="chart-tooltip-inline">
+          <strong>${fmtDate(active.p.date, locale)}</strong>
+          <span class="privacy-val">${fmtEur(active.p.net_worth, 2, locale)}</span>
+          <span class="${ptDelta >= 0 ? "pos" : "neg"} privacy-val">${ptDelta >= 0 ? "+" : ""}${fmtEur(ptDelta, 0, locale)} (${fmtPct(ptDeltaPct, true, locale)})</span>
+          ${active.p.interpolated ? html`<span class="pill warn" style="font-size:0.68rem;">${tr(lang, "interpolated")}</span>` : ""}
         </div>
         ${onToggleSeries
           ? html`
-              <div style="display:flex;gap:4px;">
-                <button type="button" class="sm ${series.net_worth ? "active" : ""}" @click=${() => onToggleSeries("net_worth")}>Net Worth</button>
-                <button type="button" class="sm ${series.depot ? "active" : ""}" @click=${() => onToggleSeries("depot")}>Depot</button>
-                <button type="button" class="sm ${series.cash ? "active" : ""}" @click=${() => onToggleSeries("cash")}>Cash</button>
+              <div class="ha-seg-group">
+                <button type="button" class="ha-seg-btn ${series.net_worth ? "active" : ""}" @click=${() => onToggleSeries("net_worth")}>${tr(lang, "net_worth_lbl")}</button>
+                <button type="button" class="ha-seg-btn ${series.depot ? "active" : ""}" @click=${() => onToggleSeries("depot")}>${tr(lang, "depot_lbl")}</button>
+                <button type="button" class="ha-seg-btn ${series.cash ? "active" : ""}" @click=${() => onToggleSeries("cash")}>${tr(lang, "cash_lbl")}</button>
               </div>
             `
           : ""}
@@ -188,8 +212,8 @@ export function renderNetWorthChart(
           @mouseleave=${() => onHover(null)}>
           <defs>
             <linearGradient id="fhGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.34" />
-              <stop offset="65%" stop-color="var(--accent)" stop-opacity="0.09" />
+              <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.30" />
+              <stop offset="70%" stop-color="var(--accent)" stop-opacity="0.06" />
               <stop offset="100%" stop-color="var(--accent)" stop-opacity="0.0" />
             </linearGradient>
           </defs>
@@ -200,22 +224,21 @@ export function renderNetWorthChart(
           ].map(
             (g) => svg`
               <line x1="${padL}" y1="${g.y}" x2="${w - padR}" y2="${g.y}" stroke="var(--border)" stroke-dasharray="4 4" />
-              <text x="${padL - 6}" y="${g.y + 3}" text-anchor="end" fill="var(--muted)" font-size="10">${fmtCompactEur(g.val)}</text>
+              <text x="${padL - 6}" y="${g.y + 3}" text-anchor="end" fill="var(--muted)" font-size="10">${fmtCompactEur(g.val, locale)}</text>
             `,
           )}
-          ${series.net_worth ? svg`<path d=${nwArea} fill="url(#fhGrad)" /><path d=${nwLine} fill="none" stroke="var(--accent)" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" />` : ""}
-          ${series.depot ? svg`<path d=${depLine} fill="none" stroke="#10b981" stroke-width="2.1" stroke-dasharray="${series.net_worth ? "5 3" : "none"}" stroke-linejoin="round" />` : ""}
-          ${series.cash ? svg`<path d=${cashLine} fill="none" stroke="#06b6d4" stroke-width="2.1" stroke-dasharray="${series.net_worth ? "3 3" : "none"}" stroke-linejoin="round" />` : ""}
-          <line x1="${active.x}" y1="${padY}" x2="${active.x}" y2="${h - padY}" stroke="var(--accent)" stroke-opacity="0.5" stroke-dasharray="3 3" />
-          <line x1="${padL}" y1="${active.y}" x2="${w - padR}" y2="${active.y}" stroke="var(--accent)" stroke-opacity="0.22" stroke-dasharray="3 3" />
-          <circle cx="${active.x}" cy="${active.y}" r="8" fill="var(--accent)" fill-opacity="0.18" />
+          ${series.net_worth ? svg`<path d=${nwArea} fill="url(#fhGrad)" /><path d=${nwLine} fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />` : ""}
+          ${series.depot ? svg`<path d=${depLine} fill="none" stroke="#10b981" stroke-width="2" stroke-dasharray="${series.net_worth ? "5 3" : "none"}" stroke-linejoin="round" />` : ""}
+          ${series.cash ? svg`<path d=${cashLine} fill="none" stroke="#06b6d4" stroke-width="2" stroke-dasharray="${series.net_worth ? "3 3" : "none"}" stroke-linejoin="round" />` : ""}
+          <line x1="${active.x}" y1="${padY}" x2="${active.x}" y2="${h - padY}" stroke="var(--accent)" stroke-opacity="0.42" stroke-dasharray="3 3" />
+          <circle cx="${active.x}" cy="${active.y}" r="8" fill="var(--accent)" fill-opacity="0.16" />
           <circle cx="${active.x}" cy="${active.y}" r="4.5" fill="var(--accent)" stroke="var(--surface)" stroke-width="2" />
         </svg>
       `}
-      <div style="display:flex;justify-content:space-between;font-size:0.74rem;color:var(--muted);margin-top:4px;padding-left:${padL}px;">
-        <span>${fmtDate(slice[0].date)}</span>
-        <span>${fmtDate(slice[Math.floor(slice.length / 2)].date)}</span>
-        <span>${fmtDate(slice[slice.length - 1].date)}</span>
+      <div class="chart-axis-x" style="padding-left:${padL}px;">
+        <span>${fmtDate(slice[0].date, locale)}</span>
+        <span>${fmtDate(slice[Math.floor(slice.length / 2)].date, locale)}</span>
+        <span>${fmtDate(slice[slice.length - 1].date, locale)}</span>
       </div>
     </div>
   `;
@@ -227,11 +250,13 @@ export function renderDonutChart(
   centerValue: string,
   selectedIdx: number | null = null,
   onSelect?: (idx: number | null) => void,
+  lang: Lang = "de",
+  locale = "de-DE",
 ): TemplateResult {
   const positive = segments.filter((s) => s.value > 0);
   const total = positive.reduce((acc, s) => acc + s.value, 0);
   if (total <= 0) {
-    return html`<div class="empty">No allocation data available yet.</div>`;
+    return html`<div class="empty">${tr(lang, "no_data")}</div>`;
   }
   const r = 56;
   const circ = 2 * Math.PI * r;
@@ -242,7 +267,7 @@ export function renderDonutChart(
       : null;
   const displayLabel = activeSeg ? activeSeg.label : centerLabel;
   const displayValue = activeSeg
-    ? `${fmtEur(activeSeg.value)} (${((activeSeg.value / total) * 100).toFixed(1)}%)`
+    ? `${fmtEur(activeSeg.value, 0, locale)} (${((activeSeg.value / total) * 100).toFixed(1)}%)`
     : centerValue;
 
   const toggleSeg = (idx: number) => {
@@ -253,7 +278,7 @@ export function renderDonutChart(
   return html`
     <div class="donut-layout">
       ${svg`
-        <svg width="158" height="158" viewBox="0 0 158 158" style="flex-shrink:0;touch-action:manipulation;cursor:${onSelect ? "pointer" : "default"};"
+        <svg width="154" height="154" viewBox="0 0 158 158" style="flex-shrink:0;touch-action:manipulation;cursor:${onSelect ? "pointer" : "default"};"
           @click=${() => onSelect && onSelect(null)}>
           <circle cx="79" cy="79" r="${r}" fill="none" stroke="var(--surface-2)" stroke-width="18" />
           ${positive.map((seg, idx) => {
@@ -274,7 +299,7 @@ export function renderDonutChart(
                 @click=${(e: Event) => { e.stopPropagation(); toggleSeg(idx); }} />
             `;
           })}
-          <text x="79" y="73" text-anchor="middle" fill="currentColor" opacity="0.7" font-size="10">${displayLabel.slice(0, 18)}</text>
+          <text x="79" y="73" text-anchor="middle" fill="currentColor" opacity="0.68" font-size="10">${displayLabel.slice(0, 18)}</text>
           <text x="79" y="92" text-anchor="middle" fill="currentColor" font-size="12" font-weight="700">${displayValue}</text>
         </svg>
       `}
@@ -284,8 +309,8 @@ export function renderDonutChart(
             <button type="button"
               class="legend-row touch-legend ${selectedIdx === idx ? "active" : ""}"
               @click=${() => toggleSeg(idx)}>
-              <span><span class="dot" style="background:${seg.color}"></span>${seg.label}</span>
-              <span><strong>${fmtEur(seg.value)}</strong> <span class="sub">(${((seg.value / total) * 100).toFixed(1)}%)</span></span>
+              <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><span class="dot" style="background:${seg.color}"></span>${seg.label}</span>
+              <span class="faserf-num nowrap"><strong class="privacy-val">${fmtEur(seg.value, 0, locale)}</strong> <span class="sub">(${((seg.value / total) * 100).toFixed(1)}%)</span></span>
             </button>
           `,
         )}
@@ -298,8 +323,10 @@ export function renderHorizontalBars(
   items: Array<{ label: string; pct: number; value?: number }>,
   color = "var(--accent)",
   onSelect?: (label: string) => void,
+  lang: Lang = "de",
+  locale = "de-DE",
 ): TemplateResult {
-  if (!items.length) return html`<div class="empty">No breakdown data available.</div>`;
+  if (!items.length) return html`<div class="empty">${tr(lang, "no_breakdown")}</div>`;
   const maxPct = Math.max(...items.map((i) => i.pct), 1);
   return html`
     ${items.slice(0, 12).map(
@@ -317,10 +344,10 @@ export function renderHorizontalBars(
           }}
         >
           <div class="bar-head">
-            <span>${item.label}</span>
-            <span class="faserf-num">
-              ${item.value !== undefined ? html`<strong class="privacy-val">${fmtEur(item.value)}</strong> · ` : ""}
-              <span class="sub">${item.pct.toFixed(1)}%</span>
+            <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${item.label}</span>
+            <span class="faserf-num nowrap">
+              ${item.value !== undefined ? html`<strong class="privacy-val">${fmtEur(item.value, 0, locale)}</strong> · ` : ""}
+              <span class="sub">${item.pct.toFixed(1).replace(".", locale.startsWith("de") ? "," : ".")}%</span>
             </span>
           </div>
           <div class="bar-track">
@@ -335,11 +362,13 @@ export function renderHorizontalBars(
 export function renderDividendCalendarChart(
   dividendsByMonth: Record<string, number>,
   interestByMonth: Record<string, number>,
+  lang: Lang = "de",
+  locale = "de-DE",
 ): TemplateResult {
   const months = Array.from(new Set([...Object.keys(dividendsByMonth), ...Object.keys(interestByMonth)]))
     .sort()
     .slice(-12);
-  if (!months.length) return html`<div class="empty">No dividend or interest payouts recorded yet.</div>`;
+  if (!months.length) return html`<div class="empty">${tr(lang, "no_data")}</div>`;
   const totals = months.map((m) => (dividendsByMonth[m] || 0) + (interestByMonth[m] || 0));
   const maxVal = Math.max(...totals, 1);
   return html`
@@ -350,7 +379,7 @@ export function renderDividendCalendarChart(
         const divH = Math.round((div / maxVal) * 92);
         const intH = Math.round((intr / maxVal) * 92);
         return html`
-          <div title="${m}: Div ${fmtEur(div, 2)} · Int ${fmtEur(intr, 2)}" style="display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;justify-content:flex-end;">
+          <div title="${m}: ${fmtEur(div, 2, locale)} / ${fmtEur(intr, 2, locale)}" style="display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;justify-content:flex-end;">
             <div style="display:flex;flex-direction:column-reverse;gap:2px;width:100%;max-width:26px;align-items:center;">
               ${div > 0 ? html`<div style="width:100%;height:${Math.max(4, divH)}px;background:var(--accent);border-radius:3px;"></div>` : ""}
               ${intr > 0 ? html`<div style="width:100%;height:${Math.max(4, intH)}px;background:var(--pos);border-radius:3px;"></div>` : ""}
@@ -361,8 +390,8 @@ export function renderDividendCalendarChart(
       })}
     </div>
     <div style="display:flex;gap:14px;font-size:0.74rem;color:var(--muted);margin-top:8px;">
-      <span><span class="dot" style="background:var(--accent)"></span>Dividends</span>
-      <span><span class="dot" style="background:var(--pos)"></span>Interest</span>
+      <span><span class="dot" style="background:var(--accent)"></span>${tr(lang, "dividends")}</span>
+      <span><span class="dot" style="background:var(--pos)"></span>${tr(lang, "interest")}</span>
     </div>
   `;
 }
@@ -371,21 +400,26 @@ export function renderIncomeExpenseBars(
   series: Array<{ month: string; income: number; expenses: number }>,
   selectedIdx: number | null = null,
   onSelect?: (idx: number | null) => void,
+  lang: Lang = "de",
+  locale = "de-DE",
 ): TemplateResult {
-  if (!series.length) return html`<div class="empty">No monthly cashflow history yet.</div>`;
+  if (!series.length) return html`<div class="empty">${tr(lang, "no_data")}</div>`;
   const maxVal = Math.max(...series.flatMap((s) => [s.income, s.expenses]), 1);
-  const activeIdx = selectedIdx !== null && selectedIdx >= 0 && selectedIdx < series.length ? selectedIdx : series.length - 1;
+  const activeIdx =
+    selectedIdx !== null && selectedIdx >= 0 && selectedIdx < series.length
+      ? selectedIdx
+      : series.length - 1;
   const active = series[activeIdx];
   const net = active.income - active.expenses;
   const savRate = active.income > 0 ? (net / active.income) * 100 : 0;
   const scrollable = series.length > 14;
   return html`
     <div>
-      <div class="chart-tooltip" style="margin-bottom:6px;">
+      <div class="chart-tooltip">
         <strong>${active.month}</strong>
-        <span style="color:var(--pos);">In: <strong>${fmtEur(active.income, 2)}</strong></span>
-        <span style="color:var(--neg);">Out: <strong>${fmtEur(active.expenses, 2)}</strong></span>
-        <span class="${net >= 0 ? "pos" : "neg"}">Net: <strong>${fmtEur(net, 2)}</strong> (${savRate.toFixed(1)}%)</span>
+        <span style="color:var(--pos);">${tr(lang, "income")}: <strong class="privacy-val">${fmtEur(active.income, 0, locale)}</strong></span>
+        <span style="color:var(--neg);">${tr(lang, "expenses")}: <strong class="privacy-val">${fmtEur(active.expenses, 0, locale)}</strong></span>
+        <span class="${net >= 0 ? "pos" : "neg"}">Netto: <strong class="privacy-val">${fmtEur(net, 0, locale)}</strong> (${savRate.toFixed(1)}%)</span>
       </div>
       <div style="overflow-x:auto;padding-bottom:4px;">
         <div style="display:grid;grid-template-columns:repeat(${series.length},${scrollable ? "minmax(42px,1fr)" : "minmax(0,1fr)"});gap:6px;align-items:end;height:138px;padding-top:8px;${scrollable ? `min-width:${series.length * 46}px;` : ""}">
@@ -396,12 +430,12 @@ export function renderIncomeExpenseBars(
             return html`
               <button type="button"
                 @click=${() => onSelect && onSelect(selectedIdx === idx ? null : idx)}
-                style="background:${isSel ? "rgba(99,102,241,0.08)" : "transparent"};border:none;border-radius:8px;padding:3px 2px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;justify-content:flex-end;opacity:${isSel ? 1 : 0.76};touch-action:manipulation;">
+                style="background:${isSel ? "color-mix(in srgb, var(--accent) 12%, transparent)" : "transparent"};border:none;border-radius:8px;padding:3px 2px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;justify-content:flex-end;opacity:${isSel ? 1 : 0.72};touch-action:manipulation;">
                 <div style="display:flex;gap:3px;align-items:flex-end;height:100px;width:100%;justify-content:center;">
-                  <div title="Einnahmen: ${fmtEur(s.income, 2)}" style="width:13px;height:${incH}%;background:linear-gradient(180deg,var(--pos),rgba(16,185,129,0.65));border-radius:4px 4px 0 0;transition:height 0.2s ease;"></div>
-                  <div title="Ausgaben: ${fmtEur(s.expenses, 2)}" style="width:13px;height:${expH}%;background:linear-gradient(180deg,var(--neg),rgba(239,68,68,0.65));border-radius:4px 4px 0 0;transition:height 0.2s ease;"></div>
+                  <div style="width:12px;height:${incH}%;background:var(--pos);border-radius:4px 4px 0 0;"></div>
+                  <div style="width:12px;height:${expH}%;background:var(--neg);border-radius:4px 4px 0 0;"></div>
                 </div>
-                <span class="sub" style="font-size:0.7rem;font-weight:${isSel ? 700 : 400};">${s.month.slice(5)}/${s.month.slice(2, 4)}</span>
+                <span class="sub faserf-num" style="font-size:0.68rem;font-weight:${isSel ? 700 : 400};">${s.month.slice(5)}/${s.month.slice(2, 4)}</span>
               </button>
             `;
           })}
@@ -412,32 +446,40 @@ export function renderIncomeExpenseBars(
 }
 
 export function renderTwrorChart(
-  snapshots: SnapshotPoint[],
+  pts: Array<{ date: string; total_depot?: number; twror_pct?: number; source?: string }>,
   hoverIdx: number | null = null,
   onHover?: (idx: number | null) => void,
+  lang: Lang = "de",
+  locale = "de-DE",
 ): TemplateResult {
-  const pts = snapshots.filter((s) => Number(s.total_depot || 0) > 0);
-  if (pts.length < 2) {
-    return html`<div class="empty">At least 2 days of depot snapshots needed for TWROR chart.</div>`;
+  const valid = pts.filter((s) => Number(s.total_depot || 0) > 0);
+  if (valid.length < 2) {
+    return html`<div class="empty">${tr(lang, "not_enough_snaps")}</div>`;
   }
-  const base = Number(pts[0].total_depot || 1);
-  const vals = pts.map((p) => ((Number(p.total_depot || 0) - base) / base) * 100);
-  const min = Math.min(...vals, 0);
-  const max = Math.max(...vals, 0.1);
+  const base = Number(valid[0].total_depot || 1);
+  const vals = valid.map((p) => ((Number(p.total_depot || 0) - base) / base) * 100);
+  const rawMin = Math.min(...vals, 0);
+  const rawMax = Math.max(...vals, 0.1);
+  const pad = Math.max((rawMax - rawMin) * 0.08, 0.5);
+  const min = rawMin - pad;
+  const max = rawMax + pad;
   const span = max - min || 1;
-  const w = 600;
-  const h = 110;
+  const w = 640;
+  const h = 136;
   const xy = vals.map((v, i) => ({
     x: (i / (vals.length - 1)) * w,
-    y: h - ((v - min) / span) * (h - 16) - 8,
+    y: h - ((v - min) / span) * (h - 20) - 10,
     v,
-    p: pts[i],
+    p: valid[i],
   }));
-  const zeroY = h - ((0 - min) / span) * (h - 16) - 8;
-  const line = smoothPath(xy);
+  const zeroY = h - ((0 - min) / span) * (h - 20) - 10;
+  const line = monotonePath(xy);
   const area = `${line} L ${w},${zeroY.toFixed(1)} L 0,${zeroY.toFixed(1)} Z`;
-  const activeIdx = hoverIdx !== null && hoverIdx >= 0 && hoverIdx < xy.length ? hoverIdx : xy.length - 1;
+  const activeIdx =
+    hoverIdx !== null && hoverIdx >= 0 && hoverIdx < xy.length ? hoverIdx : xy.length - 1;
   const active = xy[activeIdx];
+  const isYahoo = valid.some((p) => p.source === "yahoo_reconstructed");
+
   const handleMove = (ev: PointerEvent | MouseEvent) => {
     if (!onHover) return;
     const target = ev.currentTarget as SVGSVGElement;
@@ -446,15 +488,19 @@ export function renderTwrorChart(
     const ratio = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
     onHover(Math.round(ratio * (xy.length - 1)));
   };
+
   return html`
     <div class="chart-wrap">
-      <div class="chart-tooltip">
-        <strong>${fmtDate(active.p.date)}</strong>
-        <span>TWROR: <strong>${fmtPct(active.v)}</strong></span>
-        <span>Depot: <strong>${fmtEur(active.p.total_depot)}</strong></span>
+      <div class="chart-meta-row">
+        <div class="chart-tooltip-inline">
+          <strong>${fmtDate(active.p.date, locale)}</strong>
+          <span class="${active.v >= 0 ? "pos" : "neg"}"><strong>${fmtPct(active.v, true, locale)}</strong></span>
+          <span class="sub privacy-val">${fmtEur(active.p.total_depot, 0, locale)}</span>
+        </div>
+        <span class="pill" style="font-size:0.68rem;">${isYahoo ? tr(lang, "market_backfill_note") : tr(lang, "live_snaps_note")}</span>
       </div>
       ${svg`
-        <svg class="chart touch-chart" style="height:120px" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"
+        <svg class="chart touch-chart" style="height:142px" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"
           @pointerdown=${(e: PointerEvent) => { (e.currentTarget as Element).setPointerCapture?.(e.pointerId); handleMove(e); }}
           @pointermove=${handleMove}
           @pointerup=${() => onHover && onHover(null)}
@@ -473,10 +519,10 @@ export function renderTwrorChart(
           <circle cx="${active.x}" cy="${active.y}" r="4.5" fill="var(--accent)" stroke="var(--surface)" stroke-width="2" />
         </svg>
       `}
-      <div style="display:flex;justify-content:space-between;font-size:0.74rem;color:var(--muted);">
-        <span>${fmtDate(pts[0].date)}</span>
-        <span>Min: ${fmtPct(min)} · Max: ${fmtPct(max)}</span>
-        <span>${fmtDate(pts[pts.length - 1].date)}</span>
+      <div class="chart-axis-x">
+        <span>${fmtDate(valid[0].date, locale)}</span>
+        <span>Min: ${fmtPct(rawMin, true, locale)} · Max: ${fmtPct(rawMax, true, locale)}</span>
+        <span>${fmtDate(valid[valid.length - 1].date, locale)}</span>
       </div>
     </div>
   `;

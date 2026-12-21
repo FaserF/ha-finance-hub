@@ -50,6 +50,29 @@ _INSTITUTION_ALIASES: tuple[tuple[str, str], ...] = (
 )
 
 
+_CANONICAL_INSTITUTION_NAMES: dict[str, str] = {
+    "ing": "ING",
+    "traderepublic": "Trade Republic",
+    "trading212": "Trading 212",
+    "revolut": "Revolut",
+    "paypal": "PayPal",
+    "alpaca": "Alpaca",
+    "dkb": "DKB",
+    "c24": "C24",
+    "n26": "N26",
+    "comdirect": "comdirect",
+    "consorsbank": "Consorsbank",
+    "sparkasse": "Sparkasse",
+    "volksbank": "Volksbank",
+    "deutsche_bank": "Deutsche Bank",
+    "commerzbank": "Commerzbank",
+    "postbank": "Postbank",
+    "scalable": "Scalable Capital",
+    "finanzfluss": "Finanzfluss",
+    "moneymanager": "MoneyManager",
+}
+
+
 def normalize_institution_slug(name: str) -> str:
     """Map bank/broker display names to canonical lowercase slugs."""
     low = (name or "").strip().lower()
@@ -60,6 +83,15 @@ def normalize_institution_slug(name: str) -> str:
             return slug
     cleaned = re.sub(r"[^a-z0-9]+", "_", low).strip("_")
     return cleaned or "unknown"
+
+
+def canonical_institution_name(name: str) -> str:
+    """Return a clean, unified display name for known banks and brokers."""
+    raw = str(name or "").strip()
+    if not raw:
+        return "Bank"
+    slug = normalize_institution_slug(raw)
+    return _CANONICAL_INSTITUTION_NAMES.get(slug, raw)
 
 
 def _normalize_iban(iban: str | None) -> str:
@@ -122,6 +154,17 @@ def _slug_cat_key(acc: dict[str, Any]) -> str:
     return f"slug:{slug}:{cat}"
 
 
+def _is_generic_account_name(name: str) -> bool:
+    s = str(name or "").strip()
+    if not s:
+        return True
+    if re.match(r"^xxx-\d{3,4}$", s, re.I):
+        return True
+    if re.match(r"^[A-Z]{2}\d{12,}$", s.replace(" ", "").upper()):
+        return True
+    return s.lower() in ("checking account", "cash", "account", "konto")
+
+
 def deduplicate_cash_accounts(
     accounts: list[dict[str, Any]],
 ) -> tuple[list[dict[str, Any]], list[str]]:
@@ -129,8 +172,11 @@ def deduplicate_cash_accounts(
     groups: dict[str, list[dict[str, Any]]] = {}
     slug_to_iban_key: dict[str, str] = {}
     for acc in accounts:
-        iban = _normalize_iban(acc.get("iban"))
-        sc_key = _slug_cat_key(acc)
+        norm_acc = dict(acc)
+        if norm_acc.get("broker"):
+            norm_acc["broker"] = canonical_institution_name(str(norm_acc["broker"]))
+        iban = _normalize_iban(norm_acc.get("iban"))
+        sc_key = _slug_cat_key(norm_acc)
         if iban and len(iban) >= 10:
             key = f"iban:{iban}"
             slug_to_iban_key.setdefault(sc_key, key)
@@ -138,7 +184,7 @@ def deduplicate_cash_accounts(
                 groups.setdefault(key, []).extend(groups.pop(sc_key))
         else:
             key = slug_to_iban_key.get(sc_key, sc_key)
-        groups.setdefault(key, []).append(acc)
+        groups.setdefault(key, []).append(norm_acc)
 
     merged: list[dict[str, Any]] = []
     dedup_labels: list[str] = []
@@ -153,6 +199,11 @@ def deduplicate_cash_accounts(
             for field in ("iban", "interest_rate", "currency", "display_name"):
                 if not primary.get(field) and secondary.get(field):
                     primary[field] = secondary[field]
+            # Prefer descriptive human account names over XXX-NNNN or raw IBANs
+            if _is_generic_account_name(
+                str(primary.get("name") or "")
+            ) and not _is_generic_account_name(str(secondary.get("name") or "")):
+                primary["name"] = secondary["name"]
             sec_bal = float(secondary.get("balance") or 0.0)
             sec_prov = str(
                 secondary.get("provider") or secondary.get("broker") or "secondary"

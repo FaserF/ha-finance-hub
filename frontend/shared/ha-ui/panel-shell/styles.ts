@@ -57,6 +57,8 @@ export const haPanelShellStyles = css`
     position: sticky;
     top: 0;
     z-index: 30;
+    width: 100%;
+    max-width: 100%;
     height: calc(56px + env(safe-area-inset-top, 0px));
     padding: env(safe-area-inset-top, 0px) max(10px, env(safe-area-inset-right, 0px)) 0 max(8px, env(safe-area-inset-left, 0px));
     display: flex;
@@ -87,6 +89,36 @@ export const haPanelShellStyles = css`
     min-width: 0;
   }
 
+  .ha-topbar-left {
+    flex: 1 1 auto;
+    overflow: hidden;
+  }
+
+  .ha-topbar-right {
+    flex: 0 0 auto;
+  }
+
+  @media (max-width: 519px) {
+    .ha-topbar {
+      gap: 4px;
+      padding-left: max(4px, env(safe-area-inset-left, 0px));
+      padding-right: max(6px, env(safe-area-inset-right, 0px));
+    }
+    .ha-topbar-left,
+    .ha-topbar-right {
+      gap: 2px;
+    }
+    .ha-topbar .ha-icon-btn {
+      min-width: 38px;
+      min-height: 38px;
+      width: 38px;
+      height: 38px;
+    }
+    .ha-topbar-title {
+      font-size: 0.96rem;
+    }
+  }
+
   .ha-mobile-more-wrap {
     display: inline-flex;
     position: relative;
@@ -111,6 +143,7 @@ export const haPanelShellStyles = css`
     right: 0;
     z-index: 60;
     min-width: 196px;
+    max-width: calc(100vw - 24px);
     background: var(--ha-ui-glass-elevated, var(--surface));
     border: 1px solid var(--ha-ui-glass-border, var(--border));
     border-radius: 14px;
@@ -148,7 +181,9 @@ export const haPanelShellStyles = css`
     display: flex;
     align-items: center;
     gap: 8px;
+    flex: 1 1 auto;
     min-width: 0;
+    overflow: hidden;
     margin-left: 2px;
   }
 
@@ -391,7 +426,7 @@ export const haPanelShellStyles = css`
   .ha-content {
     max-width: 1280px;
     margin: 0 auto;
-    padding: 14px max(12px, env(safe-area-inset-right, 0px)) calc(112px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
+    padding: 14px max(12px, env(safe-area-inset-right, 0px)) calc(104px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
   }
 
   .ha-kpi-grid {

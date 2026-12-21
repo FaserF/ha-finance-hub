@@ -266,8 +266,15 @@ class FinTSXRayEngine:
         if ter_m:
             ter = float(ter_m.group(1).replace(",", "."))
 
+        display_name = ""
+        h1_m = re.search(r"<h1[^>]*>(.*?)</h1>", html, re.IGNORECASE | re.DOTALL)
+        if h1_m:
+            raw_h1 = re.sub(r"<[^>]+>", " ", h1_m.group(1))
+            display_name = " ".join(raw_h1.split())[:120]
+
         return {
             "asset_class_label": "ETFs",
+            **({"display_name": display_name} if display_name else {}),
             "regions": regions,
             "countries": countries or {"Global": 100.0},
             "sectors": sectors or {"Breit gestreut": 100.0},
@@ -312,6 +319,8 @@ class FinTSXRayEngine:
                         **(fetched or {}),
                         **{k: v for k, v in detail.items() if v},
                     }
+                    if detail.get("name") and not merged.get("display_name"):
+                        merged["display_name"] = str(detail["name"]).strip()
                     fetched = merged
             except Exception as err:  # noqa: BLE001
                 _LOGGER.debug("Informer enrichment failed for %s: %s", isin, err)
@@ -363,6 +372,19 @@ class FinTSXRayEngine:
                     "positions": top_c,
                 }
             )
+        return out
+
+    def get_cached_display_names(self) -> dict[str, str]:
+        """Return clean security display names resolved via JustETF / Informer cache."""
+        out: dict[str, str] = {}
+        for isin, entry in self._cache.items():
+            if not isinstance(entry, dict):
+                continue
+            d = entry.get("data") or {}
+            if isinstance(d, dict):
+                nm = str(d.get("display_name") or d.get("name") or "").strip()
+                if nm:
+                    out[str(isin).upper()] = nm
         return out
 
     def _compute_performance_risk(
@@ -462,10 +484,16 @@ class FinTSXRayEngine:
         positions: list[dict[str, Any]],
         snapshots: list[dict[str, Any]],
         ecb_deposit_rate: float = 2.5,
+        *,
+        force_for_panel: bool = True,
+        yahoo_history: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
-        """Compute full X-Ray & Risk/Performance payload when enabled in HA."""
-        perf = self._compute_performance_risk(positions, snapshots, ecb_deposit_rate)
-        if not self.is_xray_enabled():
+        """Compute full X-Ray & Risk/Performance payload (always enabled for the Hub panel)."""
+        perf_series = (
+            yahoo_history if yahoo_history and len(yahoo_history) >= 2 else snapshots
+        )
+        perf = self._compute_performance_risk(positions, perf_series, ecb_deposit_rate)
+        if not force_for_panel and not self.is_xray_enabled():
             return {"enabled": False, "performance": perf}
 
         await self._ensure_loaded()
@@ -571,7 +599,7 @@ class FinTSXRayEngine:
             ]
             by_depot[dep] = _build_scope(sub)
 
-        perf = self._compute_performance_risk(positions, snapshots, ecb_deposit_rate)
+        perf = self._compute_performance_risk(positions, perf_series, ecb_deposit_rate)
         all_scope = by_depot["all"]
         return {
             "enabled": True,

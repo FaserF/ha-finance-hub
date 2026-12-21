@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
+import pytest
+
 from custom_components.finance_hub.xray import (
     FinTSXRayEngine,
     _parse_justetf_table,
@@ -55,3 +57,30 @@ def test_compute_performance_risk_metrics() -> None:
     assert perf["volatility_pct"] > 0
     assert "timeframes" in perf
     assert perf["timeframes"]["max"] == 20.0
+
+
+@pytest.mark.asyncio
+async def test_xray_computes_for_panel_even_when_sensor_disabled() -> None:
+    """async_compute returns enabled X-Ray payload when force_for_panel=True even if HA sensor is disabled."""
+    from unittest.mock import AsyncMock, patch
+
+    hass = MagicMock()
+    engine = FinTSXRayEngine(hass)
+    engine.is_xray_enabled = MagicMock(return_value=False)  # type: ignore[method-assign]
+    engine._ensure_loaded = AsyncMock()  # type: ignore[method-assign]
+    engine._store = MagicMock(async_save=AsyncMock())
+    with patch.object(engine, "_fetch_justetf", AsyncMock(return_value=None)):
+        res = await engine.async_compute(
+            positions=[
+                {
+                    "isin": "IE00B4L5Y983",
+                    "name": "MSCI World ETF",
+                    "asset_class": "etf",
+                    "market_value": 10000.0,
+                }
+            ],
+            snapshots=[],
+            force_for_panel=True,
+        )
+    assert res["enabled"] is True
+    assert len(res["regions"]) >= 1

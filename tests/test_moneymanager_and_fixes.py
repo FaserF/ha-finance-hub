@@ -55,7 +55,7 @@ def test_dual_ing_extra_konten_not_merged_and_have_interest() -> None:
     ing_accs = [c for c in res["cash_accounts"] if "Extra-Konto" in c["name"]]
     assert len(ing_accs) == 2
     assert all(c["interest_rate"] > 0 for c in ing_accs)
-    assert res["by_broker"]["ING Deutschland"] == 8000.0
+    assert res["by_broker"]["ING"] == 8000.0
     assert res["by_broker"]["Revolut"] == 200.0
 
 

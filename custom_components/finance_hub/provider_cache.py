@@ -343,6 +343,7 @@ class ProviderCacheManager:
         candidate_nw: float,
         *,
         candidate_cash: float | None = None,
+        candidate_depot: float | None = None,
     ) -> bool:
         """Return False if recording candidate_nw today would introduce an outage dip or error spike."""
         today = datetime.now(UTC).strftime("%Y-%m-%d")
@@ -355,11 +356,20 @@ class ProviderCacheManager:
         existing_today = snapshots.get(today)
         if isinstance(existing_today, dict):
             existing_nw = float(existing_today.get("net_worth") or 0.0)
-            # Never overwrite a healthy today snapshot with a >25% drop when any provider is degraded
+            existing_depot = float(existing_today.get("total_depot") or 0.0)
+            # Never overwrite a healthy today snapshot with a >50% drop or missing depot
+            if existing_nw > 1000 and candidate_nw < existing_nw * 0.50:
+                return False
             if (
                 existing_nw > 1000
                 and candidate_nw < existing_nw * 0.75
                 and self.degraded_providers
+            ):
+                return False
+            if (
+                candidate_depot is not None
+                and existing_depot > 1000
+                and candidate_depot < existing_depot * 0.35
             ):
                 return False
 
@@ -368,10 +378,20 @@ class ProviderCacheManager:
         for k in reversed(prev_keys[-14:]):
             prev_s = snapshots[k]
             prev_nw = float(prev_s.get("net_worth") or 0.0)
+            prev_depot = float(prev_s.get("total_depot") or 0.0)
             if prev_nw > 1000:
                 if candidate_nw <= 0:
                     return False
+                # Boot-race guard: reject >50% drop or missing depot even before degraded_providers populates
+                if candidate_nw < prev_nw * 0.50:
+                    return False
                 if candidate_nw < prev_nw * 0.65 and self.degraded_providers:
+                    return False
+                if (
+                    candidate_depot is not None
+                    and prev_depot > 1000
+                    and candidate_depot < prev_depot * 0.35
+                ):
                     return False
                 if candidate_cash is not None:
                     prev_cash = float(prev_s.get("total_cash") or 0.0)
@@ -426,16 +446,16 @@ def repair_corrupted_snapshots(
             return True
         return False
 
-    # Find maximal runs of 1..3 consecutive outlier days (dips or spikes) bounded by healthy days
+    # Find maximal runs of 1..21 consecutive outlier days (dips or spikes) bounded by healthy days
     i = 1
     while i < len(keys) - 1:
         prev_s = snapshots[keys[i - 1]]
         prev_nw = float(prev_s.get("net_worth") or 0.0)
         cur_s = snapshots[keys[i]]
         if _is_outlier(prev_s, cur_s, prev_nw):
-            # Look ahead up to 3 days for return to baseline band
+            # Look ahead up to 21 days for return to baseline band
             rebound_idx: int | None = None
-            for j in range(i + 1, min(len(keys), i + 4)):
+            for j in range(i + 1, min(len(keys), i + 22)):
                 cand_s = snapshots[keys[j]]
                 cand_nw = float(cand_s.get("net_worth") or 0.0)
                 if prev_nw * 0.80 <= cand_nw <= prev_nw * 1.15:
@@ -481,4 +501,43 @@ def repair_corrupted_snapshots(
                 i = rebound_idx + 1
                 continue
         i += 1
+
+    # Also repair a corrupted trailing snapshot (e.g. boot-race 10 EUR with 0 depot after healthy baseline)
+    if len(keys) >= 2:
+        last_key = keys[-1]
+        last_s = snapshots[last_key]
+        prev_healthy: dict[str, Any] | None = None
+        for k in reversed(keys[:-1][-14:]):
+            cand = snapshots[k]
+            if float(cand.get("net_worth") or 0.0) > 1000:
+                prev_healthy = cand
+                break
+        if prev_healthy is not None:
+            p_nw = float(prev_healthy.get("net_worth") or 0.0)
+            p_dep = float(prev_healthy.get("total_depot") or 0.0)
+            l_nw = float(last_s.get("net_worth") or 0.0)
+            l_dep = float(last_s.get("total_depot") or 0.0)
+            if l_nw < p_nw * 0.50 and (p_dep > 1000 and l_dep < p_dep * 0.35):
+                q_id = f"snapshot:{last_key}"
+                if not (
+                    isinstance(quarantine_q, dict)
+                    and isinstance(quarantine_q.get(q_id), dict)
+                    and quarantine_q[q_id].get("status") == "restored"
+                ):
+                    orig = dict(last_s)
+                    updated = dict(prev_healthy)
+                    updated["date"] = last_key
+                    updated["interpolated"] = True
+                    updated["outlier_reason"] = "trailing_boot_dip"
+                    snapshots[last_key] = updated
+                    if isinstance(store_data, dict):
+                        _record_quarantine_item(
+                            store_data,
+                            item_id=q_id,
+                            item_type="snapshot",
+                            reason="trailing_boot_dip",
+                            original=orig,
+                            repaired=updated,
+                        )
+                    repaired += 1
     return repaired

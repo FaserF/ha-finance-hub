@@ -1,0 +1,197 @@
+import { html, nothing, type TemplateResult } from "lit";
+import { tr } from "../i18n";
+import { fmtDate, fmtEur, fmtPct, formatAccountCategory } from "../utils/format";
+import type { PanelViewContext } from "./types";
+
+export function renderBankingView(ctx: PanelViewContext): TemplateResult {
+  const { snap, lang, locale } = ctx;
+  const p = snap.portfolio;
+  const banks = ctx.allBanks();
+  const cashAccs = (p?.cash_accounts ?? []).filter((a) => ctx.matchesBank(a.broker || a.name));
+  const depots = (p?.depots_list ?? []).filter(
+    (d) => d.kind === "depot" && ctx.matchesBank(d.broker || d.name),
+  );
+  const positions = (p?.all_positions ?? []).filter((pos) => ctx.matchesBank(pos.broker));
+  const txs = (snap.transactions ?? []).filter((t) => {
+    if (!ctx.globalBank) return true;
+    return `${t.applicant_name || ""} ${t.purpose || ""} ${t.account_id || ""}`
+      .toLowerCase()
+      .includes(ctx.globalBank.toLowerCase());
+  });
+
+  // Account Drill-Down Detail View (activates Back button in topbar)
+  if (ctx.bankingAcc) {
+    const acc = ctx.bankingAcc;
+    const isDepot = acc.kind === "depot";
+    return html`
+      <div class="card">
+        <div class="card-head">
+          <span style="display:flex;align-items:center;gap:10px;">
+            ${ctx.renderBankBadge(acc.broker || acc.name)}
+            <span>
+              <h3 class="card-title" style="margin:0;">${acc.name}</h3>
+              <div class="sub">
+                ${acc.broker || "Bank"} · ${formatAccountCategory(acc.account_category || acc.kind, lang)}
+                ${acc.interest_rate ? ` · ${Number(acc.interest_rate).toFixed(2).replace(".", locale.startsWith("de") ? "," : ".")}% p.a.` : ""}
+              </div>
+            </span>
+          </span>
+        </div>
+        <div class="hero faserf-num privacy-val">${fmtEur(acc.balance, 2, locale)}</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+          <button class="primary sm" @click=${() => ctx.openAddBooking()}>${tr(lang, "add_booking")}</button>
+          <button class="sm" @click=${() => ctx.setTab("more", "interest")}>% ${tr(lang, "interest")}</button>
+          <button class="sm" @click=${() => ctx.setState({ _bankingAcc: null })}>${tr(lang, "close")}</button>
+        </div>
+      </div>
+
+      ${isDepot
+        ? html`
+            <div class="card">
+              <div class="card-head"><h3 class="card-title">${tr(lang, "holdings")} (${positions.length})</h3></div>
+              ${positions.map((pos) => {
+                const val = Number(pos.market_value ?? pos.value ?? 0);
+                const pnlPct = Number(pos.profit_loss_percent ?? pos.gain_pct ?? 0);
+                return html`
+                  <div class="row-item clickable-row" @click=${() => ctx.openSecurityDetail(pos)}>
+                    <span style="display:flex;align-items:center;gap:9px;min-width:0;">
+                      ${ctx.renderLogo(pos.display_name || pos.name || pos.isin, pos.logo_url)}
+                      <span style="min-width:0;">
+                        <div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${pos.display_name || pos.name || pos.isin}</div>
+                        <div class="sub">${pos.isin || ""}</div>
+                      </span>
+                    </span>
+                    <span class="row-amount" style="flex-direction:column;align-items:flex-end;gap:1px;">
+                      <strong class="privacy-val">${fmtEur(val, 2, locale)}</strong>
+                      <span class="${pnlPct >= 0 ? "pos" : "neg"}" style="font-size:0.74rem;">${fmtPct(pnlPct, true, locale)}</span>
+                    </span>
+                  </div>
+                `;
+              })}
+            </div>
+          `
+        : html`
+            <div class="card">
+              <div class="card-head"><h3 class="card-title">${tr(lang, "recent_transfers")}</h3></div>
+              ${txs.slice(0, 20).map((t) => html`
+                <div class="row-item">
+                  <span style="min-width:0;">
+                    <div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${t.display_name || t.applicant_name || t.purpose || "—"}</div>
+                    <div class="sub">${fmtDate(t.date, locale)} · <span class="pill">${t.category || tr(lang, "other")}</span></div>
+                  </span>
+                  <span class="row-amount ${Number(t.amount || 0) >= 0 ? "pos" : "neg"} privacy-val">
+                    <strong>${fmtEur(t.amount, 2, locale)}</strong>
+                  </span>
+                </div>
+              `)}
+            </div>
+          `}
+    `;
+  }
+
+  const totalCash = cashAccs.reduce((s, a) => s + Number(a.balance || 0), 0);
+  const totalDepot = depots.reduce((s, d) => s + Number(d.balance || 0), 0);
+  const totalAll = totalCash + totalDepot;
+
+  // Separate active accounts from 0 € inactive accounts (collapsed by default)
+  const activeCash = cashAccs.filter((a) => Math.abs(Number(a.balance || 0)) >= 0.01);
+  const zeroCash = cashAccs.filter((a) => Math.abs(Number(a.balance || 0)) < 0.01);
+  const activeDepots = depots.filter((d) => Math.abs(Number(d.balance || 0)) >= 0.01);
+  const zeroDepots = depots.filter((d) => Math.abs(Number(d.balance || 0)) < 0.01);
+  const zeroAll = [...zeroCash, ...zeroDepots];
+
+  const renderCashRow = (a: (typeof cashAccs)[number]) => html`
+    <div class="row-item clickable-row" @click=${() => ctx.setState({ _bankingAcc: a })}>
+      <span style="display:flex;align-items:center;gap:10px;min-width:0;">
+        ${ctx.renderBankBadge(a.broker || a.name)}
+        <span style="min-width:0;">
+          <div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${a.name}</div>
+          <div class="sub">
+            ${a.broker || "Bank"} · ${formatAccountCategory(a.account_category || a.account_type, lang)}
+            ${a.interest_rate ? ` · ${Number(a.interest_rate).toFixed(2).replace(".", locale.startsWith("de") ? "," : ".")}% p.a.` : ""}
+          </div>
+        </span>
+      </span>
+      <span class="row-amount privacy-val"><strong>${fmtEur(a.balance, 2, locale)}</strong><span class="sub">›</span></span>
+    </div>
+  `;
+
+  const renderDepotRow = (d: (typeof depots)[number]) => html`
+    <div class="row-item clickable-row" @click=${() => ctx.setState({ _bankingAcc: d })}>
+      <span style="display:flex;align-items:center;gap:10px;min-width:0;">
+        ${ctx.renderBankBadge(d.broker || d.name)}
+        <span style="min-width:0;">
+          <div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${d.name}</div>
+          <div class="sub">${d.broker || "Depot"} · ${formatAccountCategory("depot", lang)}</div>
+        </span>
+      </span>
+      <span class="row-amount privacy-val"><strong>${fmtEur(d.balance, 2, locale)}</strong><span class="sub">›</span></span>
+    </div>
+  `;
+
+  return html`
+    <div class="chip-strip">
+      <button type="button" class="sm ${!ctx.globalBank ? "active" : ""}" @click=${() => ctx.setState({ _globalBank: "" })}>
+        ${tr(lang, "all_banks_short")}
+      </button>
+      ${banks.map((b) => html`
+        <button type="button" class="sm ${ctx.globalBank === b ? "active" : ""}" @click=${() => ctx.setState({ _globalBank: ctx.globalBank === b ? "" : b })}>
+          ${b}
+        </button>
+      `)}
+    </div>
+
+    <div class="card" style="background:linear-gradient(135deg, color-mix(in srgb, var(--accent) 16%, var(--surface)), var(--surface));">
+      <div class="k">${ctx.globalBank || tr(lang, "all_banks_short")}</div>
+      <div class="hero faserf-num privacy-val">${fmtEur(totalAll, 2, locale)}</div>
+      <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:12px;font-size:0.84rem;">
+        <span><span class="sub">${tr(lang, "liquid_cash")}:</span> <strong class="privacy-val">${fmtEur(totalCash, 2, locale)}</strong></span>
+        <span><span class="sub">${tr(lang, "invested_depot")}:</span> <strong class="privacy-val">${fmtEur(totalDepot, 2, locale)}</strong></span>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="primary sm" @click=${() => ctx.openAddBooking()}>${tr(lang, "add_booking")}</button>
+        <button type="button" class="sm" @click=${() => ctx.setTab("more", "interest")}>% ${tr(lang, "interest")}</button>
+        <button type="button" class="sm" ?disabled=${ctx.busy} @click=${() => ctx.callAction({ type: "finance_hub/sync_now" }, tr(lang, "sync_now"))}>↻ ${tr(lang, "sync_now")}</button>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-head">
+          <h3 class="card-title">${tr(lang, "accounts_pockets")} (${activeCash.length + activeDepots.length})</h3>
+        </div>
+        ${activeCash.map(renderCashRow)}
+        ${activeDepots.map(renderDepotRow)}
+        ${zeroAll.length
+          ? html`
+              <details class="ha-disclosure">
+                <summary>${tr(lang, "inactive_zero_accs")} (${zeroAll.length})</summary>
+                <div>
+                  ${zeroCash.map(renderCashRow)}
+                  ${zeroDepots.map(renderDepotRow)}
+                </div>
+              </details>
+            `
+          : nothing}
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3 class="card-title">${tr(lang, "recent_transfers")}</h3>
+          <button type="button" class="sm" @click=${() => ctx.setTab("cashflow")}>${tr(lang, "open_label")} ›</button>
+        </div>
+        ${txs.slice(0, 12).map((t) => html`
+          <div class="row-item">
+            <span style="min-width:0;">
+              <div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${t.display_name || t.applicant_name || t.purpose || "—"}</div>
+              <div class="sub">${fmtDate(t.date, locale)} · <span class="pill">${t.category || tr(lang, "other")}</span></div>
+            </span>
+            <span class="row-amount ${Number(t.amount || 0) >= 0 ? "pos" : "neg"} privacy-val">
+              <strong>${fmtEur(t.amount, 2, locale)}</strong>
+            </span>
+          </div>
+        `)}
+      </div>
+    </div>
+  `;
+}

@@ -88,3 +88,54 @@ def test_traderepublic_psd2_fallback_when_primary_unavailable() -> None:
     assert len(res["deduplicated_accounts"]) == 0
     tr_ca = next(a for a in res["cash_accounts"] if a["broker"] == "Trade Republic")
     assert tr_ca["provider"] == "psd2_fallback"
+
+
+def test_canonical_banks_depot_filter_and_pii_sanitization() -> None:
+    """ING/ING Deutschland merge cleanly, 01_depot entries never leak into cash, and PII is scrubbed."""
+    from custom_components.finance_hub.helpers import sanitize_connection_title
+
+    fints_accounts = {
+        "ing_de_giro": {
+            "product_name": "Girokonto",
+            "bank_name": "ING Deutschland",
+            "iban": "DE51500105170000000781",
+            "balance": 1000.0,
+        },
+        "ff_ing_giro": {
+            "name": "XXX-0781",
+            "bank_name": "ING",
+            "iban": "DE51500105170000000781",
+            "balance": 1050.0,
+            "account_type": "02_cash",
+        },
+        "ff_ing_depot": {
+            "name": "DE39500105178030740752",
+            "bank_name": "ING",
+            "iban": "DE39500105178030740752",
+            "balance": 0.0,
+            "account_type": "01_depot",
+        },
+    }
+    res = compute_portfolio_analytics(
+        fints_accounts=fints_accounts,
+        fints_holdings_accounts={},
+        external_data={
+            "brokers": {},
+            "accounts": [],
+            "positions": [],
+            "total_cash": 0.0,
+            "total_depot": 0.0,
+        },
+        manual_accounts={},
+        asset_overrides={},
+        ecb_deposit_rate=2.5,
+    )
+    assert list(res["by_broker"].keys()) == ["ING"]
+    assert len(res["cash_accounts"]) == 1
+    assert res["cash_accounts"][0]["name"] == "Girokonto"
+    assert (
+        sanitize_connection_title("Trade Republic (+4917612345678)") == "Trade Republic"
+    )
+    assert sanitize_connection_title("Finanzfluss (user@example.com)") == "Finanzfluss"
+    assert sanitize_connection_title("MoneyManager (192.0.2.10)") == "MoneyManager"
+    assert sanitize_connection_title("FinTS 50010517 (ExampleUser)") == "ING"

@@ -40,6 +40,8 @@ export interface TRStatus {
 export interface PositionItem {
   id?: string;
   name?: string;
+  display_name?: string;
+  raw_name?: string;
   isin?: string;
   ticker?: string;
   broker?: string;
@@ -56,6 +58,33 @@ export interface PositionItem {
   gain_pct?: number;
   currency?: string;
   logo_url?: string;
+}
+
+export interface PortfolioHistoryPoint {
+  date: string;
+  total_depot: number;
+  twror_pct: number;
+  source?: string;
+}
+
+export interface CategoryStatsSummary {
+  available_years: string[];
+  by_year: Record<string, { expense: Record<string, number>; income: Record<string, number> }>;
+  ytd: { expense: Record<string, number>; income: Record<string, number> };
+  by_month: Record<string, { expense: Record<string, number>; income: Record<string, number> }>;
+}
+
+export interface PersonalBriefingItem {
+  id: string;
+  tone: "pos" | "warn" | "neg" | "info";
+  key: string;
+  target_tab?: string;
+  params?: Record<string, string | number>;
+}
+
+export interface SafeToSpendConfig {
+  salary_day?: number;
+  monthly_income_override?: number | null;
 }
 
 export interface XRayDimensionItem {
@@ -104,11 +133,14 @@ export interface BudgetBucket {
 
 export interface CashAccountItem {
   name: string;
+  iban?: string;
   broker?: string;
   account_type?: string;
+  account_category?: string;
   balance: number;
   currency?: string;
   interest_rate?: number | null;
+  stale?: boolean;
 }
 
 export interface ManualAccountItem {
@@ -156,16 +188,22 @@ export interface CopilotSnapshot {
     all_positions?: PositionItem[];
     deduplicated_accounts?: string[];
   };
+  portfolio_history?: PortfolioHistoryPoint[];
   analytics: {
     income_30d?: number;
     expenses_30d?: number;
     net_cashflow_30d?: number;
     savings_rate_30d?: number;
+    monthly_savings_rate?: number;
+    monthly_balance?: number;
     monthly_income?: number;
     monthly_expenses?: number;
     savings_rate_pct?: number;
     by_category?: Record<string, number>;
     categories?: Record<string, number>;
+    category_stats?: CategoryStatsSummary;
+    monthly_fixed_total?: number;
+    upcoming_fixed_this_month?: number;
     excluded_internal_transfers?: number;
     monthly_series?: Array<{ month: string; income: number; expenses: number }>;
     cashflow_by_range?: Record<string, { income: number; expenses: number; net: number; savings_rate: number }>;
@@ -183,19 +221,37 @@ export interface CopilotSnapshot {
       name?: string;
       merchant?: string;
       cadence?: string;
+      category?: string;
       amount?: number;
+      previous_amount?: number;
       monthly_cost?: number;
       last_date?: string;
+      typical_day?: number;
+      is_active?: boolean;
+      already_charged_this_month?: boolean;
+      amortized_monthly?: boolean;
+      price_alert?: string;
+      price_change_pct?: number;
     }>;
+    price_hikes?: Array<Record<string, unknown>>;
   };
   xray: XRayData;
+  personal_briefing?: PersonalBriefingItem[];
+  safe_to_spend_config?: SafeToSpendConfig;
   plus?: {
     available_income?: {
       income_month: number;
+      expected_income?: number;
+      income_received?: number;
       expenses_month: number;
+      upcoming_fixed_costs?: number;
+      fixed_costs_monthly_total?: number;
       available_to_month_end: number;
       days_remaining: number;
       daily_budget: number;
+      salary_day?: number;
+      monthly_income_override?: number | null;
+      income_source?: string;
     };
     benchmarks?: Array<{ name: string; annual_pct: number; period_pct: number; alpha_pct: number }>;
     dividend_interest_calendar?: {
@@ -249,7 +305,16 @@ export interface CopilotSnapshot {
   manual_accounts?: ManualAccountItem[];
   category_rules?: Array<{ pattern: string; category: string }>;
   budgets?: Record<string, number>;
-  connections?: Array<{ entry_id: string; title: string; type: string; online: boolean }>;
+  connections?: Array<{
+    entry_id: string;
+    title: string;
+    display_title?: string;
+    provider_kind?: string;
+    type: string;
+    online: boolean;
+    needs_reauth?: boolean;
+    is_paper?: boolean;
+  }>;
   traderepublic?: TRStatus | null;
   degraded_providers?: Array<{ name: string; reason: string; cached_at?: string }>;
   reviewed_tx_ids?: string[];
@@ -259,6 +324,11 @@ export interface CopilotSnapshot {
     purpose?: string;
     applicant_name?: string;
     applicant?: string;
+    display_name?: string;
+    payment_method?: string;
+    enriched_from?: string;
+    source?: string;
+    account_id?: string;
     amount?: number;
     currency?: string;
     category?: string;

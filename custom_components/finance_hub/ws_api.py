@@ -27,7 +27,7 @@ from .const import (
     DOMAIN,
 )
 from .discovery import is_paper_trading_entry
-from .helpers import mask_iban, mask_phone
+from .helpers import mask_iban, mask_phone, sanitize_connection_title
 from .history_store import parse_csv_transactions
 from .hub_coordinator import HUB_COORDINATOR_KEY
 from .providers import (
@@ -128,12 +128,31 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
             online = (
                 bool(getattr(coord, "last_update_success", False)) if coord else False
             )
+            display_title = sanitize_connection_title(entry.title or ctype, ctype)
+            provider_kind_map = {
+                "fints": "FinTS",
+                "enable_banking": "Open Banking",
+                "native_traderepublic": "Direkt-API",
+                "native_trading212": "Direkt-API",
+                "native_alpaca": "Broker-API",
+                "native_finanzfluss": "Portfolio-Sync",
+                "native_moneymanager": "Haushaltsbuch",
+            }
+            needs_reauth = False
+            if ctype == CONNECTION_TYPE_TR_NATIVE:
+                keeper = domain_data.get(f"{entry.entry_id}_tr_keeper")
+                needs_reauth = (
+                    not bool(getattr(keeper, "last_ok", False)) and not online
+                )
             connections.append(
                 {
                     "entry_id": entry.entry_id,
-                    "title": entry.title or ctype,
+                    "title": display_title,
+                    "display_title": display_title,
+                    "provider_kind": provider_kind_map.get(ctype, "Bank"),
                     "type": ctype,
                     "online": online,
+                    "needs_reauth": needs_reauth,
                     "is_paper": entry_is_paper,
                 }
             )
@@ -320,13 +339,28 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
             for acc in (hub.history_store.data.get("manual_accounts") or {}).values()
             if isinstance(acc, dict)
         ]
+        sanitized_degraded = [
+            {
+                **d,
+                "name": sanitize_connection_title(str(d.get("name") or "")),
+            }
+            for d in (data.get("degraded_providers") or [])
+            if isinstance(d, dict)
+        ]
         connection.send_result(
             msg["id"],
             {
                 "portfolio": data.get("portfolio", {}),
+                "portfolio_history": data.get("portfolio_history", []),
                 "analytics": analytics_payload,
                 "xray": data.get("xray", {}),
                 "plus": data.get("plus", {}),
+                "personal_briefing": list(
+                    (data.get("plus") or {}).get("personal_briefing") or []
+                ),
+                "safe_to_spend_config": dict(
+                    hub.history_store.data.get("safe_to_spend_config") or {}
+                ),
                 "inflation_source": data.get("inflation_source", ""),
                 "macro": data.get("macro", {}),
                 "snapshots": snapshots,
@@ -339,7 +373,7 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
                 "connections": connections,
                 "traderepublic": tr_status,
                 "transactions": txs,
-                "degraded_providers": list(data.get("degraded_providers") or []),
+                "degraded_providers": sanitized_degraded,
                 "reviewed_tx_ids": list(
                     hub.history_store.data.get("reviewed_tx_ids") or []
                 ),
@@ -776,6 +810,38 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
             msg["id"], {"ok": True, "parsed": len(parsed), "added": added}
         )
 
+    set_safe_to_spend_schema: dict[Any, Any] = {
+        "type": "finance_hub/set_safe_to_spend_config",
+        vol.Optional("salary_day"): vol.All(vol.Coerce(int), vol.Range(min=1, max=31)),
+        vol.Optional("monthly_income_override"): vol.Any(vol.Coerce(float), None),
+    }
+
+    @websocket_api.websocket_command(set_safe_to_spend_schema)
+    @websocket_api.require_admin
+    @websocket_api.async_response
+    async def ws_set_safe_to_spend_config(
+        hass: HomeAssistant,
+        connection: websocket_api.ActiveConnection,
+        msg: dict[str, Any],
+    ) -> None:
+        hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
+        if hub is None:
+            connection.send_error(msg["id"], "not_ready", "Finance Hub is not loaded")
+            return
+        await hub.history_store.async_load()
+        cfg = dict(hub.history_store.data.get("safe_to_spend_config") or {})
+        if "salary_day" in msg:
+            cfg["salary_day"] = int(msg["salary_day"])
+        if "monthly_income_override" in msg:
+            val = msg["monthly_income_override"]
+            cfg["monthly_income_override"] = (
+                float(val) if val is not None and float(val) > 0 else None
+            )
+        hub.history_store.data["safe_to_spend_config"] = cfg
+        await hub.history_store.async_save()
+        await hub.async_recompute()
+        connection.send_result(msg["id"], {"ok": True, "safe_to_spend_config": cfg})
+
     websocket_api.async_register_command(hass, ws_copilot_snapshot)
     websocket_api.async_register_command(hass, ws_sync_now)
     websocket_api.async_register_command(hass, ws_tr_login_init)
@@ -786,6 +852,7 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_set_category_rule)
     websocket_api.async_register_command(hass, ws_set_asset_override)
     websocket_api.async_register_command(hass, ws_set_account_interest_rate)
+    websocket_api.async_register_command(hass, ws_set_safe_to_spend_config)
     websocket_api.async_register_command(hass, ws_security_detail)
     websocket_api.async_register_command(hass, ws_import_transactions)
     async_register_moneymanager_ws(hass, websocket_api)

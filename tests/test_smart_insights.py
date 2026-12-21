@@ -64,3 +64,74 @@ async def test_pwa_manifest_view_targets_finance_hub() -> None:
     assert body["start_url"] == "/finance-hub?standalone=1"
     assert body["scope"] == "/finance-hub"
     assert body["display"] == "standalone"
+
+
+def test_finanzguru_forecast_safe_to_spend_and_category_stats() -> None:
+    """Forecast Safe-to-Spend stays realistic pre-payday, and category_stats aggregates full history."""
+    from custom_components.finance_hub.analytics import compute_cashflow_analytics
+
+    txs = [
+        {
+            "id": "1",
+            "date": "2026-10-28",
+            "amount": 4000.0,
+            "applicant_name": "Employer",
+            "purpose": "Gehalt",
+        },
+        {
+            "id": "2",
+            "date": "2026-11-28",
+            "amount": 4000.0,
+            "applicant_name": "Employer",
+            "purpose": "Gehalt",
+        },
+        {
+            "id": "3",
+            "date": "2026-10-05",
+            "amount": -1000.0,
+            "applicant_name": "Landlord",
+            "purpose": "Miete",
+        },
+        {
+            "id": "4",
+            "date": "2026-11-05",
+            "amount": -1000.0,
+            "applicant_name": "Landlord",
+            "purpose": "Miete",
+        },
+        {
+            "id": "5",
+            "date": "2026-12-02",
+            "amount": -1000.0,
+            "applicant_name": "Landlord",
+            "purpose": "Miete",
+        },
+    ]
+    analytics = compute_cashflow_analytics(txs, own_ibans=set())
+    assert analytics["savings_rate_30d"] == analytics["monthly_savings_rate"]
+    assert (
+        analytics["category_stats"]["by_year"]["2026"]["expense"]["Housing"] == 3000.0
+    )
+    assert analytics["category_stats"]["by_year"]["2026"]["income"]["Salary"] == 8000.0
+
+    plus = compute_plus_analytics(
+        portfolio={
+            "total_cash": 10000.0,
+            "total_depot": 50000.0,
+            "total_net_worth": 60000.0,
+        },
+        analytics={
+            **analytics,
+            "current_month_income": 50.0,
+            "current_month_expenses": 1000.0,
+        },
+        xray={},
+        transactions=txs,
+        manual_accounts={},
+        goals=[],
+        snapshots=[],
+    )
+    avail = plus["available_income"]
+    assert avail["expected_income"] == 4000.0
+    assert avail["available_to_month_end"] > 0
+    assert len(plus["personal_briefing"]) >= 1

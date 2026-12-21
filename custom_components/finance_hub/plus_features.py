@@ -131,17 +131,56 @@ def compute_plus_analytics(
     manual_accounts: dict[str, dict[str, Any]],
     goals: list[dict[str, Any]],
     snapshots: list[dict[str, Any]],
+    safe_to_spend_config: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Compute benchmark comparison, available income, dividend/interest calendar, goals, and real estate."""
+    """Compute Finanzguru forecast Safe-to-Spend, benchmarks, calendar, goals, real estate, and briefing."""
+    from statistics import median
+
     now = datetime.now(UTC)
     days_in_month = calendar.monthrange(now.year, now.month)[1]
     days_remaining = max(1, days_in_month - now.day + 1)
 
     cur_inc = float(analytics.get("current_month_income") or 0.0)
     cur_exp = float(analytics.get("current_month_expenses") or 0.0)
-    if cur_inc <= 0:
-        cur_inc = float(analytics.get("monthly_income") or 0.0)
-    avail_to_month_end = round(cur_inc - cur_exp, 2)
+    cfg = safe_to_spend_config or {}
+    override_raw = cfg.get("monthly_income_override")
+    override_inc = (
+        float(override_raw)
+        if override_raw is not None and float(override_raw) > 0
+        else None
+    )
+    salary_day = int(cfg.get("salary_day") or 28)
+
+    # Finanzguru forecast: expected monthly income (override > median completed months > 30d income)
+    income_source = "received"
+    if override_inc is not None:
+        expected_income = max(override_inc, cur_inc)
+        income_source = "configured"
+    else:
+        cur_ym = now.strftime("%Y-%m")
+        hist_incomes = [
+            float(m.get("income") or 0.0)
+            for m in (analytics.get("monthly_series") or [])
+            if str(m.get("month") or "") < cur_ym and float(m.get("income") or 0.0) > 0
+        ][-6:]
+        if hist_incomes:
+            med_raw = median(hist_incomes)
+            # Exclude extreme one-off spikes (>2.2x median)
+            clean_incomes = [v for v in hist_incomes if v <= med_raw * 2.2]
+            expected_base = median(clean_incomes) if clean_incomes else med_raw
+            income_source = "median_forecast"
+        else:
+            expected_base = float(analytics.get("monthly_income") or 0.0)
+            income_source = "rolling_30d"
+        expected_income = max(expected_base, cur_inc)
+
+    upcoming_fixed = float(analytics.get("upcoming_fixed_this_month") or 0.0)
+    fixed_monthly_total = float(
+        analytics.get("monthly_fixed_total")
+        or analytics.get("subscriptions_monthly_cost")
+        or 0.0
+    )
+    avail_to_month_end = round(expected_income - cur_exp - upcoming_fixed, 2)
     daily_budget = round(avail_to_month_end / days_remaining, 2)
 
     # Benchmark comparison scaled to snapshot span
@@ -237,14 +276,25 @@ def compute_plus_analytics(
             }
         )
 
+    smart_insights = _compute_smart_insights(
+        portfolio, analytics, now, days_in_month, cur_exp
+    )
+    available_income_payload = {
+        "income_month": round(expected_income, 2),
+        "expected_income": round(expected_income, 2),
+        "income_received": round(cur_inc, 2),
+        "expenses_month": round(cur_exp, 2),
+        "upcoming_fixed_costs": round(upcoming_fixed, 2),
+        "fixed_costs_monthly_total": round(fixed_monthly_total, 2),
+        "available_to_month_end": avail_to_month_end,
+        "days_remaining": days_remaining,
+        "daily_budget": daily_budget,
+        "salary_day": salary_day,
+        "monthly_income_override": override_inc,
+        "income_source": income_source,
+    }
     return {
-        "available_income": {
-            "income_month": round(cur_inc, 2),
-            "expenses_month": round(cur_exp, 2),
-            "available_to_month_end": avail_to_month_end,
-            "days_remaining": days_remaining,
-            "daily_budget": daily_budget,
-        },
+        "available_income": available_income_payload,
         "benchmarks": benchmarks,
         "dividend_interest_calendar": {
             "received_dividends_total": round(received_divs, 2),
@@ -261,10 +311,137 @@ def compute_plus_analytics(
         },
         "real_estate": real_estate,
         "goals": enriched_goals,
-        "smart_insights": _compute_smart_insights(
-            portfolio, analytics, now, days_in_month, cur_exp
+        "smart_insights": smart_insights,
+        "personal_briefing": build_personal_briefing(
+            portfolio=portfolio,
+            analytics=analytics,
+            smart_insights=smart_insights,
+            available_income=available_income_payload,
         ),
     }
+
+
+def build_personal_briefing(
+    *,
+    portfolio: dict[str, Any],
+    analytics: dict[str, Any],
+    smart_insights: dict[str, Any],
+    available_income: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Build up to 4 prioritized, calm, localizable briefing items (Finanzfluss/Finanzguru style)."""
+    items: list[dict[str, Any]] = []
+
+    hikes = analytics.get("price_hikes") or []
+    if hikes:
+        first = hikes[0]
+        items.append(
+            {
+                "id": "price_hike",
+                "tone": "warn",
+                "key": "briefing_price_hike",
+                "target_tab": "cashflow",
+                "params": {
+                    "count": len(hikes),
+                    "name": str(first.get("name") or first.get("merchant") or "Abo"),
+                    "pct": round(float(first.get("price_change_pct") or 0.0), 1),
+                },
+            }
+        )
+
+    runway = float(smart_insights.get("emergency_runway_months") or 0.0)
+    if runway > 0:
+        if runway >= 6.0:
+            items.append(
+                {
+                    "id": "runway",
+                    "tone": "pos",
+                    "key": "briefing_runway_strong",
+                    "target_tab": "banking",
+                    "params": {"months": round(runway, 1)},
+                }
+            )
+        elif runway >= 3.0:
+            items.append(
+                {
+                    "id": "runway",
+                    "tone": "info",
+                    "key": "briefing_runway_healthy",
+                    "target_tab": "banking",
+                    "params": {
+                        "months": round(runway, 1),
+                        "gap": round(
+                            float(smart_insights.get("runway_target_gap") or 0.0), 0
+                        ),
+                    },
+                }
+            )
+        else:
+            items.append(
+                {
+                    "id": "runway",
+                    "tone": "warn",
+                    "key": "briefing_runway_low",
+                    "target_tab": "banking",
+                    "params": {"months": round(runway, 1)},
+                }
+            )
+
+    ecb_rate = float(portfolio.get("ecb_deposit_rate") or 0.0)
+    giro_total = float(portfolio.get("girokonto_total") or 0.0)
+    if ecb_rate >= 1.5 and giro_total >= 2500:
+        potential = round(giro_total * (ecb_rate / 100.0), 0)
+        items.append(
+            {
+                "id": "cash_yield",
+                "tone": "info",
+                "key": "briefing_idle_cash",
+                "target_tab": "more",
+                "params": {
+                    "amount": round(giro_total, 0),
+                    "potential": potential,
+                    "rate": round(ecb_rate, 2),
+                },
+            }
+        )
+
+    upcoming_fixed = float(available_income.get("upcoming_fixed_costs") or 0.0)
+    if upcoming_fixed > 0:
+        items.append(
+            {
+                "id": "upcoming_fixed",
+                "tone": "info",
+                "key": "briefing_upcoming_fixed",
+                "target_tab": "cashflow",
+                "params": {"amount": round(upcoming_fixed, 0)},
+            }
+        )
+
+    if smart_insights.get("concentration_warning"):
+        items.append(
+            {
+                "id": "concentration",
+                "tone": "warn",
+                "key": "briefing_concentration",
+                "target_tab": "portfolio",
+                "params": {
+                    "top1": round(float(smart_insights.get("top_1_pct") or 0.0), 1)
+                },
+            }
+        )
+
+    ex_rem = float(smart_insights.get("exemption_remaining") or 0.0)
+    if ex_rem > 50 and len(items) < 4:
+        items.append(
+            {
+                "id": "exemption",
+                "tone": "info",
+                "key": "briefing_exemption",
+                "target_tab": "portfolio",
+                "params": {"remaining": round(ex_rem, 0)},
+            }
+        )
+
+    return items[:4]
 
 
 def _norm_constituent(name: str) -> str:

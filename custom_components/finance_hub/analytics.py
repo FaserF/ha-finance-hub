@@ -376,6 +376,185 @@ def compute_auto_budgets(
     return merged
 
 
+def compute_category_stats_summary(
+    transactions: list[dict[str, Any]],
+    *,
+    own_ibans: set[str],
+    own_names: set[str] | None = None,
+    custom_rules: list[dict[str, str]] | None = None,
+) -> dict[str, Any]:
+    """Aggregate expense & income categories across ALL non-internal transactions (by year, YTD, month)."""
+    now = datetime.now(UTC)
+    cur_year = now.strftime("%Y")
+    today_iso = now.strftime("%Y-%m-%d")
+    matched_ids = _find_matched_transfer_ids(transactions)
+
+    by_year: dict[str, dict[str, dict[str, float]]] = {}
+    by_month: dict[str, dict[str, dict[str, float]]] = {}
+    ytd: dict[str, dict[str, float]] = {"expense": {}, "income": {}}
+
+    for tx in transactions:
+        tx_date = str(tx.get("date") or "")[:10]
+        if len(tx_date) < 7:
+            continue
+        if (
+            bool(tx.get("is_internal"))
+            or str(tx.get("id") or "") in matched_ids
+            or is_internal_transfer(tx, own_ibans, own_names)
+        ):
+            continue
+        amt = float(tx.get("amount") or 0.0)
+        if amt == 0.0:
+            continue
+        mode = "income" if amt > 0 else "expense"
+        abs_amt = abs(amt)
+        cat = categorize_transaction(tx, custom_rules)
+        yr = tx_date[:4]
+        ym = tx_date[:7]
+
+        yr_bucket = by_year.setdefault(yr, {"expense": {}, "income": {}})
+        yr_bucket[mode][cat] = yr_bucket[mode].get(cat, 0.0) + abs_amt
+
+        mo_bucket = by_month.setdefault(ym, {"expense": {}, "income": {}})
+        mo_bucket[mode][cat] = mo_bucket[mode].get(cat, 0.0) + abs_amt
+
+        if yr == cur_year and tx_date <= today_iso:
+            ytd[mode][cat] = ytd[mode].get(cat, 0.0) + abs_amt
+
+    def _round_map(m: dict[str, float]) -> dict[str, float]:
+        return {
+            k: round(v, 2)
+            for k, v in sorted(m.items(), key=lambda i: i[1], reverse=True)
+        }
+
+    recent_months = sorted(by_month.keys())[-18:]
+    return {
+        "available_years": sorted(by_year.keys(), reverse=True),
+        "by_year": {
+            yr: {
+                "expense": _round_map(v["expense"]),
+                "income": _round_map(v["income"]),
+            }
+            for yr, v in sorted(by_year.items(), reverse=True)
+        },
+        "ytd": {
+            "expense": _round_map(ytd["expense"]),
+            "income": _round_map(ytd["income"]),
+        },
+        "by_month": {
+            ym: {
+                "expense": _round_map(by_month[ym]["expense"]),
+                "income": _round_map(by_month[ym]["income"]),
+            }
+            for ym in recent_months
+        },
+    }
+
+
+def _enrich_subscription_schedule(
+    subscriptions: list[dict[str, Any]],
+    active_txs: list[dict[str, Any]],
+    target_month: str,
+    now_day: int,
+    recurring_rules: list[dict[str, Any]] | None = None,
+) -> tuple[float, float]:
+    """Attach typical debit day & charged-this-month flags, returning (monthly_fixed_total, upcoming_fixed_this_month)."""
+    from statistics import median
+
+    monthly_fixed_total = 0.0
+    upcoming_fixed = 0.0
+    target_y, target_m = (int(target_month[:4]), int(target_month[5:7]))
+
+    for sub in subscriptions:
+        last_str = str(sub.get("last_date") or "")[:10]
+        cadence = str(sub.get("cadence") or "monthly").lower()
+        amt = float(sub.get("amount") or 0.0)
+        mo_cost = float(sub.get("monthly_cost") or amt)
+        name_low = str(sub.get("name") or sub.get("merchant") or "").lower().strip()
+
+        # Check activity age
+        is_active = True
+        if len(last_str) == 10:
+            try:
+                last_dt = datetime.strptime(last_str, "%Y-%m-%d").replace(tzinfo=UTC)
+                age_days = (datetime.now(UTC) - last_dt).days
+                max_days = (
+                    385
+                    if cadence == "yearly"
+                    else 200
+                    if cadence == "semiannual"
+                    else 110
+                    if cadence == "quarterly"
+                    else 48
+                )
+                is_active = age_days <= max_days
+            except ValueError:
+                is_active = True
+        sub["is_active"] = is_active
+        if not is_active:
+            continue
+
+        monthly_fixed_total += mo_cost
+
+        # Estimate typical day-of-month
+        charge_days: list[int] = []
+        if name_low:
+            for tx in active_txs:
+                dt_s = str(tx.get("date") or "")[:10]
+                if len(dt_s) != 10 or float(tx.get("amount") or 0.0) >= 0:
+                    continue
+                hay = f"{tx.get('applicant_name', '')} {tx.get('purpose', '')}".lower()
+                if name_low[:10] in hay:
+                    try:
+                        charge_days.append(int(dt_s[8:10]))
+                    except ValueError:
+                        continue
+        if charge_days:
+            typical_day = int(round(median(charge_days)))
+        elif len(last_str) == 10 and last_str[8:10].isdigit():
+            typical_day = int(last_str[8:10])
+        else:
+            typical_day = 15
+        sub["typical_day"] = max(1, min(28, typical_day))
+
+        already_charged = last_str.startswith(target_month)
+        sub["already_charged_this_month"] = already_charged
+
+        due_this_month = cadence in ("monthly", "weekly", "biweekly")
+        if cadence in ("quarterly", "semiannual", "yearly") and len(last_str) == 10:
+            try:
+                ly, lm = int(last_str[:4]), int(last_str[5:7])
+                months_since = (target_y - ly) * 12 + (target_m - lm)
+                step = (
+                    3
+                    if cadence == "quarterly"
+                    else 6
+                    if cadence == "semiannual"
+                    else 12
+                )
+                due_this_month = months_since > 0 and months_since % step == 0
+            except ValueError:
+                due_this_month = False
+
+        if due_this_month and not already_charged and sub["typical_day"] >= now_day:
+            upcoming_fixed += amt
+
+    # Add manual recurring expense rules still due this month
+    for rule in recurring_rules or []:
+        if str(rule.get("tx_type") or "expense") != "expense":
+            continue
+        r_start = str(rule.get("start_date") or "")[:10]
+        r_day = (
+            int(r_start[8:10]) if len(r_start) == 10 and r_start[8:10].isdigit() else 1
+        )
+        r_amt = float(rule.get("amount") or 0.0)
+        if str(rule.get("cadence") or "monthly") == "monthly":
+            if r_day > now_day:
+                upcoming_fixed += r_amt
+
+    return round(monthly_fixed_total, 2), round(upcoming_fixed, 2)
+
+
 def compute_cashflow_analytics(
     transactions: list[dict[str, Any]],
     *,
@@ -387,6 +566,7 @@ def compute_cashflow_analytics(
     amortize_annual_in_stats: bool = False,
     excluded_tx_ids: set[str] | None = None,
     excluded_accounts: set[str] | None = None,
+    recurring_rules: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Compute rolling 30-day & monthly income, expenses, savings rate, budgets, and subscriptions."""
     now = datetime.now(UTC)
@@ -474,8 +654,17 @@ def compute_cashflow_analytics(
     subscriptions = detect_subscriptions(
         active_txs, own_ibans, amortize_annual=amortize_annual_in_stats
     )
+    monthly_fixed_total, upcoming_fixed_this_month = _enrich_subscription_schedule(
+        subscriptions, active_txs, target_month, now.day, recurring_rules
+    )
     subs_monthly_cost = sum(s["monthly_cost"] for s in subscriptions)
     price_hikes = [s for s in subscriptions if s.get("price_alert") == "price_hike"]
+    category_stats = compute_category_stats_summary(
+        active_txs,
+        own_ibans=own_ibans,
+        own_names=own_names,
+        custom_rules=custom_rules,
+    )
 
     monthly_buckets: dict[str, dict[str, float]] = defaultdict(
         lambda: {"income": 0.0, "expenses": 0.0}
@@ -517,9 +706,16 @@ def compute_cashflow_analytics(
         "monthly_expenses": round(expenses_30d, 2),
         "monthly_balance": round(balance_30d, 2),
         "monthly_savings_rate": round(savings_rate_30d, 1),
+        "income_30d": round(income_30d, 2),
+        "expenses_30d": round(expenses_30d, 2),
+        "net_cashflow_30d": round(balance_30d, 2),
+        "savings_rate_30d": round(savings_rate_30d, 1),
         "current_month_income": round(month_income, 2),
         "current_month_expenses": round(month_expenses, 2),
         "monthly_series": monthly_series,
+        "category_stats": category_stats,
+        "monthly_fixed_total": monthly_fixed_total,
+        "upcoming_fixed_this_month": upcoming_fixed_this_month,
         "bookings": extract_security_bookings(transactions),
         "month_transaction_count": tx_count_30d,
         "total_transaction_count": len(transactions),

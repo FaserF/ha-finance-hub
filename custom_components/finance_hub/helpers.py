@@ -70,6 +70,73 @@ def mask_phone(phone: str | None) -> str:
     return f"{val[:3]}{'*' * max(3, len(val) - 5)}{val[-2:]}"
 
 
+def sanitize_connection_title(title: str, conn_type: str = "") -> str:
+    """Format a user-friendly connection title without leaking phones, emails, IPs, or tech slugs."""
+    import re
+
+    from .dedup import canonical_institution_name
+
+    raw = str(title or "").strip()
+    if not raw:
+        return conn_type or "Connection"
+    # Strip parenthetical PII/IP/technical tags
+    cleaned = re.sub(r"\([^)]*\)", "", raw).strip()
+    # Strip standalone emails, phones, and IPv4 addresses
+    cleaned = re.sub(r"\S+@\S+\.\S+", "", cleaned)
+    cleaned = re.sub(r"\+\d[\d\s\-]{5,}", "", cleaned)
+    cleaned = re.sub(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", "", cleaned)
+    # Strip FinTS numeric bank codes like "FinTS 50010517"
+    if re.match(r"^fints\s+\d+$", cleaned, re.I):
+        if "50010517" in cleaned:
+            return "ING"
+        return "FinTS Bank"
+    cleaned = " ".join(cleaned.split()).strip(" -·")
+    if not cleaned:
+        return conn_type or "Connection"
+    return canonical_institution_name(cleaned)
+
+
+def sanitize_account_name(
+    name: str,
+    bank_name: str = "",
+    category: str = "",
+    iban: str = "",
+) -> str:
+    """Produce a clean human-readable account label without PII, IPs, or raw IBANs."""
+    import re
+
+    raw = str(name or "").strip()
+    # Remove embedded phone numbers, emails, IPv4 addresses
+    cleaned = re.sub(r"\([^)]*(?:\+\d|@|\d{1,3}\.\d{1,3}\.\d{1,3})[^)]*\)", "", raw)
+    cleaned = re.sub(r"\S+@\S+\.\S+", "", cleaned)
+    cleaned = re.sub(r"\+\d[\d\s\-]{5,}", "", cleaned)
+    cleaned = re.sub(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", "", cleaned)
+    cleaned = " ".join(cleaned.split()).strip(" -·")
+
+    cat_labels = {
+        "girokonto": "Girokonto",
+        "tagesgeld": "Tagesgeld",
+        "festgeld": "Festgeld",
+        "verrechnungskonto": "Verrechnungskonto",
+        "depot": "Depot",
+    }
+    cat_label = cat_labels.get(category.lower(), "Konto")
+    clean_iban = re.sub(r"\s+", "", str(iban or "")).upper()
+    is_raw_iban = bool(re.match(r"^[A-Z]{2}\d{12,}$", cleaned.replace(" ", "").upper()))
+    is_placeholder = bool(re.match(r"^xxx-\d{3,4}$", cleaned, re.I))
+    if not cleaned or is_raw_iban or is_placeholder:
+        suffix = f" (•••{clean_iban[-4:]})" if len(clean_iban) >= 4 else ""
+        prefix = f"{bank_name} " if bank_name else ""
+        return f"{prefix}{cat_label}{suffix}".strip()
+    if cleaned.lower() in ("checking account", "cash"):
+        if bank_name and "trade republic" in bank_name.lower():
+            return "Trade Republic Verrechnungskonto"
+        return f"{bank_name} {cat_label}".strip() if bank_name else cat_label
+    if cleaned.lower().endswith(" cash") and bank_name:
+        cleaned = f"{cleaned[:-5].strip()} Verrechnungskonto"
+    return cleaned
+
+
 def mask_sensitive_data(data: Any) -> Any:
     """Recursively scrub sensitive credentials (PIN, passwords, keys, sessions, IBANs) from data structures."""
     sensitive_keys = {
@@ -77,7 +144,7 @@ def mask_sensitive_data(data: Any) -> Any:
         "pin",
         "password",
         "passwd",
-        "REDACTED_SECRET_65676",
+        "mariadb_password",
         "destatis_api_token",
         "token",
         "secret",

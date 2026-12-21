@@ -5,7 +5,12 @@ from __future__ import annotations
 from collections import defaultdict
 from typing import Any
 
-from .dedup import deduplicate_cash_accounts, deduplicate_positions
+from .dedup import (
+    canonical_institution_name,
+    deduplicate_cash_accounts,
+    deduplicate_positions,
+)
+from .helpers import sanitize_account_name
 
 ETF_KEYWORDS = (
     "etf",
@@ -248,6 +253,7 @@ def compute_portfolio_analytics(
     inflation_rate: float = 2.2,
     ecb_deposit_rate: float = 0.0,
     interest_rate_overrides: dict[str, float] | None = None,
+    security_name_map: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Aggregate cash, depots, asset classes, interest, and Top/Flop movers across all sources."""
     tr_broker = (external_data.get("brokers") or {}).get("trade_republic") or {}
@@ -266,22 +272,29 @@ def compute_portfolio_analytics(
     fints_cash = 0.0
 
     cash_accounts: list[dict[str, Any]] = []
-    for key, a in fints_accounts.items():
-        acc_name = str(
-            a.get("display_name") or a.get("product_name") or a.get("iban") or key
-        )
-        bank_name = str(a.get("bank_name") or "FinTS")
+    for _key, a in fints_accounts.items():
+        raw_acc_type = str(a.get("account_type") or "").strip().lower()
+        raw_name = str(
+            a.get("display_name") or a.get("product_name") or a.get("name") or ""
+        ).strip()
+        bank_name = canonical_institution_name(str(a.get("bank_name") or "FinTS"))
         bal = round(float(a.get("balance") or 0.0), 2)
+        # Skip depot entries (e.g. Finanzfluss 01_depot) so they never leak as 0 EUR checking accounts
+        if raw_acc_type in ("01_depot", "depot", "securities") or (
+            bal == 0.0 and raw_name.lower().endswith("depot")
+        ):
+            continue
+        acc_iban = str(a.get("iban") or "")
+        cat = classify_cash_account_type(raw_name, bank_name, raw_acc_type)
+        acc_name = sanitize_account_name(
+            raw_name, bank_name=bank_name, category=cat, iban=acc_iban
+        )
         if _is_traderepublic_account(acc_name, bank_name):
             tr_fallback_available = True
             if tr_primary_fresh and not a.get("stale"):
                 deduplicated_accounts.append(f"{bank_name}: {acc_name} ({bal:.2f} EUR)")
                 continue
         fints_cash += bal
-        cat = classify_cash_account_type(
-            acc_name, bank_name, str(a.get("account_type") or "")
-        )
-        acc_iban = str(a.get("iban") or "")
         rate, rate_src = resolve_account_interest_rate(
             acc_name,
             bank_name,
@@ -313,23 +326,30 @@ def compute_portfolio_analytics(
 
     for ext_acc in external_data.get("accounts", []):
         if ext_acc.get("type") == "cash":
-            acc_name = str(ext_acc.get("name") or "External Cash")
-            broker = str(ext_acc.get("broker") or "External")
+            raw_ext_name = str(ext_acc.get("name") or "External Cash")
+            broker = canonical_institution_name(
+                str(ext_acc.get("broker") or "External")
+            )
             bal = round(float(ext_acc.get("balance") or 0.0), 2)
+            ext_iban = str(ext_acc.get("iban") or "")
             cat = classify_cash_account_type(
-                acc_name, broker, str(ext_acc.get("account_category") or "")
+                raw_ext_name, broker, str(ext_acc.get("account_category") or "")
+            )
+            acc_name = sanitize_account_name(
+                raw_ext_name, bank_name=broker, category=cat, iban=ext_iban
             )
             rate, rate_src = resolve_account_interest_rate(
                 acc_name,
                 broker,
                 ext_acc.get("interest_rate"),
                 ecb_deposit_rate,
-                iban=str(ext_acc.get("iban") or ""),
+                iban=ext_iban,
                 rate_overrides=interest_rate_overrides,
             )
             cash_accounts.append(
                 {
                     "name": acc_name,
+                    "iban": ext_iban,
                     "broker": broker,
                     "account_category": cat,
                     "balance": bal,
@@ -393,11 +413,21 @@ def compute_portfolio_analytics(
     total_invested = 0.0
     total_pnl = 0.0
 
+    name_map = {k.upper(): v for k, v in (security_name_map or {}).items() if v}
     for pos in positions:
+        pos["broker"] = canonical_institution_name(str(pos.get("broker") or "Broker"))
         asset_cls = classify_asset(pos, asset_overrides)
         pos["asset_class"] = asset_cls
+        isin = str(pos.get("isin") or "").strip().upper()
+        if isin and isin in name_map:
+            clean_nm = name_map[isin]
+            if pos.get("name") and pos.get("name") != clean_nm:
+                pos.setdefault("raw_name", pos["name"])
+            pos["display_name"] = clean_nm
+            pos["name"] = clean_nm
+        else:
+            pos.setdefault("display_name", pos.get("name"))
         if not pos.get("logo_url"):
-            isin = str(pos.get("isin") or "").strip().upper()
             if len(isin) == 12 and isin[:2].isalpha():
                 pos["logo_url"] = f"https://assets.parqet.com/logos/isin/{isin}"
         by_class[asset_cls].append(pos)
@@ -434,7 +464,7 @@ def compute_portfolio_analytics(
             ca.get("balance") or 0.0
         )
         expected_annual_interest += float(ca.get("annual_interest") or 0.0)
-        broker_name = str(ca.get("broker") or "").strip()
+        broker_name = canonical_institution_name(str(ca.get("broker") or "").strip())
         if broker_name:
             by_broker[broker_name] += float(ca.get("balance") or 0.0)
 
@@ -472,7 +502,9 @@ def compute_portfolio_analytics(
         depots_list.append(
             {
                 "name": str(dep.get("product_name") or dep.get("account_id") or d_key),
-                "broker": str(dep.get("bank_name") or "FinTS Depot"),
+                "broker": canonical_institution_name(
+                    str(dep.get("bank_name") or "FinTS Depot")
+                ),
                 "balance": round(dep_val, 2),
                 "kind": "depot",
             }
