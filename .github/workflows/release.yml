@@ -73,6 +73,8 @@ on:
 permissions:
   contents: write
   packages: write
+  pull-requests: write
+  actions: read
 
 jobs:
   release:

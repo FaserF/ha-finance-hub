@@ -195,3 +195,69 @@ async def async_fetch_yahoo_daily_history(
         "currency": str(meta.get("currency") or "EUR").upper(),
         "daily_closes": daily_closes,
     }
+
+
+def _is_valid_isin(value: str) -> bool:
+    code = (value or "").strip().upper()
+    return len(code) == 12 and code[:2].isalpha() and code[2:].isalnum()
+
+
+async def async_fetch_justetf_daily_history(
+    session: aiohttp.ClientSession,
+    isin: str,
+    *,
+    days: int = 730,
+) -> dict[str, Any] | None:
+    """Fetch EUR daily close history for an ETF ISIN from JustETF's performance-chart API."""
+    from datetime import UTC, datetime, timedelta
+
+    code = (isin or "").strip().upper()
+    if not _is_valid_isin(code):
+        return None
+    date_to = datetime.now(UTC).date()
+    date_from = date_to - timedelta(days=max(7, int(days)))
+    url = (
+        f"https://www.justetf.com/api/etfs/{quote(code)}/performance-chart"
+        "?locale=en&currency=EUR&valuesType=MARKET_VALUE&reduceData=false"
+        "&includeDividends=true&features=DIVIDENDS"
+        f"&dateFrom={date_from.isoformat()}&dateTo={date_to.isoformat()}"
+    )
+    headers = {"User-Agent": _USER_AGENT, "Accept": "application/json"}
+    try:
+        async with session.get(
+            url, headers=headers, timeout=aiohttp.ClientTimeout(total=10)
+        ) as resp:
+            if resp.status != 200:
+                return None
+            payload = await resp.json(content_type=None)
+    except Exception as err:  # noqa: BLE001
+        _LOGGER.debug("JustETF daily history failed for %s: %s", code, err)
+        return None
+
+    if not isinstance(payload, dict):
+        return None
+    series = payload.get("series") or []
+    daily_closes: dict[str, float] = {}
+    for item in series:
+        if not isinstance(item, dict):
+            continue
+        ds = str(item.get("date") or "")[:10]
+        raw_val = item.get("value")
+        val_obj = raw_val.get("raw") if isinstance(raw_val, dict) else raw_val
+        if len(ds) != 10 or val_obj is None:
+            continue
+        try:
+            price = float(val_obj)
+        except TypeError, ValueError:
+            continue
+        if price > 0:
+            daily_closes[ds] = round(price, 4)
+    if len(daily_closes) < 2:
+        return None
+    return {
+        "symbol": code,
+        "name": "",
+        "currency": "EUR",
+        "source": "justetf",
+        "daily_closes": daily_closes,
+    }

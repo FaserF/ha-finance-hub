@@ -70,11 +70,11 @@ A unified, privacy-focused Home Assistant **Finance & Banking Hub** (`finance_hu
 
 ## ✨ Features
 
-- **Finance Copilot Embedded UI**: Native Home Assistant sidebar panel with global bank/asset-class filter bar, Net Worth & Performance charts, Portfolio X-Ray (Regions, Countries, Sectors, Currencies, Top Holdings, TER), Cash & Interest Hub, Cashflow/Budgets/Subscriptions, and inline CSV Import.
-- **Universal Search Onboarding**: Type an IBAN, 8-digit BLZ, or bank/broker name in a single search box — BLZ, FinTS HTTPS URL, and login hints auto-fill automatically.
-- **Persistent Trade Republic Keeper**: Background `TradeRepublicWSKeeper` rotates `tr_session` via `tr_refresh` before expiration and restores persisted tokens across Home Assistant restarts.
-- **Smart Analytics & Cashflow**: Computes monthly income/expenses, savings rate, automatic internal-transfer deduplication, recurring subscription detection, monthly category budgets, Top/Flop movers, and ECB HICP inflation-adjusted net worth.
-- **Privacy & Security**: IBANs are masked (`DE89 **** **** **** **12 34`), credentials scrubbed from diagnostics/logs, and live Alpaca orders gated by an explicit `confirm_live: true` guard.
+- **Finance Copilot Embedded UI (5-Tab Mobile-First Panel)**: Native Home Assistant sidebar panel (`Übersicht · Konten · Portfolio · Cashflow · Mehr`) with overflow-proof mobile topbar, no overlapping FAB/gear controls, personal greeting & Financial Briefing strip, calm clickable status pill with inline Trade Republic re-auth, strict auto-detected DE/EN localization, and global bank/asset-class filters.
+- **Monotone Charts, Historical Portfolio Curve & Outage Guards**: Fritsch-Carlson monotone cubic Hermite interpolation eliminates curve overshoot; boot-race snapshot guard and 21-day outage dip repair protect net-worth history; daily EUR portfolio & TWROR reconstruction uses JustETF `performance-chart` data as primary source (with Yahoo Finance fallback).
+- **Always-On Portfolio X-Ray & Clean ETF Names**: Portfolio X-Ray (Regions, Countries, Sectors, Currencies, Top 10 Holdings, weighted TER) computes directly for the panel even when optional HA sensor entities are disabled, enriching ticker codes with human-readable ETF/security names from JustETF and Finanzfluss Informer.
+- **Safe-to-Spend Forecast & Contracts/Fixed Costs**: Finanzguru-inspired monthly budget forecast (`expected_income` via override or 6-month median minus month expenses and upcoming fixed costs) with configurable payday, active/inactive contract separation, typical charge day, and price-hike alerts.
+- **Canonical Bank Grouping & Privacy-First Sanitization**: Unifies provider aliases (e.g. `ING Deutschland` → `ING`), filters `01_depot` ghost rows out of cash accounts, collapses €0 accounts by default, masks IBANs (`DE89 **** **** **** **12 34`), strips phones/emails/IPs/mode tags (`(Live)`, `(Paper)`, `(PSD2)`) from titles and labels, scrubs credentials from diagnostics/logs, and gates live Alpaca orders with `confirm_live: true`.
 - **Local SQLite DB (Default) & Optional MariaDB Persistence (`core_mariadb`)**: By default, all transactions, snapshots, positions, rules, budgets, X-Ray, MoneyManager data, macro cache, and provider offline caches/tokens are stored locally in `.storage/finance_hub.db` (SQLite) with full feature parity and configurable retention (`retention_days = 0` for unlimited). When `core_mariadb` or an external MariaDB server is detected/enabled, all tables and `fints_kv_store` sync seamlessly to MariaDB (recommended for large datasets and many banks/brokers).
 - **Live 1:1 Config Flow ↔ Web UI Sync**: Every Hub and per-connection setting can be viewed and edited live in both Home Assistant's Options Flow and the Web UI (`Accounts & Import` → `Live Settings`).
 - **Official Macroeconomic & Interest Rate Benchmarks**: Curated 7-day cached (configurable `1`–`30` days) indicators from **ECB Data Portal (SDMX 2.1)**, **Deutsche Bundesbank SDMX API**, **Eurostat Dissemination API**, and optional **Destatis GENESIS** (ECB Leitzins, EURIBOR 3M/12M, €STR, DE Tagesgeld/Festgeld Ø, 10Y AAA Yield, DE/EA Inflation & Core, EUR/USD & EUR/CHF).
@@ -314,6 +314,11 @@ action:
 - **[Deutsche Bundesbank SDMX API](https://api.statistiken.bundesbank.de/)** — Official German household MFI deposit interest rate statistics (`BBIM1`: *Tagesgeld Ø* & *Festgeld ≤1J Ø*).
 - **[Eurostat Dissemination API](https://ec.europa.eu/eurostat/web/main/data/web-services)** — Official European & German HICP and Core HICP inflation series (`prc_hicp_minr`).
 - **[Statistisches Bundesamt (Destatis / GENESIS)](https://genesis.destatis.de/)** — Optional official German national Consumer Price Index (*Verbraucherpreisindex*, `61111-0001`).
+- **[JustETF](https://www.justetf.com/)** — ETF look-through X-Ray breakdowns (regions, countries, sectors, top holdings, TER), clean ETF display names, and EUR daily `performance-chart` price history.
+- **[Finanzfluss](https://www.finanzfluss.de/) (Copilot & Informer)** — Multi-bank aggregation support, security search/metadata enrichment, and portfolio analytics UX inspiration.
+- **[Finanzguru](https://finanzguru.de/)** — UX inspiration for the Safe-to-Spend monthly forecast model and Contracts & Fixed Costs tracking.
+- **[Yahoo Finance](https://finance.yahoo.com/)** — Fallback quotes, charts, and daily historical price resolution.
+- **[Fritsch & Carlson (1980)](https://doi.org/10.1137/0717021)** — Monotone piecewise cubic Hermite interpolation algorithm preventing visual curve overshoot in charts.
 <!-- readme:custom-end -->
 
 <!-- readme:install-start -->

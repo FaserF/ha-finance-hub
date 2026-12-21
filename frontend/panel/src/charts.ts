@@ -478,7 +478,9 @@ export function renderTwrorChart(
   const activeIdx =
     hoverIdx !== null && hoverIdx >= 0 && hoverIdx < xy.length ? hoverIdx : xy.length - 1;
   const active = xy[activeIdx];
-  const isYahoo = valid.some((p) => p.source === "yahoo_reconstructed");
+  const isMarket = valid.some(
+    (p) => p.source === "market_reconstructed" || p.source === "yahoo_reconstructed",
+  );
 
   const handleMove = (ev: PointerEvent | MouseEvent) => {
     if (!onHover) return;
@@ -497,7 +499,7 @@ export function renderTwrorChart(
           <span class="${active.v >= 0 ? "pos" : "neg"}"><strong>${fmtPct(active.v, true, locale)}</strong></span>
           <span class="sub privacy-val">${fmtEur(active.p.total_depot, 0, locale)}</span>
         </div>
-        <span class="pill" style="font-size:0.68rem;">${isYahoo ? tr(lang, "market_backfill_note") : tr(lang, "live_snaps_note")}</span>
+        <span class="pill" style="font-size:0.68rem;">${isMarket ? tr(lang, "market_backfill_note") : tr(lang, "live_snaps_note")}</span>
       </div>
       ${svg`
         <svg class="chart touch-chart" style="height:142px" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"

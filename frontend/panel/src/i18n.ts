@@ -68,7 +68,7 @@ const STRINGS: Record<string, { de: string; en: string }> = {
   wealth_sim: { de: "Vermögenssimulation", en: "Wealth Simulation" },
   real_estate: { de: "Immobilien", en: "Real Estate" },
   positions_twror: { de: "Performance & TWROR", en: "Performance & TWROR" },
-  market_backfill_note: { de: "Historische Marktdaten (Yahoo)", en: "Historical market prices (Yahoo)" },
+  market_backfill_note: { de: "Historische Marktdaten", en: "Historical market prices" },
   live_snaps_note: { de: "Echte Depot-Snapshots", en: "Live depot snapshots" },
   top_flop: { de: "Top & Flop Positionen", en: "Top & Flop Holdings" },
   one_day: { de: "1 Tag", en: "1 Day" },

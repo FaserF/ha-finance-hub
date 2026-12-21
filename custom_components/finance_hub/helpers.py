@@ -31,8 +31,8 @@ def get_integration_version(hass: HomeAssistant) -> str:
             if comp and hasattr(comp, "manifest"):
                 _CACHED_VERSION = comp.manifest.get("version", "1.0.0")
                 return _CACHED_VERSION
-    except Exception:
-        pass
+    except Exception as err:  # noqa: BLE001
+        _LOGGER.debug("Could not read integration manifest version: %s", err)
 
     _CACHED_VERSION = "1.0.0"
     return _CACHED_VERSION
@@ -106,11 +106,13 @@ def sanitize_account_name(
     import re
 
     raw = str(name or "").strip()
-    # Remove embedded phone numbers, emails, IPv4 addresses
+    # Remove embedded phone numbers, emails, IPv4 addresses, and technical mode tags
     cleaned = re.sub(r"\([^)]*(?:\+\d|@|\d{1,3}\.\d{1,3}\.\d{1,3})[^)]*\)", "", raw)
+    cleaned = re.sub(r"\s*\((?:live|paper|psd2)\)\s*", " ", cleaned, flags=re.I)
     cleaned = re.sub(r"\S+@\S+\.\S+", "", cleaned)
     cleaned = re.sub(r"\+\d[\d\s\-]{5,}", "", cleaned)
     cleaned = re.sub(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", "", cleaned)
+    cleaned = re.sub(r"\btrading212\b", "Trading 212", cleaned, flags=re.I)
     cleaned = " ".join(cleaned.split()).strip(" -·")
 
     cat_labels = {
@@ -420,14 +422,14 @@ def fetch_fints_bank_extras(client: Any) -> dict[str, Any]:
                 "name": str(bpd.get("name") or ""),
                 "supported_operations": len(bpd.get("supported_operations") or {}),
             }
-    except Exception:
-        pass
+    except Exception as err:  # noqa: BLE001
+        _LOGGER.debug("Could not fetch FinTS bank info: %s", err)
     try:
         eps = client.get_communication_endpoints()
         if isinstance(eps, list):
             extras["communication_endpoints"] = [str(e) for e in eps[:10]]
-    except Exception:
-        pass
+    except Exception as err:  # noqa: BLE001
+        _LOGGER.debug("Could not fetch FinTS communication endpoints: %s", err)
     try:
         stmts = client.get_statements()
         if isinstance(stmts, list):
@@ -446,12 +448,12 @@ def fetch_fints_bank_extras(client: Any) -> dict[str, Any]:
                 }
                 for s in stmts[:10]
             ]
-    except Exception:
-        pass
+    except Exception as err:  # noqa: BLE001
+        _LOGGER.debug("Could not fetch FinTS statements: %s", err)
     try:
         proto = client.get_status_protocol()
         if isinstance(proto, list):
             extras["status_protocol"] = [str(p) for p in proto[:10]]
-    except Exception:
-        pass
+    except Exception as err:  # noqa: BLE001
+        _LOGGER.debug("Could not fetch FinTS status protocol: %s", err)
     return extras

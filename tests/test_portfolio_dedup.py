@@ -92,7 +92,10 @@ def test_traderepublic_psd2_fallback_when_primary_unavailable() -> None:
 
 def test_canonical_banks_depot_filter_and_pii_sanitization() -> None:
     """ING/ING Deutschland merge cleanly, 01_depot entries never leak into cash, and PII is scrubbed."""
-    from custom_components.finance_hub.helpers import sanitize_connection_title
+    from custom_components.finance_hub.helpers import (
+        sanitize_account_name,
+        sanitize_connection_title,
+    )
 
     fints_accounts = {
         "ing_de_giro": {
@@ -139,3 +142,17 @@ def test_canonical_banks_depot_filter_and_pii_sanitization() -> None:
     assert sanitize_connection_title("Finanzfluss (user@example.com)") == "Finanzfluss"
     assert sanitize_connection_title("MoneyManager (192.0.2.10)") == "MoneyManager"
     assert sanitize_connection_title("FinTS 50010517 (ExampleUser)") == "ING"
+    assert (
+        sanitize_account_name(
+            "Trading212 (Live) Cash", "Trading 212", "verrechnungskonto"
+        )
+        == "Trading 212 Verrechnungskonto"
+    )
+    assert (
+        sanitize_account_name("Revolut (PSD2) Main", "Revolut", "girokonto")
+        == "Revolut Main"
+    )
+    assert (
+        sanitize_account_name("Alpaca (Paper) Cash", "Alpaca", "verrechnungskonto")
+        == "Alpaca Verrechnungskonto"
+    )

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -10,6 +11,8 @@ from homeassistant.core import HomeAssistant
 from .analytics import is_internal_transfer
 from .const import DOMAIN
 from .providers import CONNECTION_TYPE_FINANZFLUSS, CONNECTION_TYPE_MONEYMANAGER
+
+_LOGGER = logging.getLogger(__name__)
 
 _MONTH_ABBR = {
     "jan": 1,
@@ -92,7 +95,11 @@ async def async_build_yahoo_portfolio_history(
     from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
     from .mariadb_kv import HubStore
-    from .providers.yahoo import async_fetch_yahoo_daily_history
+    from .providers.yahoo import (
+        _is_valid_isin,
+        async_fetch_justetf_daily_history,
+        async_fetch_yahoo_daily_history,
+    )
 
     active_pos = [
         p
@@ -134,13 +141,16 @@ async def async_build_yahoo_portfolio_history(
         entry = cache.get(key)
         is_fresh = False
         if isinstance(entry, dict) and entry.get("updated_at"):
-            try:
-                ts = datetime.fromisoformat(str(entry["updated_at"]))
-                if ts.tzinfo is None:
-                    ts = ts.replace(tzinfo=UTC)
-                is_fresh = (now - ts) < ttl
-            except ValueError:
+            if entry.get("data") is None and not entry.get("tried_justetf"):
                 is_fresh = False
+            else:
+                try:
+                    ts = datetime.fromisoformat(str(entry["updated_at"]))
+                    if ts.tzinfo is None:
+                        ts = ts.replace(tzinfo=UTC)
+                    is_fresh = (now - ts) < ttl
+                except ValueError:
+                    is_fresh = False
         if not is_fresh and refresh_stale:
             query = str(
                 pos.get("isin") or pos.get("ticker") or pos.get("name") or ""
@@ -154,17 +164,31 @@ async def async_build_yahoo_portfolio_history(
 
         async def _fetch_one(k: str, q: str) -> None:
             nonlocal dirty
+            isin_candidate = (
+                k if _is_valid_isin(k) else (q if _is_valid_isin(q) else "")
+            )
+            res: dict[str, Any] | None = None
             async with sem:
-                res = await async_fetch_yahoo_daily_history(
-                    session, q, range_str=range_str
-                )
+                if isin_candidate:
+                    res = await async_fetch_justetf_daily_history(
+                        session, isin_candidate
+                    )
+                if not (res and res.get("daily_closes")):
+                    res = await async_fetch_yahoo_daily_history(
+                        session, q, range_str=range_str
+                    )
             if res and res.get("daily_closes"):
-                cache[k] = {"updated_at": now.isoformat(), "data": res}
+                cache[k] = {
+                    "updated_at": now.isoformat(),
+                    "tried_justetf": True,
+                    "data": res,
+                }
                 dirty = True
             else:
-                # Cache negative result briefly so private equities aren't hammered every sync
+                # Cache negative result briefly (2h TTL) so non-listed assets aren't hammered
                 cache[k] = {
-                    "updated_at": (now - timedelta(hours=12)).isoformat(),
+                    "updated_at": (now - timedelta(hours=22)).isoformat(),
+                    "tried_justetf": True,
                     "data": None,
                 }
                 dirty = True
@@ -237,7 +261,7 @@ async def async_build_yahoo_portfolio_history(
             "twror_pct": round(((val - base_val) / base_val) * 100.0, 2)
             if base_val > 0
             else 0.0,
-            "source": "yahoo_reconstructed",
+            "source": "market_reconstructed",
         }
         for ds, val in raw_totals
     ]
@@ -366,8 +390,12 @@ def backfill_historical_snapshots(
                         }
                     run_cash -= daily_flow.get(ds, 0.0)
                     cur_dt -= timedelta(days=1)
-            except ValueError:
-                pass
+            except ValueError as err:
+                _LOGGER.debug(
+                    "Invalid earliest transaction date %r during backfill: %s",
+                    earliest,
+                    err,
+                )
 
     # 4. 42-month Finanzfluss cashflow_periods snapshot backfill with daily interpolation
     if not ff_backfill_enabled or base_nw <= 0:
@@ -379,8 +407,10 @@ def backfill_historical_snapshots(
         try:
             if now - datetime.fromisoformat(last_raw) < timedelta(hours=24):
                 return
-        except ValueError:
-            pass
+        except ValueError as err:
+            _LOGGER.debug(
+                "Invalid ff_backfill_last_run timestamp %r: %s", last_raw, err
+            )
 
     periods: list[dict[str, Any]] = []
     for ff_data in _iter_provider_data(hass, CONNECTION_TYPE_FINANZFLUSS):
@@ -440,8 +470,10 @@ def backfill_historical_snapshots(
                                 ),
                                 "backfilled": True,
                             }
-            except ValueError:
-                pass
+            except ValueError as err:
+                _LOGGER.debug(
+                    "Skipping invalid anchor date pair (%r, %r): %s", ds, next_ds, err
+                )
     history_store.data["ff_backfill_last_run"] = now.isoformat()
 
 

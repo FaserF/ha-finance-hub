@@ -191,7 +191,7 @@ export function renderOverviewView(ctx: PanelViewContext): TemplateResult {
       ${renderBentoKpiCard({
         label: tr(lang, "cash_liquidity"),
         value: fmtEur(cashVal, 2, locale),
-        delta: expAnnualInt > 0 ? `+${fmtEur(expAnnualInt, 0, locale)}/J` : undefined,
+        delta: expAnnualInt > 0 ? `+${fmtEur(expAnnualInt, 0, locale)}${lang === "de" ? "/J" : "/y"}` : undefined,
         deltaTone: expAnnualInt > 0 ? "pos" : "neutral",
         sub: p?.weighted_cash_interest_rate
           ? `Ø ${Number(p.weighted_cash_interest_rate).toFixed(2).replace(".", locale.startsWith("de") ? "," : ".")}% p.a.`
