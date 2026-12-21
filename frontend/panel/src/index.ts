@@ -7,6 +7,9 @@ import {
   getStoredFaserfPrivacy,
   reloadIntegrationConfigEntry,
   renderAboutView,
+  isFlowDirty,
+  navigateToHaPath,
+  syncPanelUrl,
   renderBottomSheet,
   renderCommandPalette,
   renderConfigView,
@@ -808,14 +811,22 @@ export class FinTSCopilotPanel extends LitElement {
       configContent: renderConfigView(
         repoMeta.domain,
         this._cfg,
-        (k, v) => (this._cfg = { ...this._cfg, values: { ...this._cfg.values, [k]: v } }),
+        (k, v) => {
+          const nextValues = { ...this._cfg.values, [k]: v };
+          this._cfg = { ...this._cfg, values: nextValues, dirty: isFlowDirty(this._cfg.initialValues, nextValues) };
+        },
         () => void this._saveConfig(),
         (eid) => void this._loadConfig(eid),
         this,
         {
           meta: repoMeta,
+          hass: this.hass as any,
+          locale: (this.hass as any)?.locale?.language?.toLowerCase().startsWith("de") || (this.hass as any)?.language?.toLowerCase().startsWith("de") ? "de" : "en",
+          onBackStep: () => void this._loadConfig(this._cfg.selectedEntryId),
           onReloadEntry: (eid) => void (this.hass && reloadIntegrationConfigEntry(this.hass as any, eid).then(() => this._loadConfig(eid))),
           onOpenReadme: (secId) => { this._sysSubTab = "about"; this._about = { ...this._about, subTab: "readme", readmeSectionId: secId }; },
+          onNavigateHa: (path) => navigateToHaPath(path),
+          onCopyDeepLink: (url) => { void navigator.clipboard?.writeText(url); },
         },
       ),
       aboutContent: renderAboutView(
@@ -823,9 +834,16 @@ export class FinTSCopilotPanel extends LitElement {
         this._about,
         (patch) => {
           this._about = { ...this._about, ...patch };
+          syncPanelUrl({ tab: "system", sysTab: "about", aboutSubTab: this._about.subTab, readmeSectionId: this._about.readmeSectionId });
           if (patch.subTab === "issues" && !this._about.issues && !this._about.issuesLoading) void this._loadIssues();
         },
         () => void this._loadIssues(true),
+        {
+          locale: (this.hass as any)?.locale?.language?.toLowerCase().startsWith("de") || (this.hass as any)?.language?.toLowerCase().startsWith("de") ? "de" : "en",
+          onNavigateHa: (path) => navigateToHaPath(path),
+          onCopyText: (text) => { void navigator.clipboard?.writeText(text); },
+          onOpenSettings: () => { this._sysSubTab = "config"; },
+        },
       ),
       setTab: (t, sub) => this._setTab(t, sub),
       setState: (patch) => { Object.assign(this, patch); },
