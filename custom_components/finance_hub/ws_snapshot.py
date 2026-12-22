@@ -238,7 +238,11 @@ def build_copilot_snapshot(hass: HomeAssistant, hub: Any) -> dict[str, Any]:
     )
     cached_cf = getattr(hub, "_snapshot_cf_cache", None)
     analytics_payload = dict(data.get("analytics") or {})
-    if isinstance(cached_cf, tuple) and len(cached_cf) == 2 and cached_cf[0] == cache_key:
+    if (
+        isinstance(cached_cf, tuple)
+        and len(cached_cf) == 2
+        and cached_cf[0] == cache_key
+    ):
         cashflow_by_range = cached_cf[1]
     else:
         range_cutoffs = {

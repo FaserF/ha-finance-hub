@@ -262,7 +262,11 @@ def async_register_tr_ws(hass: HomeAssistant, websocket_api: Any) -> None:
         coord = _get_tr_coord(hass, msg.get("entry_id"))
         addon_url = str(msg.get("addon_url") or "").strip().rstrip("/")
         if not addon_url and coord is not None:
-            addon_url = str(coord.config_entry.data.get("tr_addon_url") or "").strip().rstrip("/")
+            addon_url = (
+                str(coord.config_entry.data.get("tr_addon_url") or "")
+                .strip()
+                .rstrip("/")
+            )
         if not addon_url or not addon_url.startswith(("http://", "https://")):
             connection.send_result(
                 msg["id"],
