@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Bank oder Broker verbinden",
-        "description": "Gib deine **IBAN**, **8-stellige BLZ** oder einen **Bank-/Zahlungsdienst-/Broker-Namen** ein (z. B. `DE89 5001 0517...`, `PayPal`, `Klarna`, `ING`, `Trade Republic`, `Trading 212`, `Alpaca`, `Finanzfluss`, `Sparkasse`, `Revolut`) — oder wähle oben direkt aus.\n- **Auto-Fill:** IBAN & BLZ füllen Bankname, FinTS-HTTPS-Server-URL und Anmelde-Tipp automatisch aus.\n\nDokumentation: [Unterstützte Banken & Einrichtung]({docs_url})",
+        "description": "{start_banner}\n\nGib deine **IBAN**, **8-stellige BLZ** oder einen **Bank-/Zahlungsdienst-/Broker-Namen** ein (z. B. `DE89 5001 0517...`, `PayPal`, `Klarna`, `ING`, `Trade Republic`, `Trading 212`, `Alpaca`, `Finanzfluss`, `Sparkasse`, `Revolut`) — oder wähle oben direkt aus.\n- **Auto-Fill:** IBAN & BLZ füllen Bankname, FinTS-HTTPS-Server-URL und Anmelde-Tipp automatisch aus.\n\nDokumentation: [Unterstützte Banken & Einrichtung]({docs_url})",
         "data": {
           "bank_selection": "IBAN, BLZ, Bank oder Broker suchen"
         }
@@ -296,6 +296,10 @@
               "pin": "PIN",
               "tan_medium": "TAN-Medium (optional)"
             }
+          },
+          "renew_traderepublic": {
+            "title": "Trade Republic neu anmelden ({bank})",
+            "description": "Deine Trade Republic Sitzung für {bank} ist abgelaufen (HTTP 401). Klicke auf Absenden, um die erneute Anmeldung zu starten."
           }
         },
         "error": {

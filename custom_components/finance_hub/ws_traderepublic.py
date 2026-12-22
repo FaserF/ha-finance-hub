@@ -241,6 +241,86 @@ def async_register_tr_ws(hass: HomeAssistant, websocket_api: Any) -> None:
             await hub.async_recompute()
         connection.send_result(msg["id"], {"ok": True})
 
+    @websocket_api.websocket_command(
+        {
+            "type": "finance_hub/tr_qr_code",
+            vol.Optional("addon_url", default=""): str,
+            vol.Optional("force_refresh", default=False): bool,
+            vol.Optional("entry_id"): str,
+        }
+    )
+    @websocket_api.require_admin
+    @websocket_api.async_response
+    async def ws_tr_qr_code(
+        hass: HomeAssistant,
+        connection: websocket_api.ActiveConnection,
+        msg: dict[str, Any],
+    ) -> None:
+        """Fetch QR login image from optional Trade Republic companion add-on."""
+        import aiohttp
+
+        coord = _get_tr_coord(hass, msg.get("entry_id"))
+        addon_url = str(msg.get("addon_url") or "").strip().rstrip("/")
+        if not addon_url and coord is not None:
+            addon_url = str(coord.config_entry.data.get("tr_addon_url") or "").strip().rstrip("/")
+        if not addon_url or not addon_url.startswith(("http://", "https://")):
+            connection.send_result(
+                msg["id"],
+                {
+                    "success": False,
+                    "qr_code": None,
+                    "is_logged_in": False,
+                    "error": "no_companion_configured",
+                    "message": (
+                        "Native QR login requires the optional companion add-on URL. "
+                        "Use Phone + PIN + App Push or paste a session token directly."
+                    ),
+                },
+            )
+            return
+        force = "true" if msg.get("force_refresh") else "false"
+        target = f"{addon_url}/api/v1/login/qr?refresh={force}"
+        try:
+            timeout = aiohttp.ClientTimeout(total=15)
+            async with (
+                aiohttp.ClientSession(timeout=timeout) as session,
+                session.get(target) as resp,
+            ):
+                if resp.status >= 400:
+                    connection.send_result(
+                        msg["id"],
+                        {
+                            "success": False,
+                            "qr_code": None,
+                            "is_logged_in": False,
+                            "error": f"http_{resp.status}",
+                        },
+                    )
+                    return
+                payload = await resp.json(content_type=None)
+        except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+            _LOGGER.debug("TR companion QR bridge unreachable: %s", err)
+            connection.send_result(
+                msg["id"],
+                {
+                    "success": False,
+                    "qr_code": None,
+                    "is_logged_in": False,
+                    "error": "companion_unreachable",
+                    "message": str(err),
+                },
+            )
+            return
+        connection.send_result(
+            msg["id"],
+            {
+                "success": bool(payload.get("success")),
+                "qr_code": payload.get("qr_code"),
+                "is_logged_in": bool(payload.get("is_logged_in")),
+            },
+        )
+
     websocket_api.async_register_command(hass, ws_tr_login_init)
     websocket_api.async_register_command(hass, ws_tr_login_verify)
     websocket_api.async_register_command(hass, ws_tr_set_cookie)
+    websocket_api.async_register_command(hass, ws_tr_qr_code)

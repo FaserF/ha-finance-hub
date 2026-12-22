@@ -53,7 +53,8 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
         if hub is None:
             connection.send_error(msg["id"], "not_ready", "Finance Hub is not loaded")
             return
-        connection.send_result(msg["id"], build_copilot_snapshot(hass, hub))
+        snapshot = await hass.async_add_executor_job(build_copilot_snapshot, hass, hub)
+        connection.send_result(msg["id"], snapshot)
 
     @websocket_api.websocket_command(
         {

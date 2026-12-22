@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Connect Bank or Broker",
-        "description": "Type your **IBAN**, **8-digit BLZ**, or **bank/payment/broker name** (e.g. `DE89 5001 0517...`, `PayPal`, `Klarna`, `ING`, `Trade Republic`, `Trading 212`, `Alpaca`, `Finanzfluss`, `Sparkasse`, `Revolut`) — or pick from the top list.\n- **Auto-Fill:** IBAN & BLZ automatically resolve your bank name, FinTS HTTPS server URL, and login hint.\n\nDocumentation: [Supported Banks & Setup]({docs_url})",
+        "description": "{start_banner}\n\nType your **IBAN**, **8-digit BLZ**, or **bank/payment/broker name** (e.g. `DE89 5001 0517...`, `PayPal`, `Klarna`, `ING`, `Trade Republic`, `Trading 212`, `Alpaca`, `Finanzfluss`, `Sparkasse`, `Revolut`) — or pick from the top list.\n- **Auto-Fill:** IBAN & BLZ automatically resolve your bank name, FinTS HTTPS server URL, and login hint.\n\nDocumentation: [Supported Banks & Setup]({docs_url})",
         "data": {
           "bank_selection": "Search IBAN, BLZ, Bank, or Broker"
         }
@@ -296,6 +296,10 @@
               "pin": "PIN",
               "tan_medium": "TAN Medium (optional)"
             }
+          },
+          "renew_traderepublic": {
+            "title": "Re-authenticate Trade Republic ({bank})",
+            "description": "Your Trade Republic session for {bank} has expired (HTTP 401). Click Submit to start the re-authentication flow."
           }
         },
         "error": {

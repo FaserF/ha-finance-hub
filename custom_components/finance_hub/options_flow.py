@@ -14,6 +14,7 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 
+from .config_flow_base import BaseOptionsFlow
 from .const import (
     CONF_CONNECTION_TYPE,
     CONF_DESTATIS_API_TOKEN,
@@ -59,7 +60,7 @@ from .options_flow_schemas import build_hub_options_schema
 _LOGGER = logging.getLogger(__name__)
 
 
-class FinTSOptionsFlowHandler(config_entries.OptionsFlow):
+class FinTSOptionsFlowHandler(BaseOptionsFlow):
     """Handle options for FinTS Banking."""
 
     def __init__(self, config_entry: config_entries.ConfigEntry) -> None:

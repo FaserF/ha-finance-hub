@@ -46,6 +46,7 @@ import { panelStyles } from "./styles";
 import { fmtEur } from "./utils/format";
 import { renderBankingView } from "./views/banking";
 import { renderCashflowView } from "./views/cashflow";
+import { renderMoneyManagerView } from "./views/moneymanager";
 import { renderMoreView } from "./views/more";
 import { renderOverviewView } from "./views/overview";
 import { renderPortfolioView } from "./views/portfolio";
@@ -85,6 +86,8 @@ export class FinTSCopilotPanel extends LitElement {
   @state() private _busy = false;
   @state() private _error = "";
   @state() private _msg = "";
+  private _loadInFlight: Promise<void> | null = null;
+  private _loadFailed = false;
   private _toastTimer?: number;
 
   @state() private _range: ChartRange = "90D";
@@ -202,6 +205,12 @@ export class FinTSCopilotPanel extends LitElement {
     super.connectedCallback();
     this._loadDefaults();
     this._applyRouteFromLocation(true);
+    try {
+      const cached = localStorage.getItem("fh_snap_cache_v1");
+      if (cached) this._snap = JSON.parse(cached) as CopilotSnapshot;
+    } catch {
+      // Ignore corrupt/restricted storage
+    }
     this._privacyHidden = getStoredFaserfPrivacy();
     setStoredFaserfPrivacy(this._privacyHidden, this);
     try {
@@ -292,30 +301,49 @@ export class FinTSCopilotPanel extends LitElement {
 
   private async _load(): Promise<void> {
     if (!this.hass) return;
+    if (this._loadInFlight) return this._loadInFlight;
     this._busy = true;
+    this._loadFailed = false;
     this._error = "";
-    try {
-      const snap = await this.hass.callWS<CopilotSnapshot>({ type: "finance_hub/copilot_snapshot" });
-      this._snap = snap;
-      const cfg = snap.safe_to_spend_config;
-      if (cfg) {
-        if (cfg.salary_day) this._stsSalaryDay = String(cfg.salary_day);
-        if (cfg.monthly_income_override != null) this._stsIncomeOverride = String(cfg.monthly_income_override);
+    const run = async () => {
+      try {
+        const timeoutErr = new Promise<never>((_, reject) =>
+          window.setTimeout(() => reject(new Error("Snapshot timeout (15s)")), 15000),
+        );
+        const snap = await Promise.race([
+          this.hass!.callWS<CopilotSnapshot>({ type: "finance_hub/copilot_snapshot" }),
+          timeoutErr,
+        ]);
+        this._snap = snap;
+        try {
+          localStorage.setItem("fh_snap_cache_v1", JSON.stringify(snap));
+        } catch {
+          // Quota exceeded or restricted storage
+        }
+        const cfg = snap.safe_to_spend_config;
+        if (cfg) {
+          if (cfg.salary_day) this._stsSalaryDay = String(cfg.salary_day);
+          if (cfg.monthly_income_override != null) this._stsIncomeOverride = String(cfg.monthly_income_override);
+        }
+        if (!this._simMonthlyEdited && snap.analytics?.monthly_series?.length) {
+          const recent = snap.analytics.monthly_series.slice(-12);
+          const avg = recent.reduce((acc, m) => acc + (Number(m.income || 0) - Number(m.expenses || 0)), 0) / recent.length;
+          this._simMonthly = String(Math.max(0, Math.round(avg)));
+          this._simAutoMonths = recent.length;
+        }
+        if (this.hass?.callWS) {
+          this.hass.callWS<{ hub: any; entries: any[] }>({ type: "finance_hub/get_all_options" }).then((r) => (this._allOptions = r)).catch(() => undefined);
+        }
+      } catch (err) {
+        this._loadFailed = true;
+        this._setToast(err instanceof Error ? err.message : String(err), true);
+      } finally {
+        this._busy = false;
+        this._loadInFlight = null;
       }
-      if (!this._simMonthlyEdited && snap.analytics?.monthly_series?.length) {
-        const recent = snap.analytics.monthly_series.slice(-12);
-        const avg = recent.reduce((acc, m) => acc + (Number(m.income || 0) - Number(m.expenses || 0)), 0) / recent.length;
-        this._simMonthly = String(Math.max(0, Math.round(avg)));
-        this._simAutoMonths = recent.length;
-      }
-      if (this.hass.callWS) {
-        this.hass.callWS<{ hub: any; entries: any[] }>({ type: "finance_hub/get_all_options" }).then((r) => (this._allOptions = r)).catch(() => undefined);
-      }
-    } catch (err) {
-      this._setToast(err instanceof Error ? err.message : String(err), true);
-    } finally {
-      this._busy = false;
-    }
+    };
+    this._loadInFlight = run();
+    return this._loadInFlight;
   }
 
   private async _callAction(payload: Record<string, unknown>, okMsg: string): Promise<boolean> {
@@ -414,10 +442,20 @@ export class FinTSCopilotPanel extends LitElement {
         ${!viewCtx
           ? this._busy
             ? html`<div class="ha-tab-enter">${renderSkeletonCards(4, 92)}${renderSkeletonRows(3, 110)}</div>`
-            : html`<div class="card"><div class="empty">${tr(lang, "waiting_ha")}</div></div>`
-          : html`<div class="ha-tab-enter">${this._tab === "overview" ? renderOverviewView(viewCtx) : this._tab === "banking" ? renderBankingView(viewCtx) : this._tab === "portfolio" ? renderPortfolioView(viewCtx) : this._tab === "cashflow" ? renderCashflowView(viewCtx) : renderMoreView(viewCtx)}</div>`}
+            : html`<div class="card"><div class="empty">${this._loadFailed ? (this._error || "Load failed") : tr(lang, "waiting_ha")}<div style="margin-top:10px;"><button type="button" class="primary sm" @click=${() => void this._load()}>Retry</button></div></div></div>`
+          : html`<div class="ha-tab-enter">${this._tab === "overview" ? renderOverviewView(viewCtx) : this._tab === "banking" ? renderBankingView(viewCtx) : this._tab === "portfolio" ? renderPortfolioView(viewCtx) : this._tab === "cashflow" ? renderCashflowView(viewCtx) : this._tab === "moneymanager" ? renderMoneyManagerView(viewCtx) : renderMoreView(viewCtx)}</div>`}
       </div>
-      ${renderHaNav(tabs, this._tab, (id) => this._setTab(id), tr(lang, "app_title"))}
+      ${renderHaNav(
+        tabs,
+        this._tab === "more" ? "overview" : this._tab,
+        (id) => this._setTab(id),
+        tr(lang, "app_title"),
+        {
+          active: this._tab === "more",
+          label: tr(lang, "nav_more"),
+          onClick: () => this._setTab("more", this._moreTab === "settings" ? "settings" : "interest"),
+        },
+      )}
       ${renderBookingModal({
         open: this._bookingModalOpen, lang, busy: this._busy, txEditId: this._txEditId, txType: this._txType,
         txAmt: this._txAmt, txDate: this._txDate, txCat: this._txCat, txAcc: this._txAcc, txPaymentMethod: this._txPaymentMethod, txNote: this._txNote,

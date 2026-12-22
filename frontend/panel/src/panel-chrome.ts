@@ -26,7 +26,7 @@ export function getPanelTabs(lang: Lang): Array<HaNavItem<TabId>> {
     { id: "banking", label: tr(lang, "nav_banking"), shortLabel: tr(lang, "nav_banking"), icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M20 4H4c-1.11 0-1.99.89-1.99 2L2 18c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V6c0-1.11-.89-2-2-2zm0 14H4v-6h16v6zm0-10H4V6h16v2z"/></svg>` },
     { id: "portfolio", label: tr(lang, "nav_portfolio"), shortLabel: tr(lang, "nav_portfolio"), icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M11 2v20c-5.07-.5-9-4.79-9-10s3.93-9.5 9-10zm2.03 0v8.99H22c-.47-4.74-4.24-8.52-8.97-8.99zm0 11.01V22c4.74-.47 8.5-4.25 8.97-8.99h-8.97z"/></svg>` },
     { id: "cashflow", label: tr(lang, "nav_cashflow"), shortLabel: tr(lang, "nav_cashflow"), icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M16 6l2.29 2.29-4.88 4.88-4-4L2 16.59 3.41 18l6-6 4 4 6.3-6.29L22 12V6z"/></svg>` },
-    { id: "more", label: tr(lang, "nav_more"), shortLabel: tr(lang, "nav_more"), icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M4 10v7h3v-7H4zm6 0v7h3v-7h-3zM2 22h19v-3H2v3zm14-12v7h3v-7h-3zm-4.5-9L2 6v2h19V6l-9.5-5z"/></svg>` },
+    { id: "moneymanager", label: tr(lang, "nav_moneymanager"), shortLabel: tr(lang, "nav_moneymanager"), icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z"/></svg>` },
   ];
 }
 
@@ -36,6 +36,7 @@ export function getPanelTitleMap(lang: Lang): Record<TabId, string> {
     banking: tr(lang, "nav_banking"),
     portfolio: tr(lang, "nav_portfolio"),
     cashflow: tr(lang, "nav_cashflow"),
+    moneymanager: tr(lang, "nav_moneymanager"),
     more: tr(lang, "nav_more"),
   };
 }

@@ -3,7 +3,7 @@ import type { CopilotSnapshot, PositionItem } from "../../../shared/types";
 import type { ChartRange, NetWorthSeriesToggle } from "../charts";
 import type { Lang } from "../i18n";
 
-export type TabId = "overview" | "banking" | "portfolio" | "cashflow" | "more";
+export type TabId = "overview" | "banking" | "portfolio" | "cashflow" | "moneymanager" | "more";
 export type MoreSubTab = "interest" | "goals" | "connections" | "settings";
 export type XRayDim = "regions" | "countries" | "sectors" | "currencies" | "top_holdings";
 export type SortKey = "value" | "pnl" | "pnl_pct" | "name";

@@ -100,9 +100,9 @@ describe("finance-hub-panel", () => {
     expect(root.querySelector(".ha-topbar-title")?.textContent).toContain("Finance Hub");
     expect(root.querySelector('button[aria-label="Toggle Home Assistant sidebar"]')).toBeTruthy();
     expect(root.querySelector('button[aria-label="Back to Home Assistant"]')).toBeNull();
-    // 5-tab nav without floating FAB or extra dock gear button
+    // 5-tab nav with unified repo-template bottom dock System button
     expect(root.querySelectorAll(".ha-nav-strip button").length).toBe(5);
-    expect(root.querySelector(".ha-dock-action")).toBeNull();
+    expect(root.querySelector(".ha-dock-action")).not.toBeNull();
     expect(root.querySelector(".ha-fab")).toBeNull();
     // Greeting, Briefing, Hero, and fixed Savings Rate
     expect(root.querySelector(".ha-greeting-title")?.textContent).toContain("Fabian");
