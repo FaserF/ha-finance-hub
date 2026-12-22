@@ -317,7 +317,18 @@ class BaseConfigFlow(ProgressFlowMixin, config_entries.ConfigFlow):
 
 
 if not isinstance(_OPTIONS_FLOW_BASE, type):
-    _OPTIONS_FLOW_BASE = object
+
+    class _MockSafeOptionsFlow:
+        def async_show_form(self, **kwargs: Any) -> dict[str, Any]:
+            return {"type": "form", **kwargs}
+
+        def async_show_menu(self, **kwargs: Any) -> dict[str, Any]:
+            return {"type": "menu", **kwargs}
+
+        def async_create_entry(self, **kwargs: Any) -> dict[str, Any]:
+            return {"type": "create_entry", **kwargs}
+
+    _OPTIONS_FLOW_BASE = _MockSafeOptionsFlow
 
 
 class BaseOptionsFlow(ProgressFlowMixin, _OPTIONS_FLOW_BASE):

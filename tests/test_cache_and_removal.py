@@ -21,6 +21,7 @@ async def test_tr_coordinator_keeps_cached_crypto_on_auth_error() -> None:
     hass.data = {}
     entry = SimpleNamespace(
         entry_id="tr_1",
+        title="TR",
         data={"phone_number": "+49176123456", "pin": "1234", "session_token": "tok"},
         options={"keep_cached_on_unavailable": True},
         async_start_reauth=MagicMock(),
