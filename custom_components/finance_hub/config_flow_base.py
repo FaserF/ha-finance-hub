@@ -316,6 +316,10 @@ class BaseConfigFlow(ProgressFlowMixin, config_entries.ConfigFlow):
         )
 
 
+if not isinstance(_OPTIONS_FLOW_BASE, type):
+    _OPTIONS_FLOW_BASE = object
+
+
 class BaseOptionsFlow(ProgressFlowMixin, _OPTIONS_FLOW_BASE):
     """Shared OptionsFlow base with automatic reload, collapsible sections, and menus."""
 
