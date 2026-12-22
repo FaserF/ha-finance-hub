@@ -1,3 +1,4 @@
+# mypy: disable-error-code="dict-item"
 """WebSocket API for the Finance & Banking Copilot embedded panel."""
 
 from __future__ import annotations

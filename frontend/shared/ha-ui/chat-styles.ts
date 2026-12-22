@@ -257,3 +257,24 @@ export const haChatStyles = [
     }
   `,
 ];
+
+/** Sync a chat selection query parameter via history.replaceState without reloading. */
+export function syncChatUrlParam(key: string, value: string): void {
+  try {
+    const url = new URL(globalThis.window.location.href);
+    if (!value) url.searchParams.delete(key);
+    else url.searchParams.set(key, value);
+    globalThis.window.history.replaceState({}, "", url.toString());
+  } catch {
+    // History API unavailable in restricted contexts
+  }
+}
+
+/** Auto-scroll a feed element only when the user is already near the bottom. */
+export function smartScrollToBottom(el: HTMLElement | null | undefined, thresholdPx = 80): void {
+  if (!el) return;
+  const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+  if (distFromBottom <= thresholdPx) {
+    el.scrollTop = el.scrollHeight;
+  }
+}
