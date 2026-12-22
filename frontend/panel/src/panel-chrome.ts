@@ -207,6 +207,10 @@ export function buildPanelViewContext(host: any, lang: Lang, locale: string): Pa
     trAction: host._trAction,
     trCookie: host._trCookie,
     trRefresh: host._trRefresh,
+    trAuthTab: host._trAuthTab,
+    trQrCode: host._trQrCode,
+    trQrMsg: host._trQrMsg,
+    trAddonDetected: host._trAddonDetected,
     bankingAcc: host._bankingAcc,
     allOptions: host._allOptions,
     expandedEntryId: host._expandedEntryId,
@@ -274,6 +278,7 @@ export function buildPanelViewContext(host: any, lang: Lang, locale: string): Pa
     runMmImport: (dryRun) => host._runMmImport(dryRun),
     exportMmTsv: () => host._exportMmTsv(),
     startTrLogin: () => host._startTrLogin(),
+    loadTrQr: (forceRefresh?: boolean) => host._loadTrQr(forceRefresh),
     saveConfigEntry: (eid, opts, label) => void host._callAction({ type: "finance_hub/update_entry_options", entry_id: eid, options: opts }, label),
   };
 }

@@ -10,7 +10,6 @@ import logging
 import random
 import time
 from collections.abc import Callable
-from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
@@ -181,24 +180,17 @@ class TradeRepublicWSKeeper:
             self._sync_entry_data()
 
     async def _async_pull_addon_tokens(self) -> dict[str, str] | None:
-        """Pull fresh tokens from optional Trade Republic companion add-on."""
-        if not self._addon_url:
-            return None
-        headers: dict[str, str] = {}
-        if self._addon_token:
-            headers["Authorization"] = f"Bearer {self._addon_token}"
-        url = f"{self._addon_url}/api/tokens"
+        """Auto-probe and pull fresh tokens from the Trade Republic companion add-on."""
+        from .traderepublic_addon import TradeRepublicAddonClient
+
         try:
-            async with (
-                create_tr_http_session() as session,
-                session.get(url, headers=headers, timeout=10) as resp,
-            ):
-                if resp.status >= 400:
-                    _LOGGER.debug(
-                        "TR companion add-on /api/tokens returned HTTP %s", resp.status
-                    )
-                    return None
-                body: Any = await resp.json()
+            async with TradeRepublicAddonClient(
+                addon_url=self._addon_url,
+                addon_token=self._addon_token,
+            ) as client:
+                found_url, body = await client.async_fetch_session()
+                if found_url and not self._addon_url:
+                    self._addon_url = found_url
         except Exception as err:  # noqa: BLE001
             _LOGGER.debug("TR companion add-on token pull unavailable: %s", err)
             return None

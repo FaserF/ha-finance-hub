@@ -21,16 +21,25 @@ from .const import (
     CONF_CONNECTION_TYPE,
     CONF_PIN,
     CONF_SCAN_INTERVAL,
+    CONF_TR_ADDON_HOST,
+    CONF_TR_ADDON_PORT,
+    CONF_TR_ADDON_URL,
+    CONF_TR_AUTH_MODE,
     CONF_TR_DEVICE_ID,
     CONF_TR_INTEREST_RATE,
     CONF_TR_PHONE_NUMBER,
     CONF_TR_REFRESH_TOKEN,
     CONF_TR_SESSION_TOKEN,
     CONNECTION_TYPE_TR_NATIVE,
+    DEFAULT_TR_ADDON_HOST,
+    DEFAULT_TR_ADDON_PORT,
     DEFAULT_TR_INTEREST_RATE,
     DEFAULT_TR_SCAN_INTERVAL,
     DOMAIN,
+    TR_AUTH_MODE_ADDON,
+    TR_AUTH_MODE_NATIVE,
 )
+from .traderepublic_addon import TradeRepublicAddonClient
 from .traderepublic_api import (
     CannotConnectError,
     InvalidAuthError,
@@ -58,6 +67,9 @@ class TradeRepublicFlowMixin:
         _tr_device_id: str
         _tr_process_id: str | None
         _tr_required_action: str
+        _tr_addon_host: str
+        _tr_addon_port: int
+        _tr_addon_url: str
 
         def async_show_form(self, **kwargs: Any) -> config_entries.ConfigFlowResult: ...
         def async_create_entry(
@@ -70,30 +82,49 @@ class TradeRepublicFlowMixin:
             self, user_input: dict[str, Any] | None = None
         ) -> config_entries.ConfigFlowResult: ...
 
+    async def async_step_hassio(
+        self, discovery_info: Any
+    ) -> config_entries.ConfigFlowResult:
+        """Handle Supervisor auto-discovery for the Trade Republic companion add-on."""
+        cfg = getattr(discovery_info, "config", None) or {}
+        if isinstance(cfg, dict):
+            self._tr_addon_host = str(cfg.get("host") or DEFAULT_TR_ADDON_HOST)
+            self._tr_addon_port = int(cfg.get("port") or DEFAULT_TR_ADDON_PORT)
+        _LOGGER.info("Supervisor auto-discovered Trade Republic companion add-on")
+        return await self.async_step_tr_addon()
+
     async def async_step_tr_hint(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.ConfigFlowResult:
-        """Let the user choose Native TR API (Recommended) or PSD2 Cash-only."""
+        """Let the user choose Companion Add-on (Default) or fallbacks with pros/cons."""
         if user_input is not None:
-            mode = str(user_input.get("tr_method", "native"))
+            mode = str(user_input.get("tr_method", TR_AUTH_MODE_ADDON))
             if mode == "psd2":
                 return await self.async_step_eb_credentials()
-            return await self.async_step_tr_native()
+            if mode == TR_AUTH_MODE_NATIVE:
+                return await self.async_step_tr_native()
+            return await self.async_step_tr_addon()
 
         return self.async_show_form(
             step_id="tr_hint",
             data_schema=vol.Schema(
                 {
-                    vol.Required("tr_method", default="native"): SelectSelector(
+                    vol.Required(
+                        "tr_method", default=TR_AUTH_MODE_ADDON
+                    ): SelectSelector(
                         SelectSelectorConfig(
                             options=[
                                 SelectOptionDict(
-                                    value="native",
-                                    label="Trade Republic Native API (Recommended — Full Depot, Positions, Savings Plans, Exemption & App Push)",
+                                    value=TR_AUTH_MODE_ADDON,
+                                    label="Companion Add-on (Recommended — 24/7 Keeper, QR Login, survives restarts, handles AWS WAF)",
+                                ),
+                                SelectOptionDict(
+                                    value=TR_AUTH_MODE_NATIVE,
+                                    label="Direct REST / App-Push or Cookie (Fallback — no add-on, but may hit HTTP 401)",
                                 ),
                                 SelectOptionDict(
                                     value="psd2",
-                                    label="Trade Republic PSD2 (Cash-only via Enable Banking)",
+                                    label="Trade Republic PSD2 via Enable Banking (Cash-only, no depot/positions)",
                                 ),
                             ],
                             mode=SelectSelectorMode.LIST,
@@ -104,6 +135,110 @@ class TradeRepublicFlowMixin:
             description_placeholders={
                 "compare_url": "https://github.com/FaserF/ha-finance-hub"
             },
+        )
+
+    async def async_step_tr_addon(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """Auto-detect or manually connect to the Trade Republic Session Keeper add-on."""
+        errors: dict[str, str] = {}
+        host = str(
+            (user_input or {}).get(CONF_TR_ADDON_HOST)
+            or getattr(self, "_tr_addon_host", DEFAULT_TR_ADDON_HOST)
+        ).strip()
+        port = int(
+            (user_input or {}).get(CONF_TR_ADDON_PORT)
+            or getattr(self, "_tr_addon_port", DEFAULT_TR_ADDON_PORT)
+        )
+        self._tr_addon_host = host
+        self._tr_addon_port = port
+
+        async with TradeRepublicAddonClient(
+            addon_host=host, addon_port=port
+        ) as addon_client:
+            found_url, data = await addon_client.async_fetch_session(
+                preferred_host=host, preferred_port=port
+            )
+
+        if found_url:
+            self._tr_addon_url = found_url
+            if data and data.get("session_token") and data.get("is_logged_in", True):
+                self._tr_phone = str(
+                    data.get("phone_number")
+                    or getattr(self, "_tr_phone", "")
+                    or "addon"
+                )
+                self._tr_pin = ""
+                return await self._async_finish_tr_native(
+                    str(data["session_token"]),
+                    str(data.get("refresh_token") or ""),
+                    auth_mode=TR_AUTH_MODE_ADDON,
+                    addon_url=found_url,
+                    addon_host=host,
+                    addon_port=port,
+                )
+            return await self.async_step_tr_addon_scan()
+
+        if user_input is not None:
+            errors["base"] = "cannot_connect_addon"
+
+        return self.async_show_form(
+            step_id="tr_addon",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_TR_ADDON_HOST, default=host): str,
+                    vol.Required(CONF_TR_ADDON_PORT, default=port): int,
+                }
+            ),
+            errors=errors,
+            description_placeholders={
+                "addon_url": "https://my.home-assistant.io/redirect/supervisor_addon/?addon=605cee21_traderepublic"
+            },
+        )
+
+    async def async_step_tr_addon_scan(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """Complete Trade Republic login via the companion add-on (QR or Ingress UI)."""
+        errors: dict[str, str] = {}
+        host = str(getattr(self, "_tr_addon_host", DEFAULT_TR_ADDON_HOST))
+        port = int(getattr(self, "_tr_addon_port", DEFAULT_TR_ADDON_PORT))
+        url = str(getattr(self, "_tr_addon_url", "") or f"http://{host}:{port}")
+
+        if user_input is not None:
+            async with TradeRepublicAddonClient(
+                addon_url=url, addon_host=host, addon_port=port
+            ) as addon_client:
+                found_url, data = await addon_client.async_fetch_session(
+                    preferred_url=url
+                )
+            if (
+                found_url
+                and data
+                and data.get("session_token")
+                and data.get("is_logged_in", True)
+            ):
+                self._tr_phone = str(
+                    data.get("phone_number")
+                    or getattr(self, "_tr_phone", "")
+                    or "addon"
+                )
+                self._tr_pin = ""
+                return await self._async_finish_tr_native(
+                    str(data["session_token"]),
+                    str(data.get("refresh_token") or ""),
+                    auth_mode=TR_AUTH_MODE_ADDON,
+                    addon_url=found_url,
+                    addon_host=host,
+                    addon_port=port,
+                )
+            errors["base"] = "approval_pending"
+
+        return self.async_show_form(
+            step_id="tr_addon_scan",
+            data_schema=vol.Schema({}),
+            errors=errors,
+            description_placeholders={"addon_url": url},
         )
 
     async def async_step_reauth_confirm_tr_native(
@@ -128,9 +263,20 @@ class TradeRepublicFlowMixin:
         self,
         session_token: str,
         refresh_token: str = "",
+        *,
+        auth_mode: str = TR_AUTH_MODE_NATIVE,
+        addon_url: str = "",
+        addon_host: str = DEFAULT_TR_ADDON_HOST,
+        addon_port: int = DEFAULT_TR_ADDON_PORT,
     ) -> config_entries.ConfigFlowResult:
-        """Persist native Trade Republic credentials for setup or reauth."""
+        """Persist Trade Republic credentials (add-on default or native fallback) for setup or reauth."""
         device_id = self._get_or_create_tr_device_id()
+        extra_addon: dict[str, Any] = {CONF_TR_AUTH_MODE: auth_mode}
+        if addon_url:
+            extra_addon[CONF_TR_ADDON_URL] = addon_url
+        if auth_mode == TR_AUTH_MODE_ADDON:
+            extra_addon[CONF_TR_ADDON_HOST] = addon_host
+            extra_addon[CONF_TR_ADDON_PORT] = addon_port
         if self._reauth_entry is not None:
             new_data = {
                 **self._reauth_entry.data,
@@ -138,6 +284,7 @@ class TradeRepublicFlowMixin:
                 CONF_TR_PHONE_NUMBER: self._tr_phone,
                 CONF_TR_SESSION_TOKEN: session_token,
                 CONF_TR_DEVICE_ID: device_id,
+                **extra_addon,
             }
             if self._tr_pin:
                 new_data[CONF_PIN] = self._tr_pin
@@ -181,6 +328,7 @@ class TradeRepublicFlowMixin:
             CONF_TR_DEVICE_ID: device_id,
             CONF_SCAN_INTERVAL: DEFAULT_TR_SCAN_INTERVAL,
             CONF_TR_INTEREST_RATE: DEFAULT_TR_INTEREST_RATE,
+            **extra_addon,
         }
         if refresh_token:
             data_out[CONF_TR_REFRESH_TOKEN] = refresh_token

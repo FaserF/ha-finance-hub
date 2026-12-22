@@ -22,6 +22,7 @@ import {
   runMmImportAction,
   saveConfigAction,
   startTrLoginAction,
+  loadTrQrAction,
 } from "./panel-actions";
 import type { CopilotSnapshot, HassLike, PositionItem } from "../../shared/types";
 import type { ChartRange, NetWorthSeriesToggle } from "./charts";
@@ -182,6 +183,10 @@ export class FinTSCopilotPanel extends LitElement {
   @state() private _trAction = "DEVICE_CONFIRMATION";
   @state() private _trCookie = "";
   @state() private _trRefresh = "";
+  @state() private _trAuthTab: "qr" | "push" | "cookie" = "qr";
+  @state() private _trQrCode = "";
+  @state() private _trQrMsg = "";
+  @state() private _trAddonDetected: boolean | null = null;
   @state() private _bankingAcc: any = null;
 
   private _installPrompt: any = null;
@@ -422,6 +427,7 @@ export class FinTSCopilotPanel extends LitElement {
   private _runMmImport(dryRun: boolean): Promise<void> { return runMmImportAction(this, dryRun); }
   private _exportMmTsv(): Promise<void> { return exportMmTsvAction(this); }
   private _startTrLogin(): Promise<void> { return startTrLoginAction(this); }
+  private _loadTrQr(forceRefresh = false): Promise<void> { return loadTrQrAction(this, forceRefresh); }
 
   render() {
     const lang = this._lang();

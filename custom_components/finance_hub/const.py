@@ -148,7 +148,29 @@ CONF_TR_KEEPALIVE_INTERVAL = "tr_keepalive_interval"
 CONF_TR_WS_KEEPALIVE = "tr_ws_keepalive"
 CONF_TR_ADDON_URL = "tr_addon_url"
 CONF_TR_ADDON_TOKEN = "tr_addon_token"
+CONF_TR_AUTH_MODE = "tr_auth_mode"
+CONF_TR_ADDON_HOST = "tr_addon_host"
+CONF_TR_ADDON_PORT = "tr_addon_port"
 CONF_TR_MIGRATED_FROM = "migrated_from_traderepublic"
+TR_AUTH_MODE_ADDON = "addon"
+TR_AUTH_MODE_NATIVE = "native"
+TR_AUTH_MODE_MANUAL = "manual"
+DEFAULT_TR_AUTH_MODE = TR_AUTH_MODE_ADDON
+DEFAULT_TR_ADDON_HOST = "127.0.0.1"
+DEFAULT_TR_ADDON_PORT = 8095
+TR_ADDON_SLUGS = (
+    "edfe50eb_traderepublic",
+    "605cee21_traderepublic",
+    "local_traderepublic",
+)
+TR_ADDON_CONTAINER_HOSTS = (
+    "edfe50eb-traderepublic",
+    "605cee21-traderepublic",
+    "edfe50eb_traderepublic",
+    "605cee21_traderepublic",
+    "localhost",
+    "127.0.0.1",
+)
 DEFAULT_TR_SCAN_INTERVAL = 900
 MIN_TR_SCAN_INTERVAL = 600
 DEFAULT_TR_KEEPALIVE_INTERVAL = 180

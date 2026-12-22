@@ -12,12 +12,14 @@ from .analytics import enrich_transactions
 from .const import (
     CONF_CONNECTION_TYPE,
     CONF_INCLUDE_PAPER_TRADING,
+    CONF_TR_AUTH_MODE,
     CONF_TR_PHONE_NUMBER,
     CONF_TR_REFRESH_TOKEN,
     CONF_TR_SESSION_TOKEN,
     CONNECTION_TYPE_HUB,
     CONNECTION_TYPE_TR_NATIVE,
     DEFAULT_INCLUDE_PAPER_TRADING,
+    DEFAULT_TR_AUTH_MODE,
     DOMAIN,
 )
 from .discovery import is_paper_trading_entry
@@ -118,6 +120,15 @@ def build_copilot_snapshot(hass: HomeAssistant, hub: Any) -> dict[str, Any]:
                 "session_ttl": _jwt_ttl(entry.data.get(CONF_TR_SESSION_TOKEN)),
                 "refresh_ttl": _jwt_ttl(entry.data.get(CONF_TR_REFRESH_TOKEN)),
                 "keep_alive_ok": bool(getattr(keeper, "last_ok", False)),
+                "auth_mode": str(
+                    entry.options.get(
+                        CONF_TR_AUTH_MODE,
+                        entry.data.get(CONF_TR_AUTH_MODE, DEFAULT_TR_AUTH_MODE),
+                    )
+                ),
+                "addon_detected": bool(getattr(coord, "addon_detected", False)),
+                "addon_url": str(getattr(coord, "addon_url", "") or ""),
+                "addon_logged_in": bool(getattr(coord, "addon_logged_in", False)),
                 "exemption_total": float(cdata.get("exemption_total") or 0),
                 "exemption_used": float(cdata.get("exemption_used") or 0),
                 "savings_plans_count": int(cdata.get("savings_plans_count") or 0),

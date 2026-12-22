@@ -211,39 +211,70 @@ function renderConnectionsSection(ctx: PanelViewContext): TemplateResult {
           <div class="card" style="${trNeedsReauth ? "border-color:color-mix(in srgb, var(--warn) 45%, var(--border));" : ""}">
             <div class="card-head">
               <h3 class="card-title">${tr(lang, "tr_reauth_title")}</h3>
-              <span class="pill ${trStatus?.keep_alive_ok ? "pos" : "warn"}">${trStatus?.keep_alive_ok ? tr(lang, "status_online") : tr(lang, "status_reauth")}</span>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <span class="pill ${ctx.trAddonDetected ?? trStatus?.addon_detected ? "pos" : "warn"}">${ctx.trAddonDetected ?? trStatus?.addon_detected ? tr(lang, "tr_addon_ok") : tr(lang, "tr_addon_missing")}</span>
+                <span class="pill ${trStatus?.keep_alive_ok ? "pos" : "warn"}">${trStatus?.keep_alive_ok ? tr(lang, "status_online") : tr(lang, "status_reauth")}</span>
+              </div>
             </div>
             <p class="sub" style="margin:0 0 10px;">${tr(lang, "tr_reauth_hint")}</p>
-            <div class="form-grid" style="margin-top:0;">
-              <input placeholder="+49..." .value=${ctx.trPhone} @input=${(e: Event) => ctx.setState({ _trPhone: (e.target as HTMLInputElement).value })} />
-              <input type="password" placeholder="PIN" .value=${ctx.trPin} @input=${(e: Event) => ctx.setState({ _trPin: (e.target as HTMLInputElement).value })} />
-              <button type="button" class="primary sm" ?disabled=${ctx.busy || !ctx.trPhone || !ctx.trPin} @click=${ctx.startTrLogin}>App-Push Login</button>
+            <div class="ha-seg-group" style="margin-bottom:10px;">
+              <button type="button" class="ha-seg-btn ${ctx.trAuthTab === "qr" ? "active" : ""}" @click=${() => { ctx.setState({ _trAuthTab: "qr" }); if (!ctx.trQrCode) ctx.loadTrQr(false); }}>${tr(lang, "tr_tab_qr")}</button>
+              <button type="button" class="ha-seg-btn ${ctx.trAuthTab === "push" ? "active" : ""}" @click=${() => ctx.setState({ _trAuthTab: "push" })}>${tr(lang, "tr_tab_push")}</button>
+              <button type="button" class="ha-seg-btn ${ctx.trAuthTab === "cookie" ? "active" : ""}" @click=${() => ctx.setState({ _trAuthTab: "cookie" })}>${tr(lang, "tr_tab_cookie")}</button>
             </div>
-            ${ctx.trProcessId
+            ${ctx.trAuthTab === "qr"
               ? html`
-                  <div class="form-grid">
-                    <input placeholder="2FA Code" .value=${ctx.trCode} @input=${(e: Event) => ctx.setState({ _trCode: (e.target as HTMLInputElement).value })} />
-                    <button type="button" class="primary sm" ?disabled=${ctx.busy}
-                      @click=${async () => {
-                        if (await ctx.callAction({ type: "finance_hub/tr_login_verify", process_id: ctx.trProcessId, code: ctx.trCode, phone_number: ctx.trPhone, pin: ctx.trPin }, tr(lang, "status_online"))) {
-                          ctx.setState({ _trProcessId: "", _trCode: "", _trPin: "" });
-                        }
-                      }}>Bestätigen</button>
+                  <div style="display:flex;flex-direction:column;gap:8px;align-items:flex-start;">
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                      <button type="button" class="primary sm" ?disabled=${ctx.busy} @click=${() => ctx.loadTrQr(Boolean(ctx.trQrCode))}>${ctx.trQrCode ? tr(lang, "tr_qr_refresh") : tr(lang, "tr_qr_load")}</button>
+                    </div>
+                    ${ctx.trQrCode
+                      ? html`<img src=${ctx.trQrCode} alt="Trade Republic QR" style="width:188px;height:188px;border-radius:12px;background:#fff;padding:8px;" />`
+                      : nothing}
+                    ${ctx.trQrMsg ? html`<div class="sub">${ctx.trQrMsg}</div>` : nothing}
                   </div>
                 `
-              : nothing}
-            <details class="ha-disclosure">
-              <summary>Session-Cookie Fallback</summary>
-              <div class="form-grid">
-                <input type="password" placeholder="tr_session" .value=${ctx.trCookie} @input=${(e: Event) => ctx.setState({ _trCookie: (e.target as HTMLInputElement).value })} />
-                <input type="password" placeholder="tr_refresh" .value=${ctx.trRefresh} @input=${(e: Event) => ctx.setState({ _trRefresh: (e.target as HTMLInputElement).value })} />
-                <button type="button" class="sm" ?disabled=${ctx.busy || !ctx.trCookie}
-                  @click=${async () => {
-                    if (await ctx.callAction({ type: "finance_hub/tr_set_cookie", session_token: ctx.trCookie, refresh_token: ctx.trRefresh }, tr(lang, "save_lbl"))) {
-                      ctx.setState({ _trCookie: "", _trRefresh: "" });
-                    }
-                  }}>${tr(lang, "save_lbl")}</button>
-              </div>
+              : ctx.trAuthTab === "push"
+                ? html`
+                    <div class="form-grid" style="margin-top:0;">
+                      <input placeholder="+49..." .value=${ctx.trPhone} @input=${(e: Event) => ctx.setState({ _trPhone: (e.target as HTMLInputElement).value })} />
+                      <input type="password" placeholder="PIN" .value=${ctx.trPin} @input=${(e: Event) => ctx.setState({ _trPin: (e.target as HTMLInputElement).value })} />
+                      <button type="button" class="primary sm" ?disabled=${ctx.busy || !ctx.trPhone || !ctx.trPin} @click=${ctx.startTrLogin}>App-Push Login</button>
+                    </div>
+                    ${ctx.trProcessId
+                      ? html`
+                          <div class="form-grid">
+                            <input placeholder="2FA Code" .value=${ctx.trCode} @input=${(e: Event) => ctx.setState({ _trCode: (e.target as HTMLInputElement).value })} />
+                            <button type="button" class="primary sm" ?disabled=${ctx.busy}
+                              @click=${async () => {
+                                if (await ctx.callAction({ type: "finance_hub/tr_login_verify", process_id: ctx.trProcessId, code: ctx.trCode, phone_number: ctx.trPhone, pin: ctx.trPin }, tr(lang, "status_online"))) {
+                                  ctx.setState({ _trProcessId: "", _trCode: "", _trPin: "" });
+                                }
+                              }}>${tr(lang, "save_lbl")}</button>
+                          </div>
+                        `
+                      : nothing}
+                  `
+                : html`
+                    <div class="form-grid" style="margin-top:0;">
+                      <input type="password" placeholder="tr_session" .value=${ctx.trCookie} @input=${(e: Event) => ctx.setState({ _trCookie: (e.target as HTMLInputElement).value })} />
+                      <input type="password" placeholder="tr_refresh" .value=${ctx.trRefresh} @input=${(e: Event) => ctx.setState({ _trRefresh: (e.target as HTMLInputElement).value })} />
+                      <button type="button" class="primary sm" ?disabled=${ctx.busy || !ctx.trCookie}
+                        @click=${async () => {
+                          if (await ctx.callAction({ type: "finance_hub/tr_set_cookie", session_token: ctx.trCookie, refresh_token: ctx.trRefresh }, tr(lang, "save_lbl"))) {
+                            ctx.setState({ _trCookie: "", _trRefresh: "" });
+                          }
+                        }}>${tr(lang, "save_lbl")}</button>
+                    </div>
+                  `}
+            <details class="ha-disclosure" style="margin-top:10px;">
+              <summary>${tr(lang, "tr_pros_cons")}</summary>
+              <ul class="sub" style="margin:6px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:4px;">
+                <li>${tr(lang, "tr_pc_addon")}</li>
+                <li>${tr(lang, "tr_pc_push")}</li>
+                <li>${tr(lang, "tr_pc_cookie")}</li>
+                <li>${tr(lang, "tr_pc_psd2")}</li>
+              </ul>
             </details>
           </div>
         `

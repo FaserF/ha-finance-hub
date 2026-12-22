@@ -146,3 +146,32 @@ export async function startTrLoginAction(host: any): Promise<void> {
     host._busy = false;
   }
 }
+
+export async function loadTrQrAction(host: any, forceRefresh = false): Promise<void> {
+  if (!host.hass) return;
+  host._busy = true;
+  host._trQrMsg = "";
+  try {
+    const res = await host.hass.callWS({
+      type: "finance_hub/tr_qr_code",
+      force_refresh: forceRefresh,
+    });
+    host._trAddonDetected = Boolean(res?.addon_detected);
+    if (res?.is_logged_in) {
+      host._trQrCode = "";
+      host._trQrMsg = "OK";
+      await host._load();
+      return;
+    }
+    if (res?.success && res?.qr_code) {
+      host._trQrCode = String(res.qr_code);
+      return;
+    }
+    host._trQrCode = "";
+    host._trQrMsg = String(res?.message || res?.error || "");
+  } catch (err) {
+    host._trQrMsg = err instanceof Error ? err.message : String(err);
+  } finally {
+    host._busy = false;
+  }
+}

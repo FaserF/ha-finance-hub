@@ -32,6 +32,10 @@ export interface TRStatus {
   session_ttl: number | null;
   refresh_ttl: number | null;
   keep_alive_ok: boolean;
+  auth_mode?: string;
+  addon_detected?: boolean;
+  addon_url?: string;
+  addon_logged_in?: boolean;
   exemption_total: number;
   exemption_used: number;
   savings_plans_count: number;

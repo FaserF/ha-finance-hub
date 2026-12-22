@@ -243,6 +243,66 @@ def async_register_tr_ws(hass: HomeAssistant, websocket_api: Any) -> None:
 
     @websocket_api.websocket_command(
         {
+            "type": "finance_hub/tr_addon_status",
+            vol.Optional("entry_id"): str,
+        }
+    )
+    @websocket_api.require_admin
+    @websocket_api.async_response
+    async def ws_tr_addon_status(
+        hass: HomeAssistant,
+        connection: websocket_api.ActiveConnection,
+        msg: dict[str, Any],
+    ) -> None:
+        """Auto-probe the Trade Republic companion add-on and return its live status."""
+        from .const import (
+            CONF_TR_ADDON_HOST,
+            CONF_TR_ADDON_PORT,
+            CONF_TR_ADDON_TOKEN,
+            CONF_TR_ADDON_URL,
+            CONF_TR_AUTH_MODE,
+            DEFAULT_TR_ADDON_HOST,
+            DEFAULT_TR_ADDON_PORT,
+            DEFAULT_TR_AUTH_MODE,
+        )
+        from .traderepublic_addon import TradeRepublicAddonClient
+
+        coord = _get_tr_coord(hass, msg.get("entry_id"))
+        entry = getattr(coord, "config_entry", None) if coord is not None else None
+        opts = {**(entry.data if entry else {}), **(entry.options if entry else {})}
+        auth_mode = str(opts.get(CONF_TR_AUTH_MODE) or DEFAULT_TR_AUTH_MODE)
+        async with TradeRepublicAddonClient(
+            addon_url=str(opts.get(CONF_TR_ADDON_URL) or ""),
+            addon_host=str(opts.get(CONF_TR_ADDON_HOST) or DEFAULT_TR_ADDON_HOST),
+            addon_port=int(opts.get(CONF_TR_ADDON_PORT) or DEFAULT_TR_ADDON_PORT),
+            addon_token=str(opts.get(CONF_TR_ADDON_TOKEN) or ""),
+        ) as client:
+            found_url, status = await client.async_probe_status()
+        if coord is not None:
+            coord.addon_detected = bool(found_url)
+            coord.addon_url = found_url or ""
+            coord.addon_logged_in = bool(status and status.get("is_logged_in"))
+        connection.send_result(
+            msg["id"],
+            {
+                "detected": bool(found_url),
+                "url": found_url or "",
+                "is_logged_in": bool(status and status.get("is_logged_in")),
+                "ws_connected": bool(
+                    status
+                    and (status.get("ws_connected") or status.get("ws_authenticated"))
+                ),
+                "version": str(
+                    (status or {}).get("version")
+                    or (status or {}).get("addon_version")
+                    or ""
+                ),
+                "auth_mode": auth_mode,
+            },
+        )
+
+    @websocket_api.websocket_command(
+        {
             "type": "finance_hub/tr_qr_code",
             vol.Optional("addon_url", default=""): str,
             vol.Optional("force_refresh", default=False): bool,
@@ -256,62 +316,63 @@ def async_register_tr_ws(hass: HomeAssistant, websocket_api: Any) -> None:
         connection: websocket_api.ActiveConnection,
         msg: dict[str, Any],
     ) -> None:
-        """Fetch QR login image from optional Trade Republic companion add-on."""
-        import aiohttp
+        """Auto-probe companion add-on and fetch QR login image."""
+        from .const import (
+            CONF_TR_ADDON_HOST,
+            CONF_TR_ADDON_PORT,
+            CONF_TR_ADDON_TOKEN,
+            CONF_TR_ADDON_URL,
+            DEFAULT_TR_ADDON_HOST,
+            DEFAULT_TR_ADDON_PORT,
+        )
+        from .traderepublic_addon import TradeRepublicAddonClient
 
         coord = _get_tr_coord(hass, msg.get("entry_id"))
-        addon_url = str(msg.get("addon_url") or "").strip().rstrip("/")
-        if not addon_url and coord is not None:
-            addon_url = (
-                str(coord.config_entry.data.get("tr_addon_url") or "")
-                .strip()
-                .rstrip("/")
+        entry = getattr(coord, "config_entry", None) if coord is not None else None
+        opts = {**(entry.data if entry else {}), **(entry.options if entry else {})}
+        explicit_url = str(
+            msg.get("addon_url") or opts.get(CONF_TR_ADDON_URL) or ""
+        ).strip()
+        async with TradeRepublicAddonClient(
+            addon_url=explicit_url,
+            addon_host=str(opts.get(CONF_TR_ADDON_HOST) or DEFAULT_TR_ADDON_HOST),
+            addon_port=int(opts.get(CONF_TR_ADDON_PORT) or DEFAULT_TR_ADDON_PORT),
+            addon_token=str(opts.get(CONF_TR_ADDON_TOKEN) or ""),
+        ) as client:
+            found_url, payload = await client.async_fetch_qr(
+                force_refresh=bool(msg.get("force_refresh")),
+                preferred_url=explicit_url,
             )
-        if not addon_url or not addon_url.startswith(("http://", "https://")):
+        if not found_url:
             connection.send_result(
                 msg["id"],
                 {
                     "success": False,
                     "qr_code": None,
                     "is_logged_in": False,
-                    "error": "no_companion_configured",
+                    "addon_detected": False,
+                    "error": "addon_unreachable",
                     "message": (
-                        "Native QR login requires the optional companion add-on URL. "
-                        "Use Phone + PIN + App Push or paste a session token directly."
+                        "Trade Republic companion add-on not detected. "
+                        "Install/start the add-on or use Phone + PIN / Cookie fallback."
                     ),
                 },
             )
             return
-        force = "true" if msg.get("force_refresh") else "false"
-        target = f"{addon_url}/api/v1/login/qr?refresh={force}"
-        try:
-            timeout = aiohttp.ClientTimeout(total=15)
-            async with (
-                aiohttp.ClientSession(timeout=timeout) as session,
-                session.get(target) as resp,
-            ):
-                if resp.status >= 400:
-                    connection.send_result(
-                        msg["id"],
-                        {
-                            "success": False,
-                            "qr_code": None,
-                            "is_logged_in": False,
-                            "error": f"http_{resp.status}",
-                        },
-                    )
-                    return
-                payload = await resp.json(content_type=None)
-        except (aiohttp.ClientError, TimeoutError, ValueError) as err:
-            _LOGGER.debug("TR companion QR bridge unreachable: %s", err)
+        if coord is not None:
+            coord.addon_detected = True
+            coord.addon_url = found_url
+            coord.addon_logged_in = bool(payload and payload.get("is_logged_in"))
+        if payload is None:
             connection.send_result(
                 msg["id"],
                 {
                     "success": False,
                     "qr_code": None,
                     "is_logged_in": False,
-                    "error": "companion_unreachable",
-                    "message": str(err),
+                    "addon_detected": True,
+                    "addon_url": found_url,
+                    "error": "qr_unavailable",
                 },
             )
             return
@@ -321,10 +382,13 @@ def async_register_tr_ws(hass: HomeAssistant, websocket_api: Any) -> None:
                 "success": bool(payload.get("success")),
                 "qr_code": payload.get("qr_code"),
                 "is_logged_in": bool(payload.get("is_logged_in")),
+                "addon_detected": True,
+                "addon_url": found_url,
             },
         )
 
     websocket_api.async_register_command(hass, ws_tr_login_init)
     websocket_api.async_register_command(hass, ws_tr_login_verify)
     websocket_api.async_register_command(hass, ws_tr_set_cookie)
+    websocket_api.async_register_command(hass, ws_tr_addon_status)
     websocket_api.async_register_command(hass, ws_tr_qr_code)

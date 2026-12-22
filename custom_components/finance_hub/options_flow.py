@@ -9,6 +9,10 @@ from typing import Any
 import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.helpers.selector import (
+    SelectOptionDict,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
     TextSelector,
     TextSelectorConfig,
     TextSelectorType,
@@ -26,8 +30,11 @@ from .const import (
     CONF_PRODUCT_ID,
     CONF_SCAN_INTERVAL,
     CONF_TAN_MEDIUM,
+    CONF_TR_ADDON_HOST,
+    CONF_TR_ADDON_PORT,
     CONF_TR_ADDON_TOKEN,
     CONF_TR_ADDON_URL,
+    CONF_TR_AUTH_MODE,
     CONF_TR_KEEPALIVE_INTERVAL,
     CONF_TR_WS_KEEPALIVE,
     CONF_TRANSACTION_DAYS,
@@ -39,6 +46,9 @@ from .const import (
     DEFAULT_PRODUCT_ID,
     DEFAULT_PSD2_SCAN_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
+    DEFAULT_TR_ADDON_HOST,
+    DEFAULT_TR_ADDON_PORT,
+    DEFAULT_TR_AUTH_MODE,
     DEFAULT_TR_KEEPALIVE_INTERVAL,
     DEFAULT_TR_SCAN_INTERVAL,
     DEFAULT_TR_WS_KEEPALIVE,
@@ -49,6 +59,9 @@ from .const import (
     MIN_SCAN_INTERVAL,
     MIN_TR_KEEPALIVE_INTERVAL,
     MIN_TR_SCAN_INTERVAL,
+    TR_AUTH_MODE_ADDON,
+    TR_AUTH_MODE_MANUAL,
+    TR_AUTH_MODE_NATIVE,
 )
 from .hub_coordinator import (
     ECB_DE_HICP_URL,
@@ -169,6 +182,63 @@ class FinTSOptionsFlowHandler(BaseOptionsFlow):
                     vol.Optional(CONF_TAN_MEDIUM, default=current_tan_medium)
                 ] = str
             if is_tr_native:
+                schema_dict[
+                    vol.Optional(
+                        CONF_TR_AUTH_MODE,
+                        default=str(
+                            opts.get(
+                                CONF_TR_AUTH_MODE,
+                                self._config_entry.data.get(
+                                    CONF_TR_AUTH_MODE, DEFAULT_TR_AUTH_MODE
+                                ),
+                            )
+                        ),
+                    )
+                ] = SelectSelector(
+                    SelectSelectorConfig(
+                        options=[
+                            SelectOptionDict(
+                                value=TR_AUTH_MODE_ADDON,
+                                label="Companion Add-on (Recommended — 24/7 Keeper & QR Login)",
+                            ),
+                            SelectOptionDict(
+                                value=TR_AUTH_MODE_NATIVE,
+                                label="Direct REST / App-Push (Fallback — may expire with HTTP 401)",
+                            ),
+                            SelectOptionDict(
+                                value=TR_AUTH_MODE_MANUAL,
+                                label="Manual tr_session Cookie (Short-lived fallback)",
+                            ),
+                        ],
+                        mode=SelectSelectorMode.DROPDOWN,
+                    )
+                )
+                schema_dict[
+                    vol.Optional(
+                        CONF_TR_ADDON_HOST,
+                        default=str(
+                            opts.get(
+                                CONF_TR_ADDON_HOST,
+                                self._config_entry.data.get(
+                                    CONF_TR_ADDON_HOST, DEFAULT_TR_ADDON_HOST
+                                ),
+                            )
+                        ),
+                    )
+                ] = str
+                schema_dict[
+                    vol.Optional(
+                        CONF_TR_ADDON_PORT,
+                        default=int(
+                            opts.get(
+                                CONF_TR_ADDON_PORT,
+                                self._config_entry.data.get(
+                                    CONF_TR_ADDON_PORT, DEFAULT_TR_ADDON_PORT
+                                ),
+                            )
+                        ),
+                    )
+                ] = vol.All(vol.Coerce(int), vol.Range(min=1, max=65535))
                 schema_dict[
                     vol.Optional(
                         CONF_TR_KEEPALIVE_INTERVAL,

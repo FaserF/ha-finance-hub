@@ -151,7 +151,16 @@ Connect **PayPal**, **Klarna**, **Revolut**, **N26**, **C24 Bank**, **Wise**, **
 <details>
 <summary>📈 <strong>2. Trade Republic (Native v2), Trading 212, Alpaca &amp; Finanzfluss</strong></summary>
 
-- **Trade Republic (Native v2)**: Enter phone number (`+49...`) and 4-digit PIN, then confirm the 4-digit App Push / SMS code. `TradeRepublicWSKeeper` keeps the session alive across restarts and deduplicates automatically against existing FinTS/PSD2/legacy `traderepublic` entries.
+- **Trade Republic (Companion Add-on Default)**: Auto-discovers the active **Trade Republic Session Keeper** add-on (`605cee21_traderepublic` / `edfe50eb_traderepublic`, port `8095`) for permanent 24/7 WebSocket & QR login (standalone `ha-traderepublic` integration is obsolete). Direct REST/App-Push, manual `tr_session` cookie import, and PSD2 (Enable Banking, cash-only) remain available as fallbacks:
+
+| TR Mode | Pros | Cons |
+|---|---|---|
+| **Companion Add-on *(Default)*** | 24/7 Chromium keeper, QR login, survives HA restarts, handles AWS WAF | Extra add-on container (~250 MB RAM) |
+| **Direct REST / App-Push *(Fallback)*** | No add-on needed, quick setup | `tr_refresh` may be rejected (HTTP 401) by Trade Republic |
+| **Manual Cookie *(Fallback)*** | Instant workaround via `tr_session` | Short-lived; requires manual re-paste |
+| **PSD2 / Enable Banking** | Official Open Banking OAuth2 | Cash account & transactions only (no depot/positions) |
+
+- **Trade Republic Setup Details**: Enter phone number (`+49...`) and 4-digit PIN, then confirm the 4-digit App Push / SMS code. `TradeRepublicWSKeeper` rotates sessions and deduplicates automatically against existing FinTS/PSD2/legacy `traderepublic` entries.
 - **Trading 212**: Enter your Trading 212 API Key & Secret (`live` or `demo`), toggle Pie/Position sensors, and track cash, dividends, and investments.
 - **Alpaca Markets**: Enter `api_key_id` & `api_secret_key` (`paper` or `live`). Supports portfolio tracking, market status, and order services (`alpaca_place_order`, `alpaca_cancel_order`, `alpaca_close_position`).
 - **Finanzfluss Copilot**: Sign in with your Finanzfluss email & password to sync aggregated net worth, depots, crypto, and real estate.

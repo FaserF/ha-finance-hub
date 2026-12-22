@@ -4,7 +4,7 @@ import { join } from "node:path";
 for (const { file, maxKb, label } of [
   { file: "../custom_components/finance_hub/static/dashboard/finance-hub.js", maxKb: 40, label: "dashboard" },
   { file: "../custom_components/finance_hub/static/panel/finance-hub-panel.js", maxKb: 115, label: "panel" },
-  { file: "../custom_components/finance_hub/static/pwa/finance-hub-pwa.js", maxKb: 110, label: "pwa" }
+  { file: "../custom_components/finance_hub/static/pwa/finance-hub-pwa.js", maxKb: 120, label: "pwa" }
 ]) {
   const gz = join(process.cwd(), `${file}.gz`);
   const br = join(process.cwd(), `${file}.br`);

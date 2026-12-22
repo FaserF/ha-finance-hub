@@ -10,10 +10,23 @@
       },
       "tr_hint": {
         "title": "Trade Republic Verbindungsmethode",
-        "description": "Wähle, wie **Trade Republic** verbunden werden soll:\n\n- **Native API (Empfohlen):** Vollständiges Depot (ETFs, Aktien, Krypto), Positionen, Rendite, Sparpläne, Freistellungsauftrag & App-Push-2FA.\n- **PSD2 (Enable Banking):** Nur Verrechnungskonto & Umsätze.",
+        "description": "Wähle, wie **Trade Republic** verbunden werden soll:\n\n- **Companion Add-on (Standard / Empfohlen):** Dauerhafter 24/7-WebSocket & Chromium Session Keeper, QR-Code-Login, überlebt HA-Neustarts und löst AWS-WAF-Checks. *Nachteil:* Zusätzlicher Add-on-Container (~250 MB RAM).\n- **Direkte REST-/App-Push-API (Fallback):** Kein Add-on nötig, schneller Einstieg. *Nachteil:* Trade Republic lehnt `tr_refresh` oft kurzzeitig mit HTTP 401 ab (regelmäßiges Nach-Anmelden nötig).\n- **PSD2 (Enable Banking):** Offizielles Open Banking. *Nachteil:* Nur Verrechnungskonto & Umsätze, kein Depot/Positionen.",
         "data": {
           "tr_method": "Verbindungsmethode"
         }
+      },
+      "tr_addon": {
+        "title": "Trade Republic Companion Add-on verbinden",
+        "description": "Das Add-on wird automatisch im Docker-Netzwerk erkannt (Port `8095`). Falls es noch nicht installiert ist, kannst du es hier installieren: [Trade Republic Session Keeper öffnen]({addon_url}).",
+        "data": {
+          "tr_addon_host": "Add-on Hostname / IP",
+          "tr_addon_port": "Add-on Port (Standard: 8095)"
+        }
+      },
+      "tr_addon_scan": {
+        "title": "Im Trade Republic Add-on anmelden",
+        "description": "Das Companion Add-on ist erreichbar (`{addon_url}`), aber noch nicht angemeldet.\n\n1. Öffne die **Add-on Web-UI (Ingress)** oder den QR-Login im Finance Hub Panel.\n2. Scanne den QR-Code in der Trade Republic App.\n3. Klicke anschließend unten auf **Absenden**.",
+        "data": {}
       },
       "fints_setup": {
         "title": "{bank_name} verbinden (FinTS 3.0)",
@@ -171,6 +184,7 @@
       "unknown": "Unerwarteter Fehler aufgetreten. Bitte prüfen Sie die Systemprotokolle.",
       "invalid_pin": "PIN muss 4-6 Ziffern lang sein.",
       "invalid_code": "Ungültiger Bestätigungscode.",
+      "cannot_connect_addon": "Trade Republic Companion Add-on nicht erreichbar. Prüfe, ob das Add-on läuft, oder nutze den direkten Fallback-Login.",
       "approval_pending": "Anmeldung noch nicht in der Trade Republic App bestätigt.",
       "privacy_required": "Bitte bestätige den Datenschutzhinweis, um fortzufahren.",
       "timeout": "Zeitüberschreitung bei der Verbindung. Bitte erneut versuchen.",
@@ -228,6 +242,9 @@
           "amortize_annual_in_stats": "Jährliche Zahlungen in Statistiken automatisch monatlich anteilhaft berechnen",
           "pwa_auth_mode": "Standalone-PWA Login-Modus (Standard: nur Ingress; Ohne ist nicht empfohlen)",
           "pwa_allowed_groups": "Erlaubte OIDC-Gruppen für Standalone-PWA (kommagetrennt, z. B. owner,admin)",
+          "tr_auth_mode": "Trade Republic Authentifizierungsmodus (Add-on empfohlen)",
+          "tr_addon_host": "Add-on Hostname / IP (Standard: Auto-Erkennung)",
+          "tr_addon_port": "Add-on Port (Standard: 8095)",
           "tr_keepalive_interval": "Trade Republic Session-Rotationsintervall in Sekunden (60-300)",
           "tr_ws_keepalive": "Dauerhaftes Trade Republic WebSocket Keep-Alive aktivieren",
           "tr_addon_url": "Optionale URL des Trade Republic Companion Add-ons (z. B. http://127.0.0.1:8095)",

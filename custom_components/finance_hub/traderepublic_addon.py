@@ -1,0 +1,296 @@
+"""HTTP client for auto-discovering and talking to the Trade Republic companion add-on."""
+
+from __future__ import annotations
+
+import logging
+import os
+from typing import Any
+from urllib.parse import urlparse
+
+import aiohttp
+
+from .const import (
+    DEFAULT_TR_ADDON_HOST,
+    DEFAULT_TR_ADDON_PORT,
+    TR_ADDON_CONTAINER_HOSTS,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+
+def _extract_host_port(url: str) -> tuple[str | None, int | None]:
+    raw = (url or "").strip()
+    if not raw:
+        return None, None
+    parsed = urlparse(raw if "://" in raw else f"http://{raw}")
+    return parsed.hostname, parsed.port
+
+
+class TradeRepublicAddonClient:
+    """Auto-probing client for the Trade Republic Session Keeper companion add-on."""
+
+    def __init__(
+        self,
+        *,
+        addon_url: str = "",
+        addon_host: str = "",
+        addon_port: int = DEFAULT_TR_ADDON_PORT,
+        addon_token: str = "",
+        session: aiohttp.ClientSession | None = None,
+    ) -> None:
+        self._addon_url = addon_url.strip().rstrip("/")
+        self._addon_host = addon_host.strip()
+        self._addon_port = int(addon_port or DEFAULT_TR_ADDON_PORT)
+        self._addon_token = addon_token.strip()
+        self._session = session
+        self._owns_session = session is None
+
+    def _build_headers(self) -> dict[str, str]:
+        headers: dict[str, str] = {}
+        if self._addon_token:
+            headers["Authorization"] = f"Bearer {self._addon_token}"
+            return headers
+        supervisor_token = os.getenv("SUPERVISOR_TOKEN", "").strip()
+        if supervisor_token:
+            headers["Authorization"] = f"Bearer {supervisor_token}"
+        return headers
+
+    async def _get_session(self) -> aiohttp.ClientSession:
+        if self._session is None or self._session.closed:
+            self._session = aiohttp.ClientSession(cookie_jar=aiohttp.DummyCookieJar())
+            self._owns_session = True
+        return self._session
+
+    async def close(self) -> None:
+        """Close owned aiohttp session if open."""
+        if (
+            self._owns_session
+            and self._session is not None
+            and not self._session.closed
+        ):
+            await self._session.close()
+
+    async def __aenter__(self) -> TradeRepublicAddonClient:
+        return self
+
+    async def __aexit__(self, _exc_type: Any, _exc_val: Any, _exc_tb: Any) -> None:
+        await self.close()
+
+    def get_candidate_urls(
+        self,
+        *,
+        preferred_url: str = "",
+        preferred_host: str = "",
+        preferred_port: int | None = None,
+    ) -> list[str]:
+        """Return ordered, deduplicated base URLs to probe for the companion add-on."""
+        urls: list[str] = []
+
+        def _add(url: str) -> None:
+            clean = url.strip().rstrip("/")
+            if clean and clean not in urls:
+                urls.append(clean)
+
+        if preferred_url:
+            _add(preferred_url)
+        if self._addon_url:
+            _add(self._addon_url)
+
+        port = int(preferred_port or self._addon_port or DEFAULT_TR_ADDON_PORT)
+        if self._addon_url:
+            _, url_port = _extract_host_port(self._addon_url)
+            if url_port and preferred_port is None:
+                port = url_port
+
+        hosts: list[str] = []
+        for h in (
+            preferred_host,
+            self._addon_host,
+            DEFAULT_TR_ADDON_HOST,
+            *TR_ADDON_CONTAINER_HOSTS,
+        ):
+            hs = (h or "").strip()
+            if hs and hs not in hosts:
+                hosts.append(hs)
+
+        ports = [port]
+        if DEFAULT_TR_ADDON_PORT not in ports:
+            ports.append(DEFAULT_TR_ADDON_PORT)
+
+        for p in ports:
+            for host in hosts:
+                _add(f"http://{host}:{p}")
+        return urls
+
+    async def _get_json(
+        self,
+        url: str,
+        *,
+        timeout_seconds: float = 3.0,
+        allow_401: bool = False,
+    ) -> dict[str, Any] | None:
+        session = await self._get_session()
+        headers = self._build_headers()
+        try:
+            async with session.get(
+                url,
+                headers=headers,
+                timeout=aiohttp.ClientTimeout(total=timeout_seconds),
+            ) as resp:
+                if resp.status == 401 and allow_401:
+                    return {"_http_status": 401}
+                if resp.status >= 400:
+                    _LOGGER.debug("TR add-on %s returned HTTP %s", url, resp.status)
+                    return None
+                payload: Any = await resp.json(content_type=None)
+                return payload if isinstance(payload, dict) else None
+        except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+            _LOGGER.debug("TR add-on probe %s unreachable: %s", url, err)
+            return None
+
+    async def _post_json(
+        self,
+        url: str,
+        payload: dict[str, Any],
+        *,
+        timeout_seconds: float = 20.0,
+    ) -> dict[str, Any] | None:
+        session = await self._get_session()
+        headers = {**self._build_headers(), "Content-Type": "application/json"}
+        try:
+            async with session.post(
+                url,
+                json=payload,
+                headers=headers,
+                timeout=aiohttp.ClientTimeout(total=timeout_seconds),
+            ) as resp:
+                if resp.status >= 400:
+                    _LOGGER.debug(
+                        "TR add-on POST %s returned HTTP %s", url, resp.status
+                    )
+                    return None
+                body: Any = await resp.json(content_type=None)
+                return body if isinstance(body, dict) else None
+        except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+            _LOGGER.debug("TR add-on POST %s failed: %s", url, err)
+            return None
+
+    async def async_probe_status(
+        self,
+        *,
+        preferred_url: str = "",
+        preferred_host: str = "",
+        preferred_port: int | None = None,
+    ) -> tuple[str | None, dict[str, Any] | None]:
+        """Find the first reachable companion add-on base URL and return its status payload."""
+        for base in self.get_candidate_urls(
+            preferred_url=preferred_url,
+            preferred_host=preferred_host,
+            preferred_port=preferred_port,
+        ):
+            data = await self._get_json(f"{base}/api/health", timeout_seconds=2.5)
+            if data is not None and data.get("status") == "online":
+                return base, data
+            status_data = await self._get_json(
+                f"{base}/api/v1/status", timeout_seconds=2.5
+            )
+            if status_data is not None and status_data.get("status") == "online":
+                return base, status_data
+        return None, None
+
+    async def async_fetch_session(
+        self,
+        *,
+        preferred_url: str = "",
+        preferred_host: str = "",
+        preferred_port: int | None = None,
+    ) -> tuple[str | None, dict[str, Any] | None]:
+        """Fetch session info from /api/v1/session (falling back to /api/tokens)."""
+        base, _ = await self.async_probe_status(
+            preferred_url=preferred_url,
+            preferred_host=preferred_host,
+            preferred_port=preferred_port,
+        )
+        if not base:
+            return None, None
+        data = await self._get_json(f"{base}/api/v1/session", timeout_seconds=6.0)
+        if data is not None and ("session_token" in data or "is_logged_in" in data):
+            return base, data
+        tok_data = await self._get_json(f"{base}/api/tokens", timeout_seconds=6.0)
+        if tok_data is not None and "session_token" in tok_data:
+            return base, {
+                **tok_data,
+                "is_logged_in": bool(tok_data.get("session_token")),
+            }
+        return base, None
+
+    async def async_fetch_portfolio(
+        self,
+        *,
+        preferred_url: str = "",
+        preferred_host: str = "",
+        preferred_port: int | None = None,
+    ) -> tuple[str | None, dict[str, Any] | None]:
+        """Fetch live portfolio payload from /api/portfolio or /api/v1/data."""
+        base, _ = await self.async_probe_status(
+            preferred_url=preferred_url,
+            preferred_host=preferred_host,
+            preferred_port=preferred_port,
+        )
+        if not base:
+            return None, None
+        body = await self._get_json(f"{base}/api/portfolio", timeout_seconds=12.0)
+        if body is not None and (
+            "net_value" in body or "available_cash" in body or "total_net_worth" in body
+        ):
+            return base, body
+        v1 = await self._get_json(f"{base}/api/v1/data", timeout_seconds=12.0)
+        if v1 is not None and isinstance(v1.get("data"), dict):
+            inner = v1["data"]
+            if (
+                "net_value" in inner
+                or "available_cash" in inner
+                or "total_net_worth" in inner
+            ):
+                return base, inner
+        return base, None
+
+    async def async_fetch_qr(
+        self,
+        *,
+        force_refresh: bool = False,
+        preferred_url: str = "",
+        preferred_host: str = "",
+        preferred_port: int | None = None,
+    ) -> tuple[str | None, dict[str, Any] | None]:
+        """Fetch QR login data URI from /api/v1/login/qr on the first reachable add-on."""
+        base, _ = await self.async_probe_status(
+            preferred_url=preferred_url,
+            preferred_host=preferred_host,
+            preferred_port=preferred_port,
+        )
+        if not base:
+            return None, None
+        flag = "true" if force_refresh else "false"
+        data = await self._get_json(
+            f"{base}/api/v1/login/qr?refresh={flag}", timeout_seconds=15.0
+        )
+        return base, data
+
+    async def async_init_login(
+        self, base_url: str, phone_number: str, pin: str
+    ) -> dict[str, Any] | None:
+        """Start Phone+PIN login inside the companion add-on's Chromium browser."""
+        return await self._post_json(
+            f"{base_url.rstrip('/')}/api/v1/login/init",
+            {"phone_number": phone_number, "pin": pin},
+            timeout_seconds=25.0,
+        )
+
+    async def async_verify_2fa(self, base_url: str, code: str) -> dict[str, Any] | None:
+        """Submit 2FA code to the companion add-on's Chromium browser."""
+        return await self._post_json(
+            f"{base_url.rstrip('/')}/api/v1/login/verify",
+            {"code": code},
+            timeout_seconds=25.0,
+        )

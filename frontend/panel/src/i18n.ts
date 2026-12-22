@@ -196,7 +196,19 @@ const STRINGS: Record<string, { de: string; en: string }> = {
   avg_savings_hint: { de: "Ø Sparrate vorausgefüllt", en: "Auto-prefilled avg savings" },
   edit_rate: { de: "Zins % bearbeiten", en: "Edit rate %" },
   tr_reauth_title: { de: "Trade Republic neu verbinden", en: "Reconnect Trade Republic" },
-  tr_reauth_hint: { de: "Deine Sitzung ist abgelaufen. Melde dich direkt per App-Push oder Token neu an.", en: "Your session expired. Reconnect via app push or session cookie." },
+  tr_reauth_hint: { de: "Empfohlen: QR-Code über das Companion Add-on scannen. Alternativ direkter App-Push oder Cookie-Fallback.", en: "Recommended: Scan QR code via the companion add-on. Direct App Push or Cookie fallback available." },
+  tr_tab_qr: { de: "QR (Add-on)", en: "QR (Add-on)" },
+  tr_tab_push: { de: "App-Push", en: "App Push" },
+  tr_tab_cookie: { de: "Cookie", en: "Cookie" },
+  tr_addon_ok: { de: "Add-on erkannt", en: "Add-on detected" },
+  tr_addon_missing: { de: "Add-on nicht gefunden", en: "Add-on not found" },
+  tr_qr_load: { de: "QR-Code laden", en: "Load QR code" },
+  tr_qr_refresh: { de: "QR neu laden", en: "Refresh QR" },
+  tr_pros_cons: { de: "Vor- & Nachteile der Login-Methoden", en: "Pros & cons of login methods" },
+  tr_pc_addon: { de: "Add-on (Standard): 24/7-Keeper, QR-Login, überlebt HA-Neustarts. Nachteil: ~250 MB RAM.", en: "Add-on (Default): 24/7 keeper, QR login, survives HA restarts. Con: ~250 MB RAM." },
+  tr_pc_push: { de: "App-Push / REST: Kein Add-on nötig. Nachteil: TR lehnt tr_refresh oft mit 401 ab.", en: "App Push / REST: No add-on needed. Con: TR often rejects tr_refresh with 401." },
+  tr_pc_cookie: { de: "Cookie-Import: Schneller Workaround. Nachteil: Kurzlebig, manuelles Nachfügen nötig.", en: "Cookie import: Quick workaround. Con: Short-lived, manual paste required." },
+  tr_pc_psd2: { de: "PSD2 (Enable Banking): Offizielle API. Nachteil: Nur Cash-Konto, kein Depot.", en: "PSD2 (Enable Banking): Official API. Con: Cash account only, no depot." },
 };
 
 export function tr(

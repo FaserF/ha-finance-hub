@@ -87,6 +87,10 @@ export interface PanelViewContext {
   trAction: string;
   trCookie: string;
   trRefresh: string;
+  trAuthTab: "qr" | "push" | "cookie";
+  trQrCode: string;
+  trQrMsg: string;
+  trAddonDetected: boolean | null;
   bankingAcc: any;
   allOptions: { hub: any; entries: any[] } | null;
   expandedEntryId: string;
@@ -116,5 +120,6 @@ export interface PanelViewContext {
   runMmImport: (dryRun: boolean) => void;
   exportMmTsv: () => void;
   startTrLogin: () => void;
+  loadTrQr: (forceRefresh?: boolean) => void;
   saveConfigEntry: (entryId: string, opts: Record<string, unknown>, label: string) => void;
 }

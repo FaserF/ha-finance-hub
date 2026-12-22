@@ -20,25 +20,33 @@ from homeassistant.helpers.update_coordinator import (
 from .const import (
     CONF_PIN,
     CONF_SCAN_INTERVAL,
+    CONF_TR_ADDON_HOST,
+    CONF_TR_ADDON_PORT,
     CONF_TR_ADDON_TOKEN,
     CONF_TR_ADDON_URL,
+    CONF_TR_AUTH_MODE,
     CONF_TR_INTEREST_RATE,
     CONF_TR_PHONE_NUMBER,
     CONF_TR_SESSION_TOKEN,
+    DEFAULT_TR_ADDON_HOST,
+    DEFAULT_TR_ADDON_PORT,
+    DEFAULT_TR_AUTH_MODE,
     DEFAULT_TR_INTEREST_RATE,
     DEFAULT_TR_SCAN_INTERVAL,
     DOMAIN,
     MIN_TR_SCAN_INTERVAL,
+    TR_AUTH_MODE_ADDON,
     TR_STARTUP_CACHE_GRACE_SECONDS,
 )
 from .mariadb_kv import HubStore
+from .traderepublic_addon import TradeRepublicAddonClient
 from .traderepublic_api import (
     CannotConnectError,
     InvalidAuthError,
     OTPRequiredError,
     TradeRepublicAPIClient,
 )
-from .traderepublic_auth import create_tr_http_session, is_jwt_expired
+from .traderepublic_auth import is_jwt_expired
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -56,6 +64,9 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._has_fetched_live: bool = False
         self._reauth_notified: bool = False
         self._failed_token: str | None = None
+        self.addon_detected: bool = False
+        self.addon_url: str = ""
+        self.addon_logged_in: bool = False
         self.store: HubStore = HubStore(
             hass, 1, f"{DOMAIN}_tr_{self.phone_number.replace('+', '')}"
         )
@@ -141,7 +152,7 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return None
 
     async def _async_fetch_addon_portfolio(self) -> dict[str, Any] | None:
-        """Optionally fetch live portfolio payload from TR companion add-on."""
+        """Auto-probe and fetch live portfolio payload from TR companion add-on."""
         addon_url = (
             str(
                 self.config_entry.options.get(
@@ -152,39 +163,53 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             .strip()
             .rstrip("/")
         )
-        if not addon_url:
-            return None
+        addon_host = str(
+            self.config_entry.options.get(
+                CONF_TR_ADDON_HOST,
+                self.config_entry.data.get(CONF_TR_ADDON_HOST, DEFAULT_TR_ADDON_HOST),
+            )
+            or DEFAULT_TR_ADDON_HOST
+        ).strip()
+        addon_port = int(
+            self.config_entry.options.get(
+                CONF_TR_ADDON_PORT,
+                self.config_entry.data.get(CONF_TR_ADDON_PORT, DEFAULT_TR_ADDON_PORT),
+            )
+            or DEFAULT_TR_ADDON_PORT
+        )
         addon_token = str(
             self.config_entry.options.get(
                 CONF_TR_ADDON_TOKEN, self.config_entry.data.get(CONF_TR_ADDON_TOKEN, "")
             )
             or ""
         ).strip()
-        headers: dict[str, str] = {}
-        if addon_token:
-            headers["Authorization"] = f"Bearer {addon_token}"
+        auth_mode = str(
+            self.config_entry.options.get(
+                CONF_TR_AUTH_MODE,
+                self.config_entry.data.get(CONF_TR_AUTH_MODE, DEFAULT_TR_AUTH_MODE),
+            )
+            or DEFAULT_TR_AUTH_MODE
+        )
+        if not addon_url and auth_mode != TR_AUTH_MODE_ADDON:
+            return None
         try:
-            async with (
-                create_tr_http_session() as session,
-                session.get(
-                    f"{addon_url}/api/portfolio", headers=headers, timeout=15
-                ) as resp,
-            ):
-                if resp.status >= 400:
-                    _LOGGER.debug(
-                        "TR companion add-on /api/portfolio returned HTTP %s",
-                        resp.status,
-                    )
+            async with TradeRepublicAddonClient(
+                addon_url=addon_url,
+                addon_host=addon_host,
+                addon_port=addon_port,
+                addon_token=addon_token,
+            ) as client:
+                found_url, status = await client.async_probe_status()
+                self.addon_detected = bool(found_url)
+                self.addon_url = found_url or ""
+                self.addon_logged_in = bool(status and status.get("is_logged_in"))
+                if not found_url:
                     return None
-                body: Any = await resp.json()
+                _, body = await client.async_fetch_portfolio(preferred_url=found_url)
+                return body
         except Exception as err:  # noqa: BLE001
             _LOGGER.debug("TR companion add-on portfolio fetch failed: %s", err)
             return None
-        if not isinstance(body, dict) or not (
-            "net_value" in body or "available_cash" in body or "total_net_worth" in body
-        ):
-            return None
-        return body
 
     async def _async_update_data(self) -> dict[str, Any]:
         """Fetch updated Trade Republic portfolio data with anti-ban protection."""
