@@ -11,8 +11,40 @@ import aiohttp
 _LOGGER = logging.getLogger(__name__)
 
 _USER_AGENT = (
-    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36"
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
+
+_YAHOO_HOSTS: tuple[str, ...] = (
+    "https://query2.finance.yahoo.com",
+    "https://query1.finance.yahoo.com",
+)
+
+
+async def _yahoo_get_json(
+    session: aiohttp.ClientSession,
+    path: str,
+    *,
+    timeout_s: float = 8.0,
+) -> dict[str, Any] | None:
+    """Fetch JSON from Yahoo Finance, preferring query2 with fallback to query1."""
+    headers = {
+        "User-Agent": _USER_AGENT,
+        "Accept": "application/json",
+        "Accept-Language": "en-US,en;q=0.9",
+    }
+    timeout = aiohttp.ClientTimeout(total=timeout_s)
+    for host in _YAHOO_HOSTS:
+        url = f"{host}{path}"
+        try:
+            async with session.get(url, headers=headers, timeout=timeout) as resp:
+                if resp.status == 200:
+                    data = await resp.json(content_type=None)
+                    return data if isinstance(data, dict) else None
+                _LOGGER.debug("Yahoo HTTP %s for %s", resp.status, url)
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("Yahoo request failed for %s: %s", url, err)
+    return None
 
 _RANGE_INTERVALS = {
     "1d": ("1d", "15m"),
@@ -33,7 +65,6 @@ async def async_fetch_yahoo_quote_and_chart(
     if not q:
         return None
     rng, interval = _RANGE_INTERVALS.get(range_str.lower(), ("1mo", "1d"))
-    headers = {"User-Agent": _USER_AGENT, "Accept": "application/json"}
 
     symbol = (
         q
@@ -42,32 +73,22 @@ async def async_fetch_yahoo_quote_and_chart(
         else ""
     )
     if not symbol:
-        search_url = f"https://query1.finance.yahoo.com/v1/finance/search?q={quote(q)}&quotesCount=3&newsCount=0"
-        try:
-            async with session.get(
-                search_url, headers=headers, timeout=aiohttp.ClientTimeout(total=8)
-            ) as resp:
-                if resp.status == 200:
-                    data = await resp.json(content_type=None)
-                    quotes = data.get("quotes") or []
-                    if quotes and isinstance(quotes[0], dict):
-                        symbol = str(quotes[0].get("symbol") or "").strip()
-        except Exception as err:  # noqa: BLE001
-            _LOGGER.debug("Yahoo search failed for %s: %s", q, err)
+        data = await _yahoo_get_json(
+            session,
+            f"/v1/finance/search?q={quote(q)}&quotesCount=3&newsCount=0",
+        )
+        quotes = (data or {}).get("quotes") or []
+        if quotes and isinstance(quotes[0], dict):
+            symbol = str(quotes[0].get("symbol") or "").strip()
 
     if not symbol:
         return None
 
-    chart_url = f"https://query1.finance.yahoo.com/v8/finance/chart/{quote(symbol)}?range={rng}&interval={interval}"
-    try:
-        async with session.get(
-            chart_url, headers=headers, timeout=aiohttp.ClientTimeout(total=8)
-        ) as resp:
-            if resp.status != 200:
-                return None
-            payload = await resp.json(content_type=None)
-    except Exception as err:  # noqa: BLE001
-        _LOGGER.debug("Yahoo chart failed for %s: %s", symbol, err)
+    payload = await _yahoo_get_json(
+        session,
+        f"/v8/finance/chart/{quote(symbol)}?range={rng}&interval={interval}",
+    )
+    if not payload:
         return None
 
     result_list = (payload.get("chart") or {}).get("result") or []
@@ -117,7 +138,6 @@ async def async_fetch_yahoo_daily_history(
     q = (query or "").strip()
     if not q:
         return None
-    headers = {"User-Agent": _USER_AGENT, "Accept": "application/json"}
     symbol = (
         q
         if ("." in q or "-" in q or len(q) <= 6)
@@ -126,49 +146,39 @@ async def async_fetch_yahoo_daily_history(
     )
     resolved_name = ""
     if not symbol:
-        search_url = f"https://query1.finance.yahoo.com/v1/finance/search?q={quote(q)}&quotesCount=5&newsCount=0"
-        try:
-            async with session.get(
-                search_url, headers=headers, timeout=aiohttp.ClientTimeout(total=8)
-            ) as resp:
-                if resp.status == 200:
-                    data = await resp.json(content_type=None)
-                    quotes = data.get("quotes") or []
-                    # Prefer EUR exchanges (.DE, .F, .AS, .PA, .MI) when available
-                    best = None
-                    for item in quotes:
-                        if not isinstance(item, dict) or not item.get("symbol"):
-                            continue
-                        sym = str(item["symbol"])
-                        if any(
-                            sym.endswith(sfx)
-                            for sfx in (".DE", ".F", ".AS", ".PA", ".MI")
-                        ):
-                            best = item
-                            break
-                        if best is None:
-                            best = item
-                    if best is not None:
-                        symbol = str(best.get("symbol") or "").strip()
-                        resolved_name = str(
-                            best.get("longname") or best.get("shortname") or ""
-                        ).strip()
-        except Exception as err:  # noqa: BLE001
-            _LOGGER.debug("Yahoo history search failed for %s: %s", q, err)
+        data = await _yahoo_get_json(
+            session,
+            f"/v1/finance/search?q={quote(q)}&quotesCount=5&newsCount=0",
+        )
+        quotes = (data or {}).get("quotes") or []
+        # Prefer EUR exchanges (.DE, .F, .AS, .PA, .MI) when available
+        best = None
+        for item in quotes:
+            if not isinstance(item, dict) or not item.get("symbol"):
+                continue
+            sym = str(item["symbol"])
+            if any(
+                sym.endswith(sfx)
+                for sfx in (".DE", ".F", ".AS", ".PA", ".MI")
+            ):
+                best = item
+                break
+            if best is None:
+                best = item
+        if best is not None:
+            symbol = str(best.get("symbol") or "").strip()
+            resolved_name = str(
+                best.get("longname") or best.get("shortname") or ""
+            ).strip()
 
     if not symbol:
         return None
 
-    chart_url = f"https://query1.finance.yahoo.com/v8/finance/chart/{quote(symbol)}?range={range_str}&interval=1d"
-    try:
-        async with session.get(
-            chart_url, headers=headers, timeout=aiohttp.ClientTimeout(total=8)
-        ) as resp:
-            if resp.status != 200:
-                return None
-            payload = await resp.json(content_type=None)
-    except Exception as err:  # noqa: BLE001
-        _LOGGER.debug("Yahoo daily history failed for %s: %s", symbol, err)
+    payload = await _yahoo_get_json(
+        session,
+        f"/v8/finance/chart/{quote(symbol)}?range={range_str}&interval=1d",
+    )
+    if not payload:
         return None
 
     result_list = (payload.get("chart") or {}).get("result") or []
@@ -284,20 +294,11 @@ async def async_search_yahoo_tickers(
     if not q:
         return []
     safe_limit = max(1, min(int(limit), 25))
-    headers = {"User-Agent": _USER_AGENT, "Accept": "application/json"}
-    url = (
-        f"https://query1.finance.yahoo.com/v1/finance/search"
-        f"?q={quote(q)}&quotesCount={safe_limit}&newsCount=0"
+    payload = await _yahoo_get_json(
+        session,
+        f"/v1/finance/search?q={quote(q)}&quotesCount={safe_limit}&newsCount=0",
     )
-    try:
-        async with session.get(
-            url, headers=headers, timeout=aiohttp.ClientTimeout(total=8)
-        ) as resp:
-            if resp.status != 200:
-                return []
-            payload = await resp.json(content_type=None)
-    except Exception as err:  # noqa: BLE001
-        _LOGGER.debug("Yahoo ticker search failed for %s: %s", q, err)
+    if not payload:
         return []
     quotes = payload.get("quotes") or []
     return [
@@ -326,20 +327,12 @@ async def async_fetch_yahoo_historical(
     sym = (symbol or "").strip()
     if not sym:
         return None
-    headers = {"User-Agent": _USER_AGENT, "Accept": "application/json"}
-    url = (
-        f"https://query1.finance.yahoo.com/v8/finance/chart/{quote(sym)}"
-        f"?range={quote(period)}&interval={quote(interval)}"
+    payload = await _yahoo_get_json(
+        session,
+        f"/v8/finance/chart/{quote(sym)}?range={quote(period)}&interval={quote(interval)}",
+        timeout_s=10.0,
     )
-    try:
-        async with session.get(
-            url, headers=headers, timeout=aiohttp.ClientTimeout(total=10)
-        ) as resp:
-            if resp.status != 200:
-                return None
-            payload = await resp.json(content_type=None)
-    except Exception as err:  # noqa: BLE001
-        _LOGGER.debug("Yahoo historical failed for %s: %s", sym, err)
+    if not payload:
         return None
     results = (payload.get("chart") or {}).get("result") or []
     if not results or not isinstance(results[0], dict):
