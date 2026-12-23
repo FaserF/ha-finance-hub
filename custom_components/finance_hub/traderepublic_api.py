@@ -141,7 +141,7 @@ class TradeRepublicAPIClient:
                     f"Trade Republic WebSocket rate-limited (HTTP 429): {exc}"
                 ) from exc
             if "401" in str(exc) or status_code == 401:
-                _LOGGER.warning(
+                _LOGGER.debug(
                     "Trade Republic session token expired (HTTP 401): %s", exc
                 )
                 raise InvalidAuthError(

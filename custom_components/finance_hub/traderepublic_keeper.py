@@ -342,6 +342,12 @@ class TradeRepublicWSKeeper:
                 raise
             except Exception as err:  # noqa: BLE001
                 self.ws_connected = False
+                if getattr(err, "status", None) == 401 or "401" in str(err):
+                    self._auth_rejected = True
+                    _LOGGER.warning(
+                        "Trade Republic WS keepalive rejected (HTTP 401); pausing reconnect until re-authenticated."
+                    )
+                    continue
                 _LOGGER.debug("Trade Republic WS keepalive reconnecting: %s", err)
             else:
                 self.ws_connected = False

@@ -251,12 +251,17 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             not self._force_update
             and getattr(self, "_reauth_notified", False)
             and session_token == getattr(self, "_failed_token", None)
-            and self.config_entry.options.get("keep_cached_on_unavailable", True)
-            and self.data
         ):
-            cached = dict(self.data)
-            cached["stale"] = True
-            return cached
+            if (
+                self.config_entry.options.get("keep_cached_on_unavailable", True)
+                and self.data
+            ):
+                cached = dict(self.data)
+                cached["stale"] = True
+                return cached
+            raise ConfigEntryAuthFailed(
+                "Trade Republic authentication failed. Please re-authenticate."
+            )
 
         async with fetch_lock:
             is_first = self._last_success is None
@@ -295,11 +300,7 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     ) from conn_err
                 except InvalidAuthError as rot_err:
                     keeper._auth_rejected = True
-                    if not self._reauth_notified:
-                        _LOGGER.warning(
-                            "Trade Republic proactive refresh rejected (%s); pausing refresh retries until re-authenticated.",
-                            str(rot_err) or type(rot_err).__name__,
-                        )
+                    return self._handle_tr_auth_failure(rot_err, session_token)
                 except Exception as rot_err:  # noqa: BLE001
                     _LOGGER.debug(
                         "Trade Republic proactive refresh failed unexpectedly (%s); keeping cached data.",
@@ -407,69 +408,13 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                             data["last_success"] = self._last_success.isoformat()
                             await self.store.async_save(data)
                             return data
-                self._create_tr_reauth_repair_issue()
-                if (psd2_data := self._try_psd2_fallback()) is not None:
-                    _LOGGER.info(
-                        "Trade Republic native session expired (%s); using PSD2 (Enable Banking) fallback.",
-                        err,
-                    )
-                    self._failed_token = session_token
-                    return psd2_data
-                if not getattr(self, "_reauth_notified", False):
-                    _LOGGER.warning(
-                        "Trade Republic authentication failed (%s). Re-authentication required.",
-                        err,
-                    )
-                    self.config_entry.async_start_reauth(self.hass)
-                    self._reauth_notified = True
-                else:
-                    _LOGGER.debug(
-                        "Trade Republic still awaiting re-authentication (%s).",
-                        err,
-                    )
-                self._failed_token = session_token
-                if (
-                    self.config_entry.options.get("keep_cached_on_unavailable", True)
-                    and self.data
-                ):
-                    cached = dict(self.data)
-                    cached["stale"] = True
-                    return cached
-                raise ConfigEntryAuthFailed(
-                    "Trade Republic authentication failed. Please re-authenticate."
-                ) from err
+                if keeper is not None:
+                    keeper._auth_rejected = True
+                return self._handle_tr_auth_failure(err, session_token)
             except OTPRequiredError as err:
-                self._create_tr_reauth_repair_issue()
-                if (psd2_data := self._try_psd2_fallback()) is not None:
-                    _LOGGER.info(
-                        "Trade Republic native session expired (%s); using PSD2 (Enable Banking) fallback.",
-                        err,
-                    )
-                    self._failed_token = session_token
-                    return psd2_data
-                if not getattr(self, "_reauth_notified", False):
-                    _LOGGER.warning(
-                        "Trade Republic authentication failed (%s). Re-authentication required.",
-                        err,
-                    )
-                    self.config_entry.async_start_reauth(self.hass)
-                    self._reauth_notified = True
-                else:
-                    _LOGGER.debug(
-                        "Trade Republic still awaiting re-authentication (%s).",
-                        err,
-                    )
-                self._failed_token = session_token
-                if (
-                    self.config_entry.options.get("keep_cached_on_unavailable", True)
-                    and self.data
-                ):
-                    cached = dict(self.data)
-                    cached["stale"] = True
-                    return cached
-                raise ConfigEntryAuthFailed(
-                    "Trade Republic authentication failed. Please re-authenticate."
-                ) from err
+                if keeper is not None:
+                    keeper._auth_rejected = True
+                return self._handle_tr_auth_failure(err, session_token)
             except CannotConnectError as err:
                 self._consecutive_failures += 1
                 wait_min = min(60, 5 * (2 ** (self._consecutive_failures - 1)))
@@ -481,3 +426,38 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 ) from err
             finally:
                 await client.close()
+
+    def _handle_tr_auth_failure(
+        self, err: Exception, session_token: str | None
+    ) -> dict[str, Any]:
+        """Pause retries on expired/rejected TR auth, log once, and fall back or raise."""
+        self._create_tr_reauth_repair_issue()
+        self._failed_token = session_token
+        already_notified = getattr(self, "_reauth_notified", False)
+        if not already_notified:
+            self._reauth_notified = True
+            self.config_entry.async_start_reauth(self.hass)
+        if (psd2_data := self._try_psd2_fallback()) is not None:
+            if not already_notified:
+                _LOGGER.info(
+                    "Trade Republic native session expired (%s); using PSD2 fallback.",
+                    err,
+                )
+            return psd2_data
+        if not already_notified:
+            _LOGGER.warning(
+                "Trade Republic authentication failed (%s). Re-authentication required.",
+                err,
+            )
+        else:
+            _LOGGER.debug("Trade Republic still awaiting re-authentication (%s).", err)
+        if (
+            self.config_entry.options.get("keep_cached_on_unavailable", True)
+            and self.data
+        ):
+            cached = dict(self.data)
+            cached["stale"] = True
+            return cached
+        raise ConfigEntryAuthFailed(
+            "Trade Republic authentication failed. Please re-authenticate."
+        ) from err
