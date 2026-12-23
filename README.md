@@ -44,7 +44,7 @@ Unified Home Assistant Finance & Banking Hub (FinTS 3.0, PayPal & Klarna via PSD
 - **Type:** `ha-integration`
 - **Repository:** `https://github.com/FaserF/ha-finance-hub`
 - **HA Domain:** `finance_hub` (`cloud_polling`)
-- **Detected CLI Flags:** 8 option(s)
+- **Detected CLI Flags:** 3 option(s)
 
 ## 📋 Prerequisites
 
@@ -92,6 +92,8 @@ Unified Home Assistant Finance & Banking Hub (FinTS 3.0, PayPal & Klarna via PSD
 | `password` | `config:finanzfluss` | `string/auto` | Password |
 | `otp_code` | `config:finanzfluss_otp` | `string/auto` | OTP Code |
 | `privacy_accepted` | `config:privacy` | `string/auto` | I understand and accept this data processing |
+| `sentinel_issues_opt_in` | `config:privacy` | `string/auto` | Optional: Share redacted error & diagnostic reports via HA Sentinel |
+| `sentinel_analytics_opt_in` | `config:privacy` | `string/auto` | Optional: Share anonymous usage counters via HA Sentinel |
 | `scan_interval` | `options:init` | `option` | Update Interval in seconds |
 | `transaction_days` | `options:init` | `option` | Days of transaction history to fetch (default 30) |
 | `fetch_transactions` | `options:init` | `option` | Fetch account transactions |
@@ -99,8 +101,6 @@ Unified Home Assistant Finance & Banking Hub (FinTS 3.0, PayPal & Klarna via PSD
 | `keep_cached_on_unavailable` | `options:init` | `option` | Keep cached data when provider is temporarily unavailable |
 | `keep_cache_on_remove` | `options:init` | `option` | Keep cached data when removing this integration entry |
 | `included_fints_entries` | `options:init` | `option` | Connections included in Finance & Banking Hub |
-| `discover_traderepublic` | `options:init` | `option` | Include auto-discovered Trade Republic integration |
-| `discover_trading212` | `options:init` | `option` | Include auto-discovered Trading 212 integration |
 
 ## 🔌 Services & Endpoints
 
@@ -120,7 +120,7 @@ Unified Home Assistant Finance & Banking Hub (FinTS 3.0, PayPal & Klarna via PSD
 - `invalid_code`: Invalid verification code.
 - `invalid_key`: Invalid RSA private key (.pem). Please upload a valid unencrypted PEM file from Enable Banking.
 - `invalid_pin`: PIN must be 4-6 digits.
-- `invalid_redirect_url`: Redirect URL must start with `https://` (or `http://localhost` for local callbacks).
+- `invalid_redirect_url`: Redirect URL must start with https:// (or `http://localhost` for local callbacks).
 - `invalid_server_url`: FinTS server URL must start with https:// (plaintext http:// is blocked for security).
 - `invalid_url`: Invalid URL format.
 - `missing_app_id`: Application ID is required (rename the file to UUID.pem or enter it manually).
