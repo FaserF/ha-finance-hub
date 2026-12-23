@@ -42,6 +42,7 @@
     "readme_sections.py": "1.0.0",
     "release_details.py": "1.5.0",
     "release_packaging.py": "1.0.0",
+    "release_publish_nuget.py": "1.0.0",
     "release_publish_pkgs.py": "1.0.0",
     "release_sync.py": "1.5.0",
     "render_readme.py": "2.0.0",
@@ -55,7 +56,7 @@
     "version_manager.py": "1.5.0",
     "workflow_error_reporter.py": "1.5.0"
   },
-  "sync_tool_version": "8.0.8",
+  "sync_tool_version": "8.2.0",
   "template_ref": "v8",
   "template_repo": "FaserF/repo-template"
 }
