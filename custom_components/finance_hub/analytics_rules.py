@@ -236,15 +236,22 @@ def _find_matched_transfer_ids(transactions: list[dict[str, Any]]) -> set[str]:
             continue
         parsed.append((tx_id, acc_id, amt, dt))
 
+    pos_by_amt: dict[float, list[tuple[int, str, str, datetime]]] = {}
+    for j, (id_b, acc_b, amt_b, dt_b) in enumerate(parsed):
+        if amt_b > 0:
+            pos_by_amt.setdefault(amt_b, []).append((j, id_b, acc_b, dt_b))
+
     used: set[str] = set()
     for i, (id_a, acc_a, amt_a, dt_a) in enumerate(parsed):
         if id_a in used or amt_a >= 0:
             continue
-        for j in range(i + 1, len(parsed)):
-            id_b, acc_b, amt_b, dt_b = parsed[j]
-            if id_b in used or acc_a == acc_b:
+        candidates = pos_by_amt.get(round(-amt_a, 2))
+        if not candidates:
+            continue
+        for j, id_b, acc_b, dt_b in candidates:
+            if j <= i or id_b in used or acc_a == acc_b:
                 continue
-            if round(amt_a + amt_b, 2) == 0.0 and abs((dt_a - dt_b).days) <= 3:
+            if abs((dt_a - dt_b).days) <= 3:
                 matched.add(id_a)
                 matched.add(id_b)
                 used.add(id_a)
