@@ -371,7 +371,8 @@ def install_homeassistant_mocks() -> None:
 
     ha_const = sys.modules["homeassistant.const"]
     ha_const.Platform = types.SimpleNamespace(
-        SENSOR="sensor", BINARY_SENSOR="binary_sensor", BUTTON="button"
+        SENSOR="sensor", BINARY_SENSOR="binary_sensor", BUTTON="button",
+        UPDATE="update",
     )
 
     ha_core = sys.modules["homeassistant.core"]
