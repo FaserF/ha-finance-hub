@@ -471,3 +471,7 @@ def register_extended_services(hass: HomeAssistant) -> None:
         ),
         supports_response=SupportsResponse.OPTIONAL,
     )
+
+    from .services_market_trade import register_market_and_trade_services
+
+    register_market_and_trade_services(hass)

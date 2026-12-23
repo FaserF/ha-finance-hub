@@ -456,3 +456,154 @@ recompute_auto_budgets:
         number:
           min: 3
           max: 12
+
+trading212_get_orders:
+  name: Trading 212 get open orders
+  description: List open equity orders for a configured Trading 212 account.
+  fields:
+    entry_id:
+      name: Config entry ID
+      selector:
+        text:
+
+trading212_get_dividends:
+  name: Trading 212 get dividends
+  description: Fetch historical dividend payouts from Trading 212.
+  fields:
+    entry_id:
+      name: Config entry ID
+      selector:
+        text:
+    limit:
+      name: Limit
+      default: 50
+      selector:
+        number:
+          min: 1
+          max: 50
+
+trading212_place_market_order:
+  name: Trading 212 place market order
+  description: Place a market buy (positive quantity) or sell (negative quantity) order on Trading 212.
+  fields:
+    ticker:
+      name: Ticker
+      required: true
+      selector:
+        text:
+    quantity:
+      name: Quantity
+      required: true
+      selector:
+        number:
+          step: any
+          mode: box
+    confirm_live:
+      name: Confirm live trade
+      default: false
+      selector:
+        boolean:
+    entry_id:
+      name: Config entry ID
+      selector:
+        text:
+
+trading212_place_limit_order:
+  name: Trading 212 place limit order
+  description: Place a limit buy/sell order on Trading 212.
+  fields:
+    ticker:
+      name: Ticker
+      required: true
+      selector:
+        text:
+    quantity:
+      name: Quantity
+      required: true
+      selector:
+        number:
+          step: any
+          mode: box
+    limit_price:
+      name: Limit price
+      required: true
+      selector:
+        number:
+          step: any
+          mode: box
+    time_validity:
+      name: Time validity
+      default: DAY
+      selector:
+        select:
+          options: [DAY, GOOD_TILL_CANCEL]
+    confirm_live:
+      name: Confirm live trade
+      default: false
+      selector:
+        boolean:
+    entry_id:
+      name: Config entry ID
+      selector:
+        text:
+
+yahoo_get_quote:
+  name: Yahoo Finance get quote
+  description: Fetch current price, change %, 52w range, and chart points for a ticker or ISIN.
+  fields:
+    symbol:
+      name: Symbol or ISIN
+      required: true
+      selector:
+        text:
+    range:
+      name: Chart range
+      default: 5d
+      selector:
+        text:
+
+yahoo_search_ticker:
+  name: Yahoo Finance search ticker
+  description: Search ticker symbols by company name, WKN, or ISIN.
+  fields:
+    query:
+      name: Query
+      required: true
+      selector:
+        text:
+    limit:
+      name: Limit
+      default: 10
+      selector:
+        number:
+          min: 1
+          max: 25
+
+yahoo_get_historical_data:
+  name: Yahoo Finance get historical data
+  description: Fetch historical OHLCV bars from Yahoo Finance.
+  fields:
+    symbol:
+      name: Symbol
+      required: true
+      selector:
+        text:
+    period:
+      name: Period
+      default: 1mo
+      selector:
+        text:
+    interval:
+      name: Interval
+      default: 1d
+      selector:
+        text:
+
+yahoo_get_market_overview:
+  name: Yahoo Finance market overview
+  description: Fetch quote snapshots for key indices, ETFs, commodities, crypto, and FX.
+  fields:
+    symbols:
+      name: Symbols
+      selector:
+        object:

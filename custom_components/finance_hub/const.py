@@ -188,3 +188,10 @@ PWA_AUTH_OIDC = "oidc"
 PWA_AUTH_NONE = "none"
 DEFAULT_PWA_AUTH_MODE = PWA_AUTH_INGRESS_ONLY
 DEFAULT_PWA_ALLOWED_GROUPS = "owner,admin"
+
+# Native Yahoo Finance watchlist & opt-in MCP server
+CONF_YAHOO_WATCHLIST_SYMBOLS = "yahoo_watchlist_symbols"
+CONF_MCP_ENABLED = "mcp_enabled"
+CONF_MCP_API_TOKEN = "mcp_api_token"
+CONF_MCP_READ_ONLY = "mcp_read_only"
+CONF_MCP_ALLOW_TRADING = "mcp_allow_trading"

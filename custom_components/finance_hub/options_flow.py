@@ -92,11 +92,17 @@ class FinTSOptionsFlowHandler(BaseOptionsFlow):
                 CONF_MARIADB_PASSWORD,
                 CONF_DESTATIS_API_TOKEN,
                 CONF_TR_ADDON_TOKEN,
+                "mcp_api_token",
             ):
                 if not updated.get(secret_key):
                     existing_val = self._config_entry.options.get(secret_key, "")
                     if existing_val:
                         updated[secret_key] = existing_val
+            try:
+                from faserf_ha_templates.mcp_server_base import ensure_ha_mcp_token  # type: ignore[import-not-found]
+            except ImportError:
+                from .mcp_server_base import ensure_ha_mcp_token
+            ensure_ha_mcp_token(updated)
             if updated.get(CONF_INFLATION_MODE, DEFAULT_INFLATION_MODE) == "auto":
                 cached_inf = (
                     hub_coord.history_store.data.get("inflation_cache")

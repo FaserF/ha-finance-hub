@@ -42,10 +42,15 @@ from .const import (
     CONF_MARIADB_PASSWORD,
     CONF_MARIADB_PORT,
     CONF_MARIADB_USER,
+    CONF_MCP_ALLOW_TRADING,
+    CONF_MCP_API_TOKEN,
+    CONF_MCP_ENABLED,
+    CONF_MCP_READ_ONLY,
     CONF_PAPERLESS_PENDING_MAX_AGE_DAYS,
     CONF_PWA_ALLOWED_GROUPS,
     CONF_PWA_AUTH_MODE,
     CONF_RETENTION_DAYS,
+    CONF_YAHOO_WATCHLIST_SYMBOLS,
     DEFAULT_AI_REFRESH_HOURS,
     DEFAULT_INFLATION_MODE,
     DEFAULT_INFLATION_RATE,
@@ -274,4 +279,34 @@ def build_hub_options_schema(
             default=str(opts.get(CONF_PWA_ALLOWED_GROUPS, DEFAULT_PWA_ALLOWED_GROUPS)),
         )
     ] = str
+    schema_dict[
+        vol.Optional(
+            CONF_YAHOO_WATCHLIST_SYMBOLS,
+            default=str(opts.get(CONF_YAHOO_WATCHLIST_SYMBOLS, "")),
+        )
+    ] = str
+    schema_dict[
+        vol.Optional(
+            CONF_MCP_ENABLED,
+            default=bool(opts.get(CONF_MCP_ENABLED, False)),
+        )
+    ] = bool
+    schema_dict[
+        vol.Optional(
+            CONF_MCP_API_TOKEN,
+            default=str(opts.get(CONF_MCP_API_TOKEN, "")),
+        )
+    ] = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
+    schema_dict[
+        vol.Optional(
+            CONF_MCP_READ_ONLY,
+            default=bool(opts.get(CONF_MCP_READ_ONLY, False)),
+        )
+    ] = bool
+    schema_dict[
+        vol.Optional(
+            CONF_MCP_ALLOW_TRADING,
+            default=bool(opts.get(CONF_MCP_ALLOW_TRADING, False)),
+        )
+    ] = bool
     return vol.Schema(schema_dict)

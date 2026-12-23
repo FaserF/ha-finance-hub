@@ -250,7 +250,12 @@
           "tr_keepalive_interval": "Trade Republic session rotation interval in seconds (60-300)",
           "tr_ws_keepalive": "Enable persistent Trade Republic WebSocket keep-alive",
           "tr_addon_url": "Optional Trade Republic companion add-on URL (e.g. http://127.0.0.1:8095)",
-          "tr_addon_token": "Optional Trade Republic companion add-on Bearer token (leave blank to keep existing)"
+          "tr_addon_token": "Optional Trade Republic companion add-on Bearer token (leave blank to keep existing)",
+          "yahoo_watchlist_symbols": "Yahoo Finance Watchlist Symbols (comma-separated, e.g. ^GDAXI, IWDA.AS, AAPL)",
+          "mcp_enabled": "Enable Finance Hub MCP Server (/api/finance_hub/mcp)",
+          "mcp_api_token": "MCP API Token (auto-generated if empty when enabled)",
+          "mcp_read_only": "MCP Read-Only Mode",
+          "mcp_allow_trading": "Allow real-money Trading 212 order tools via MCP (opt-in)"
         }
       }
     }

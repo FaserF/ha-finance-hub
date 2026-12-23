@@ -261,3 +261,139 @@ async def async_fetch_justetf_daily_history(
         "source": "justetf",
         "daily_closes": daily_closes,
     }
+
+
+DEFAULT_MARKET_OVERVIEW_SYMBOLS: tuple[str, ...] = (
+    "^GDAXI",
+    "^GSPC",
+    "^IXIC",
+    "IWDA.AS",
+    "GC=F",
+    "BTC-USD",
+    "EURUSD=X",
+)
+
+
+async def async_search_yahoo_tickers(
+    session: aiohttp.ClientSession,
+    query: str,
+    limit: int = 10,
+) -> list[dict[str, Any]]:
+    """Search Yahoo Finance for tickers by symbol, WKN, ISIN, or company name."""
+    q = (query or "").strip()
+    if not q:
+        return []
+    safe_limit = max(1, min(int(limit), 25))
+    headers = {"User-Agent": _USER_AGENT, "Accept": "application/json"}
+    url = (
+        f"https://query1.finance.yahoo.com/v1/finance/search"
+        f"?q={quote(q)}&quotesCount={safe_limit}&newsCount=0"
+    )
+    try:
+        async with session.get(
+            url, headers=headers, timeout=aiohttp.ClientTimeout(total=8)
+        ) as resp:
+            if resp.status != 200:
+                return []
+            payload = await resp.json(content_type=None)
+    except Exception as err:  # noqa: BLE001
+        _LOGGER.debug("Yahoo ticker search failed for %s: %s", q, err)
+        return []
+    quotes = payload.get("quotes") or []
+    return [
+        {
+            "symbol": str(item.get("symbol") or ""),
+            "name": str(item.get("longname") or item.get("shortname") or ""),
+            "exchange": str(item.get("exchDisp") or item.get("exchange") or ""),
+            "quote_type": str(item.get("quoteType") or ""),
+            "currency": str(item.get("currency") or ""),
+        }
+        for item in quotes
+        if isinstance(item, dict) and item.get("symbol")
+    ][:safe_limit]
+
+
+async def async_fetch_yahoo_historical(
+    session: aiohttp.ClientSession,
+    symbol: str,
+    *,
+    period: str = "1mo",
+    interval: str = "1d",
+) -> dict[str, Any] | None:
+    """Fetch OHLCV historical chart data from Yahoo Finance."""
+    from datetime import UTC, datetime
+
+    sym = (symbol or "").strip()
+    if not sym:
+        return None
+    headers = {"User-Agent": _USER_AGENT, "Accept": "application/json"}
+    url = (
+        f"https://query1.finance.yahoo.com/v8/finance/chart/{quote(sym)}"
+        f"?range={quote(period)}&interval={quote(interval)}"
+    )
+    try:
+        async with session.get(
+            url, headers=headers, timeout=aiohttp.ClientTimeout(total=10)
+        ) as resp:
+            if resp.status != 200:
+                return None
+            payload = await resp.json(content_type=None)
+    except Exception as err:  # noqa: BLE001
+        _LOGGER.debug("Yahoo historical failed for %s: %s", sym, err)
+        return None
+    results = (payload.get("chart") or {}).get("result") or []
+    if not results or not isinstance(results[0], dict):
+        return None
+    res0 = results[0]
+    meta = res0.get("meta") or {}
+    timestamps = res0.get("timestamp") or []
+    q0 = ((res0.get("indicators") or {}).get("quote") or [{}])[0]
+    opens = q0.get("open") or []
+    highs = q0.get("high") or []
+    lows = q0.get("low") or []
+    closes = q0.get("close") or []
+    volumes = q0.get("volume") or []
+    bars: list[dict[str, Any]] = []
+    for idx, ts in enumerate(timestamps):
+        cl = closes[idx] if idx < len(closes) else None
+        if cl is None:
+            continue
+        bars.append(
+            {
+                "date": datetime.fromtimestamp(int(ts), tz=UTC).isoformat().replace("+00:00", "Z"),
+                "open": round(float(opens[idx]), 4) if idx < len(opens) and opens[idx] is not None else None,
+                "high": round(float(highs[idx]), 4) if idx < len(highs) and highs[idx] is not None else None,
+                "low": round(float(lows[idx]), 4) if idx < len(lows) and lows[idx] is not None else None,
+                "close": round(float(cl), 4),
+                "volume": int(volumes[idx]) if idx < len(volumes) and volumes[idx] is not None else None,
+            }
+        )
+    return {
+        "symbol": str(meta.get("symbol") or sym),
+        "currency": str(meta.get("currency") or "EUR"),
+        "exchange": str(meta.get("exchangeName") or ""),
+        "period": period,
+        "interval": interval,
+        "bars": bars,
+    }
+
+
+async def async_fetch_yahoo_market_overview(
+    session: aiohttp.ClientSession,
+    symbols: list[str] | tuple[str, ...] | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Fetch quote snapshots concurrently for indices, ETFs, FX, commodities, and crypto."""
+    import asyncio
+
+    targets = [str(s).strip() for s in (symbols or DEFAULT_MARKET_OVERVIEW_SYMBOLS) if str(s).strip()]
+    sem = asyncio.Semaphore(4)
+
+    async def _one(sym: str) -> tuple[str, dict[str, Any] | None]:
+        async with sem:
+            data = await async_fetch_yahoo_quote_and_chart(session, sym, range_str="5d")
+            if data is not None:
+                data.pop("chart_points", None)
+            return sym, data
+
+    pairs = await asyncio.gather(*(_one(s) for s in targets))
+    return {sym: val for sym, val in pairs if val is not None}

@@ -124,11 +124,26 @@ async def async_setup_entry(
     if conn_type == CONNECTION_TYPE_HUB:
         from .ai_insights_sensor import build_ai_insight_sensors
         from .hub_coordinator import HUB_COORDINATOR_KEY
+        from .providers.yahoo_watchlist import (
+            YAHOO_WATCHLIST_KEY,
+            YahooTickerSensor,
+            YahooWatchlistCoordinator,
+        )
 
         async_add_entities(build_analytics_sensors(None, entry, version, hass=hass))
         hub_coord = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
         if hub_coord is not None:
             async_add_entities(build_ai_insight_sensors(hub_coord))
+        yahoo_coord = YahooWatchlistCoordinator(hass, entry)
+        syms = yahoo_coord.symbols()
+        if syms:
+            hass.data.setdefault(DOMAIN, {})[YAHOO_WATCHLIST_KEY] = yahoo_coord
+            entry.async_create_background_task(
+                hass, yahoo_coord.async_refresh(), f"{DOMAIN}_yahoo_watchlist_init"
+            )
+            async_add_entities(
+                [YahooTickerSensor(yahoo_coord, entry, sym, version) for sym in syms]
+            )
         return
     if conn_type == CONNECTION_TYPE_TRADING212:
         t212_coord: Trading212Coordinator = hass.data[DOMAIN][entry.entry_id]

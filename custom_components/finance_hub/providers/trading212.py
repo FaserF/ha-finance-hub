@@ -62,7 +62,9 @@ class Trading212Client:
             "Accept": "application/json",
         }
 
-    async def _request(self, method: str, path: str) -> Any:
+    async def _request(
+        self, method: str, path: str, *, json_body: dict[str, Any] | None = None
+    ) -> Any:
         import asyncio
 
         url = f"{self._base}{path}"
@@ -73,6 +75,7 @@ class Trading212Client:
                     method,
                     url,
                     headers=self._headers,
+                    json=json_body,
                     timeout=aiohttp.ClientTimeout(total=30),
                 ) as resp:
                     if resp.status in (401, 403):
@@ -127,18 +130,79 @@ class Trading212Client:
             "currency": "EUR",
         }
 
-    def _guard_demo_or_confirmed(self, confirm_live: bool) -> None:
+    def _guard_demo_or_confirmed(self, confirm_live: bool, action: str = "order action") -> None:
         if self.env == "live" and not confirm_live:
             raise HomeAssistantError(
-                "Trading 212 order cancellation on live accounts requires confirm_live=true."
+                f"Trading 212 {action} on live accounts requires confirm_live=true."
             )
 
+    async def get_orders(self) -> list[dict[str, Any]]:
+        """List open equity orders on Trading 212."""
+        data = await self._request("GET", "/api/v0/equity/orders")
+        return data if isinstance(data, list) else []
+
+    async def get_dividends(self, limit: int = 50) -> dict[str, Any]:
+        """Fetch historical dividends paid into the Trading 212 account."""
+        safe_limit = max(1, min(int(limit), 50))
+        data = await self._request("GET", f"/api/v0/history/dividends?limit={safe_limit}")
+        return data if isinstance(data, dict) else {"items": data if isinstance(data, list) else []}
+
+    async def place_market_order(
+        self,
+        ticker: str,
+        quantity: float,
+        *,
+        confirm_live: bool = False,
+    ) -> dict[str, Any]:
+        """Place a market buy (positive qty) or sell (negative qty) order."""
+        self._guard_demo_or_confirmed(confirm_live, "market order placement")
+        clean_ticker = str(ticker or "").strip()
+        if not clean_ticker:
+            raise HomeAssistantError("Trading 212 ticker is required.")
+        if float(quantity) == 0.0:
+            raise HomeAssistantError("Trading 212 order quantity must be non-zero.")
+        res = await self._request(
+            "POST",
+            "/api/v0/equity/orders/market",
+            json_body={"ticker": clean_ticker, "quantity": float(quantity)},
+        )
+        return res if isinstance(res, dict) else {"result": res}
+
+    async def place_limit_order(
+        self,
+        ticker: str,
+        quantity: float,
+        limit_price: float,
+        *,
+        time_validity: str = "DAY",
+        confirm_live: bool = False,
+    ) -> dict[str, Any]:
+        """Place a limit buy (positive qty) or sell (negative qty) order."""
+        self._guard_demo_or_confirmed(confirm_live, "limit order placement")
+        clean_ticker = str(ticker or "").strip()
+        if not clean_ticker:
+            raise HomeAssistantError("Trading 212 ticker is required.")
+        if float(quantity) == 0.0 or float(limit_price) <= 0.0:
+            raise HomeAssistantError("Trading 212 quantity must be non-zero and limit_price > 0.")
+        validity = time_validity if time_validity in ("DAY", "GOOD_TILL_CANCEL") else "DAY"
+        res = await self._request(
+            "POST",
+            "/api/v0/equity/orders/limit",
+            json_body={
+                "ticker": clean_ticker,
+                "quantity": float(quantity),
+                "limitPrice": float(limit_price),
+                "timeValidity": validity,
+            },
+        )
+        return res if isinstance(res, dict) else {"result": res}
+
     async def cancel_order(self, order_id: str, *, confirm_live: bool = False) -> None:
-        self._guard_demo_or_confirmed(confirm_live)
+        self._guard_demo_or_confirmed(confirm_live, "order cancellation")
         await self._request("DELETE", f"/api/v0/equity/orders/{order_id}")
 
     async def cancel_all_orders(self, *, confirm_live: bool = False) -> int:
-        self._guard_demo_or_confirmed(confirm_live)
+        self._guard_demo_or_confirmed(confirm_live, "bulk order cancellation")
         orders = await self._request("GET", "/api/v0/equity/orders")
         if not isinstance(orders, list):
             return 0

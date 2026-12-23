@@ -250,7 +250,12 @@
           "tr_addon_token": "Optional Trade Republic companion add-on Bearer token (leave blank to keep existing)",
           "tr_auth_mode": "Trade Republic authentication mode (Add-on recommended)",
           "tr_addon_host": "Add-on hostname / IP (default: auto-detect)",
-          "tr_addon_port": "Add-on port (default: 8095)"
+          "tr_addon_port": "Add-on port (default: 8095)",
+          "yahoo_watchlist_symbols": "Yahoo Finance Watchlist Symbols (comma-separated, e.g. ^GDAXI, IWDA.AS, AAPL)",
+          "mcp_enabled": "Enable Finance Hub MCP Server (/api/finance_hub/mcp)",
+          "mcp_api_token": "MCP API Token (auto-generated if empty when enabled)",
+          "mcp_read_only": "MCP Read-Only Mode",
+          "mcp_allow_trading": "Allow real-money Trading 212 order tools via MCP (opt-in)"
         }
       }
     }

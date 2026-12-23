@@ -104,7 +104,13 @@ Unified Home Assistant Finance & Banking Hub (FinTS 3.0, PayPal & Klarna via PSD
 
 ## 🔌 Services & Endpoints
 
-**Home Assistant Services:** `finance_hub.alpaca_cancel_order`, `finance_hub.alpaca_close_position`, `finance_hub.alpaca_place_order`, `finance_hub.get_holdings`, `finance_hub.get_statements`, `finance_hub.get_status_protocol`, `finance_hub.get_transactions`, `finance_hub.import_transactions`, `finance_hub.ingest_receipt`, `finance_hub.recompute_auto_budgets`, `finance_hub.review_quarantine`, `finance_hub.set_asset_override`, `finance_hub.set_budget`, `finance_hub.set_category_rule`, `finance_hub.set_exclusion`, `finance_hub.sync`, `finance_hub.trading212_cancel_all_orders`, `finance_hub.trading212_cancel_order`, `finance_hub.upsert_manual_account`
+**Home Assistant Services:** `finance_hub.alpaca_cancel_order`, `finance_hub.alpaca_close_position`, `finance_hub.alpaca_place_order`, `finance_hub.get_holdings`, `finance_hub.get_statements`, `finance_hub.get_status_protocol`, `finance_hub.get_transactions`, `finance_hub.import_transactions`, `finance_hub.ingest_receipt`, `finance_hub.recompute_auto_budgets`, `finance_hub.review_quarantine`, `finance_hub.set_asset_override`, `finance_hub.set_budget`, `finance_hub.set_category_rule`, `finance_hub.set_exclusion`, `finance_hub.sync`, `finance_hub.trading212_cancel_all_orders`, `finance_hub.trading212_cancel_order`, `finance_hub.trading212_get_dividends`, `finance_hub.trading212_get_orders`, `finance_hub.trading212_place_limit_order`, `finance_hub.trading212_place_market_order`, `finance_hub.upsert_manual_account`, `finance_hub.yahoo_get_historical_data`, `finance_hub.yahoo_get_market_overview`, `finance_hub.yahoo_get_quote`, `finance_hub.yahoo_search_ticker`
+
+## 🤖 Native Yahoo Finance, Trading 212 Write & Opt-In MCP Server
+
+- **Native Yahoo Finance (replaces `yahoofinance` integration):** Configure `yahoo_watchlist_symbols` (comma-separated, e.g. `^GDAXI, IWDA.AS, AAPL`) in Hub options to create 15-minute `YahooTickerSensor` entities, plus query services `yahoo_get_quote`, `yahoo_search_ticker`, `yahoo_get_historical_data`, and `yahoo_get_market_overview`.
+- **Trading 212 Write Support:** Supports `trading212_get_orders`, `trading212_get_dividends`, `trading212_place_market_order`, `trading212_place_limit_order`, `trading212_cancel_order`, and `trading212_cancel_all_orders` (live accounts always require `confirm_live: true`).
+- **Opt-In MCP Server (`/api/finance_hub/mcp`):** Enable `mcp_enabled` (default `false`), set/auto-generate `mcp_api_token`, and optionally enable `mcp_allow_trading` (default `false`) to expose portfolio, banking, Yahoo market data, and Trading 212 orders via stateless Streamable HTTP MCP. See [`docs/mcp.md`](docs/mcp.md).
 
 ## 🔗 Automatic FaserF Ecosystem Connectors
 

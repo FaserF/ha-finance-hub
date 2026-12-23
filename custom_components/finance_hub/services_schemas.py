@@ -96,8 +96,16 @@ SET_ASSET_OVERRIDE_SCHEMA = vol.Schema(
 )
 
 BROKER_SERVICES = (
+    "trading212_get_orders",
+    "trading212_get_dividends",
+    "trading212_place_market_order",
+    "trading212_place_limit_order",
     "trading212_cancel_order",
     "trading212_cancel_all_orders",
+    "yahoo_get_quote",
+    "yahoo_search_ticker",
+    "yahoo_get_historical_data",
+    "yahoo_get_market_overview",
     "alpaca_place_order",
     "alpaca_cancel_order",
     "alpaca_close_position",

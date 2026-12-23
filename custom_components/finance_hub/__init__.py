@@ -357,6 +357,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         )
 
     await async_setup_services(hass)
+    from .mcp_server import async_setup_mcp_server
+
+    async_setup_mcp_server(hass)
     entry.async_on_unload(await async_setup_frontend(hass))
     if (unload_llm := await async_setup_llm_api(hass)) is not None:
         entry.async_on_unload(unload_llm)
