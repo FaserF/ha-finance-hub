@@ -1,4 +1,4 @@
-# mypy: disable-error-code="attr-defined,unused-ignore,arg-type,return-value,no-redef,valid-type"
+# mypy: disable-error-code="attr-defined,unused-ignore,arg-type,return-value,no-redef"
 """Reusable Home Assistant ConfigFlow & OptionsFlow base patterns.
 
 Includes smart threshold progress dialogs, parallel discovery & lookup caching,
@@ -11,7 +11,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 try:
     import probatio as vol
@@ -58,9 +58,12 @@ for _sym in _cf_helpers.__all__:
 
 _LOGGER = logging.getLogger(__name__)
 type NextStep = Callable[[], Any]
-_OPTIONS_FLOW_BASE = getattr(
-    config_entries, "OptionsFlowWithReload", config_entries.OptionsFlow
-)
+if TYPE_CHECKING:
+    from homeassistant.config_entries import OptionsFlow as _OPTIONS_FLOW_BASE
+else:
+    _OPTIONS_FLOW_BASE = getattr(
+        config_entries, "OptionsFlowWithReload", config_entries.OptionsFlow
+    )
 
 
 if __package__:
@@ -316,21 +319,6 @@ class BaseConfigFlow(ProgressFlowMixin, config_entries.ConfigFlow):
         )
 
 
-if not isinstance(_OPTIONS_FLOW_BASE, type):
-
-    class _MockSafeOptionsFlow:
-        def async_show_form(self, **kwargs: Any) -> dict[str, Any]:
-            return {"type": "form", **kwargs}
-
-        def async_show_menu(self, **kwargs: Any) -> dict[str, Any]:
-            return {"type": "menu", **kwargs}
-
-        def async_create_entry(self, **kwargs: Any) -> dict[str, Any]:
-            return {"type": "create_entry", **kwargs}
-
-    _OPTIONS_FLOW_BASE = _MockSafeOptionsFlow
-
-
 class BaseOptionsFlow(ProgressFlowMixin, _OPTIONS_FLOW_BASE):
     """Shared OptionsFlow base with automatic reload, collapsible sections, and menus."""
 
@@ -343,7 +331,7 @@ class BaseOptionsFlow(ProgressFlowMixin, _OPTIONS_FLOW_BASE):
         try:
             if self.config_entry is not None:
                 return self.config_entry
-        except AttributeError, ValueError:
+        except (AttributeError, ValueError):
             pass
         return getattr(self, "_legacy_config_entry", None)
 
