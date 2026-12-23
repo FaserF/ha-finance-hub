@@ -207,6 +207,7 @@ class TradeRepublicWSKeeper:
         if self._unsub_stop is None and hasattr(self._hass, "bus"):
 
             async def _on_ha_stop(_event: Event) -> None:
+                self._unsub_stop = None
                 await self.async_stop()
 
             self._unsub_stop = self._hass.bus.async_listen_once(
@@ -223,10 +224,11 @@ class TradeRepublicWSKeeper:
 
     async def async_stop(self) -> None:
         """Cancel background tasks cleanly and flush tokens + device_id."""
-        if self._unsub_stop is not None:
-            with contextlib.suppress(Exception):
-                self._unsub_stop()
-            self._unsub_stop = None
+        unsub = self._unsub_stop
+        self._unsub_stop = None
+        if unsub is not None:
+            with contextlib.suppress(ValueError, KeyError, Exception):
+                unsub()
         for attr in ("_ws_task", "_task"):
             task: asyncio.Task[None] | None = getattr(self, attr, None)
             if task is not None and not task.done():

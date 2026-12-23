@@ -23,6 +23,11 @@ from homeassistant.helpers.update_coordinator import (
     UpdateFailed,
 )
 
+try:
+    from homeassistant.helpers.update_coordinator import UpdateFailedUnreachable
+except ImportError:
+    UpdateFailedUnreachable = UpdateFailed  # type: ignore[misc,assignment]
+
 from ..const import DOMAIN
 from ..helpers import get_bank_device_info
 
@@ -198,6 +203,17 @@ class Trading212Coordinator(DataUpdateCoordinator[dict[str, Any]]):
                 cached["stale"] = True
                 return cached
             raise ConfigEntryAuthFailed(str(err)) from err
+        except (TimeoutError, aiohttp.ClientError) as err:
+            if (
+                self.config_entry.options.get("keep_cached_on_unavailable", True)
+                and self.data
+            ):
+                cached = dict(self.data)
+                cached["stale"] = True
+                return cached
+            raise UpdateFailedUnreachable(
+                f"Trading 212 unreachable: {type(err).__name__}: {err}"
+            ) from err
         except UpdateFailed:
             if (
                 self.config_entry.options.get("keep_cached_on_unavailable", True)
