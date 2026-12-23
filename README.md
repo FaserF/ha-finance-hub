@@ -120,7 +120,7 @@ Unified Home Assistant Finance & Banking Hub (FinTS 3.0, PayPal & Klarna via PSD
 - `invalid_code`: Invalid verification code.
 - `invalid_key`: Invalid RSA private key (.pem). Please upload a valid unencrypted PEM file from Enable Banking.
 - `invalid_pin`: PIN must be 4-6 digits.
-- `invalid_redirect_url`: Redirect URL must start with https:// (or http://localhost for local callbacks).
+- `invalid_redirect_url`: Redirect URL must start with `https://` (or `http://localhost` for local callbacks).
 - `invalid_server_url`: FinTS server URL must start with https:// (plaintext http:// is blocked for security).
 - `invalid_url`: Invalid URL format.
 - `missing_app_id`: Application ID is required (rename the file to UUID.pem or enter it manually).
