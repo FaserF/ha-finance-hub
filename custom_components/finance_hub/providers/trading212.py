@@ -58,19 +58,34 @@ class Trading212Client:
         }
 
     async def _request(self, method: str, path: str) -> Any:
+        import asyncio
+
         url = f"{self._base}{path}"
-        async with self._session.request(
-            method, url, headers=self._headers, timeout=aiohttp.ClientTimeout(total=20)
-        ) as resp:
-            if resp.status in (401, 403):
-                raise Trading212AuthError(f"Trading 212 auth failed ({resp.status})")
-            if resp.status == 429:
-                raise UpdateFailed("Trading 212 rate limit (429)")
-            if resp.status >= 400:
-                raise UpdateFailed(f"Trading 212 HTTP {resp.status} on {path}")
-            if resp.content_length == 0:
-                return {}
-            return await resp.json()
+        last_exc: Exception | None = None
+        for attempt in range(2):
+            try:
+                async with self._session.request(
+                    method,
+                    url,
+                    headers=self._headers,
+                    timeout=aiohttp.ClientTimeout(total=30),
+                ) as resp:
+                    if resp.status in (401, 403):
+                        raise Trading212AuthError(
+                            f"Trading 212 auth failed ({resp.status})"
+                        )
+                    if resp.status == 429:
+                        raise UpdateFailed("Trading 212 rate limit (429)")
+                    if resp.status >= 400:
+                        raise UpdateFailed(f"Trading 212 HTTP {resp.status} on {path}")
+                    if resp.content_length == 0:
+                        return {}
+                    return await resp.json()
+            except TimeoutError as exc:
+                last_exc = exc
+                if attempt == 0:
+                    await asyncio.sleep(2)
+        raise TimeoutError(f"Trading 212 request timed out on {path}") from last_exc
 
     async def verify(self) -> dict[str, Any]:
         """Verify credentials by fetching account summary/info."""
