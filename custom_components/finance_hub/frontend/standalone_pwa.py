@@ -48,11 +48,19 @@ def get_pwa_allowed_groups(hass: HomeAssistant) -> tuple[str, ...]:
 
 
 async def async_setup_finance_standalone_pwa(hass: HomeAssistant) -> None:
-    """Register /api/finance_hub/pwa/* standalone PWA endpoints."""
-    from faserf_ha_templates.standalone_pwa import (
-        StandalonePwaConfig,
-        async_setup_standalone_pwa,
-    )
+    """Register /api/finance_hub/pwa/* standalone PWA endpoints when available."""
+    try:
+        from faserf_ha_templates.standalone_pwa import (
+            StandalonePwaConfig,
+            async_setup_standalone_pwa,
+        )
+    except ImportError:
+        import logging
+
+        logging.getLogger(__name__).debug(
+            "faserf_ha_templates.standalone_pwa not installed; skipping standalone PWA routes"
+        )
+        return
 
     config = StandalonePwaConfig(
         domain=DOMAIN,
