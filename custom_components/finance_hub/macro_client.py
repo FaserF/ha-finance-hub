@@ -62,7 +62,7 @@ def parse_ecb_sdmx_value(payload: dict[str, Any]) -> tuple[float | None, str]:
         )
         period = str(periods[int(latest_key)].get("id", "")) if periods else ""
         return val, period
-    except KeyError, IndexError, StopIteration, TypeError, ValueError:
+    except (KeyError, IndexError, StopIteration, TypeError, ValueError):
         return None, ""
 
 
@@ -83,7 +83,7 @@ def parse_bundesbank_sdmx_value(payload: dict[str, Any]) -> tuple[float | None, 
         )
         period = str(periods[int(latest_key)].get("id", "")) if periods else ""
         return val, period
-    except KeyError, IndexError, StopIteration, TypeError, ValueError:
+    except (KeyError, IndexError, StopIteration, TypeError, ValueError):
         return None, ""
 
 
@@ -103,7 +103,7 @@ def parse_eurostat_value(payload: dict[str, Any]) -> tuple[float | None, str]:
         )
         period = next(iter(time_cat.keys()), "") if isinstance(time_cat, dict) else ""
         return val, str(period)
-    except KeyError, IndexError, StopIteration, TypeError, ValueError:
+    except (KeyError, IndexError, StopIteration, TypeError, ValueError):
         return None, ""
 
 
@@ -123,7 +123,7 @@ def parse_destatis_vpi_yoy(payload: dict[str, Any]) -> tuple[float | None, str]:
             return None, ""
         year, month, _idx, yoy = matches[-1]
         return round(float(yoy.replace(",", ".")), 2), f"{year}-{month.strip()}"
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         return None, ""
 
 

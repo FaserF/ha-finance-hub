@@ -104,7 +104,7 @@ def _compute_days_remaining(valid_until: str | None) -> int | None:
         if dt.tzinfo is None:
             dt = dt.replace(tzinfo=UTC)
         return max(0, (dt - datetime.now(UTC)).days)
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         return None
 
 
@@ -185,7 +185,7 @@ class EnableBankingClient:
                         f"Enable Banking API error ({resp.status}): {msg}"
                     )
                 return raw
-        except ConfigEntryAuthFailed, UpdateFailed:
+        except (ConfigEntryAuthFailed, UpdateFailed):
             raise
         except Exception as err:
             raise UpdateFailed(f"Enable Banking connection failed: {err}") from err

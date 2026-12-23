@@ -210,7 +210,7 @@ class MoneyManagerApiClient:
                     "moneyBook/getSummaryDataByPeriod",
                     params={"startDate": s, "endDate": e, "mbid": mbid},
                 )
-            except MoneyManagerConnectionError, MoneyManagerResponseError:
+            except (MoneyManagerConnectionError, MoneyManagerResponseError):
                 return {}
 
         s_cur, s_prev_m, s_cur_y, s_prev_y = await asyncio.gather(
@@ -314,7 +314,7 @@ class MoneyManagerApiClient:
         asset_chart_data: dict[str, Any] = {}
         try:
             asset_chart_data = await self.request("moneyBook/getEachAssetChartData")
-        except MoneyManagerConnectionError, MoneyManagerResponseError:
+        except (MoneyManagerConnectionError, MoneyManagerResponseError):
             pass
 
         transactions: list[dict[str, Any]] = []

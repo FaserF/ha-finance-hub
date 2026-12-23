@@ -34,7 +34,7 @@ def safe_float(val: Any) -> float | None:
         return None
     try:
         return round(float(str(val).replace(",", "").strip()), 2)
-    except ValueError, TypeError:
+    except (ValueError, TypeError):
         return None
 
 

@@ -91,7 +91,7 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if "last_success" in cache:
                 try:
                     self._last_success = datetime.fromisoformat(cache["last_success"])
-                except ValueError, TypeError:
+                except (ValueError, TypeError):
                     self._last_success = None
 
     def _create_tr_reauth_repair_issue(self) -> None:

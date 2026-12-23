@@ -177,7 +177,7 @@ def fetch_balance_account_data(
                 )
                 if isinstance(cc_txs, list):
                     tx_list = [normalize_fints_tx(tx, currency) for tx in cc_txs]
-            except FinTSUnsupportedOperation, Exception:
+            except (FinTSUnsupportedOperation, Exception):
                 pass
 
     tx_list.sort(key=lambda t: t.get("date", ""), reverse=True)
@@ -194,7 +194,7 @@ def fetch_balance_account_data(
         FinTSSCARequiredError,
     ):
         raise
-    except FinTSUnsupportedOperation, Exception:
+    except (FinTSUnsupportedOperation, Exception):
         pass
 
     return (

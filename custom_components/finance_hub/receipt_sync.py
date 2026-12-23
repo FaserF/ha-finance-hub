@@ -29,7 +29,7 @@ def _normalize_receipt(payload: dict[str, Any]) -> dict[str, Any] | None:
     raw_total = payload.get("total")
     try:
         total = round(float(raw_total), 2) if raw_total is not None else 0.0
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         total = 0.0
     if total == 0.0:
         return None

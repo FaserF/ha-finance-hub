@@ -287,7 +287,7 @@ class FinTSConfigFlow(
                     await client.async_connect_and_test()
                 except ConfigEntryAuthFailed:
                     errors["base"] = "invalid_auth"
-                except UpdateFailed, HomeAssistantError:
+                except (UpdateFailed, HomeAssistantError):
                     errors["base"] = "cannot_connect"
                 except Exception:
                     _LOGGER.exception("Unexpected error validating FinTS credentials")
@@ -461,7 +461,7 @@ class FinTSConfigFlow(
                 await client.async_connect_and_test()
             except ConfigEntryAuthFailed:
                 errors["base"] = "invalid_auth"
-            except UpdateFailed, HomeAssistantError:
+            except (UpdateFailed, HomeAssistantError):
                 errors["base"] = "cannot_connect"
             except Exception:
                 _LOGGER.exception("Unexpected error during FinTS reauthentication")

@@ -193,7 +193,7 @@ def resolve_account_interest_rate(
     if explicit_rate is not None and str(explicit_rate).strip() != "":
         try:
             return round(float(explicit_rate), 2), "configured"
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             pass
     haystack = f"{name} {bank_name}".lower()
     if "trade republic" in haystack:

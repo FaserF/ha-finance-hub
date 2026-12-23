@@ -90,7 +90,7 @@ async def async_fetch_yahoo_quote_and_chart(
             change_pct = round(
                 ((float(price) - float(prev_close)) / float(prev_close)) * 100.0, 2
             )
-        except TypeError, ValueError, ZeroDivisionError:
+        except (TypeError, ValueError, ZeroDivisionError):
             change_pct = None
 
     return {
@@ -248,7 +248,7 @@ async def async_fetch_justetf_daily_history(
             continue
         try:
             price = float(val_obj)
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             continue
         if price > 0:
             daily_closes[ds] = round(price, 4)
