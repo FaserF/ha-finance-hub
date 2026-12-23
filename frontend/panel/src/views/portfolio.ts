@@ -1,5 +1,5 @@
 import { html, nothing, type TemplateResult } from "lit";
-import type { PositionItem, XRayDimensionItem } from "../../../shared/types";
+import type { PositionItem, XRayDimensionItem } from "../../../types";
 import {
   renderDividendCalendarChart,
   renderHorizontalBars,

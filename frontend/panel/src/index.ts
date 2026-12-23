@@ -24,7 +24,7 @@ import {
   startTrLoginAction,
   loadTrQrAction,
 } from "./panel-actions";
-import type { CopilotSnapshot, HassLike, PositionItem } from "../../shared/types";
+import type { CopilotSnapshot, HassLike, PositionItem } from "../../types";
 import type { ChartRange, NetWorthSeriesToggle } from "./charts";
 import { type Lang, resolveLang, tr } from "./i18n";
 import {

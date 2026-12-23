@@ -1,6 +1,6 @@
 import { extractFlowValues, fetchOpenGitHubIssues, submitIntegrationOptionsFlow } from "@faserf/ha-ui";
 import repoMeta from "virtual:ha-repo-meta";
-import type { PositionItem } from "../../shared/types";
+import type { PositionItem } from "../../types";
 
 export async function openSecurityDetailAction(
   host: any,

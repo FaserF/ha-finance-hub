@@ -1,5 +1,5 @@
 import type { TemplateResult } from "lit";
-import type { CopilotSnapshot, PositionItem } from "../../../shared/types";
+import type { CopilotSnapshot, PositionItem } from "../../../types";
 import type { ChartRange, NetWorthSeriesToggle } from "../charts";
 import type { Lang } from "../i18n";
 

@@ -1,5 +1,5 @@
 import { html, nothing, svg, type TemplateResult } from "lit";
-import type { PositionItem } from "../../shared/types";
+import type { PositionItem } from "../../types";
 import { type Lang, tr } from "./i18n";
 import { fmtEur, fmtPct, getBankBrand } from "./utils/format";
 

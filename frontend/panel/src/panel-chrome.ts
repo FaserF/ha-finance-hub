@@ -12,7 +12,7 @@ import {
   type HaNavItem,
 } from "@faserf/ha-ui";
 import repoMeta from "virtual:ha-repo-meta";
-import type { CopilotSnapshot, PositionItem } from "../../shared/types";
+import type { CopilotSnapshot, PositionItem } from "../../types";
 import { type Lang, tr } from "./i18n";
 import { renderAssetLogo, renderBankBadgeEl } from "./panel-modals";
 import { fmtEur } from "./utils/format";

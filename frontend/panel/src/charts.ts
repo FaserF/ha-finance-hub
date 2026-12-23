@@ -1,5 +1,5 @@
 import { html, svg, type TemplateResult } from "lit";
-import type { PortfolioHistoryPoint, SnapshotPoint } from "../../shared/types";
+import type { PortfolioHistoryPoint, SnapshotPoint } from "../../types";
 import { type Lang, tr } from "./i18n";
 import {
   monotonePath,
