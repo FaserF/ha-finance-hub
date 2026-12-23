@@ -64,8 +64,7 @@ class _Session:
 
 def test_mm_base_url_and_session() -> None:
     assert (
-        MoneyManagerApiClient("http://192.168.1.5/").base_url
-        == "http://192.168.1.5:8888"
+        MoneyManagerApiClient("http://192.0.2.5/").base_url == "http://192.0.2.5:8888"
     )
     assert (
         MoneyManagerApiClient("https://mm.local/", port=9443, use_ssl=True).base_url

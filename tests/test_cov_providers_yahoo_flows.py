@@ -342,7 +342,7 @@ async def test_flow_moneymanager(mock_hass) -> None:
         ) as cls_m,
     ):
         cls_m.return_value.test_connection = AsyncMock(return_value=True)
-        res = await flow.async_step_moneymanager({"host": "10.0.0.2", "port": 8888})
+        res = await flow.async_step_moneymanager({"host": "198.51.100.2", "port": 8888})
         assert (
             res["type"] == "create_entry"
             and res["data"][CONF_CONNECTION_TYPE] == CONNECTION_TYPE_MONEYMANAGER
@@ -350,7 +350,7 @@ async def test_flow_moneymanager(mock_hass) -> None:
         assert (
             await _Flow(
                 mock_hass, MagicMock(entry_id="e4", data={})
-            ).async_step_moneymanager({"host": "10.0.0.2", "port": 8888})
+            ).async_step_moneymanager({"host": "198.51.100.2", "port": 8888})
         )["type"] == "abort"
         cls_m.return_value.test_connection = AsyncMock(return_value=False)
         assert (await flow.async_step_moneymanager({"host": "h", "port": 8888}))[
