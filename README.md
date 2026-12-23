@@ -44,7 +44,7 @@ Unified Home Assistant Finance & Banking Hub (FinTS 3.0, PayPal & Klarna via PSD
 - **Type:** `ha-integration`
 - **Repository:** `https://github.com/FaserF/ha-finance-hub`
 - **HA Domain:** `finance_hub` (`cloud_polling`)
-- **Detected CLI Flags:** 3 option(s)
+- **Detected CLI Flags:** 8 option(s)
 
 ## 📋 Prerequisites
 
