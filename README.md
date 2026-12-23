@@ -32,7 +32,7 @@ Unified Home Assistant Finance & Banking Hub (FinTS 3.0, PayPal & Klarna via PSD
 
 > Browse the interactive documentation UI at **[https://faserf.github.io/ha-finance-hub/](https://faserf.github.io/ha-finance-hub/)** — featuring full-text search, dark/light mode, configuration guides, and FAQ.
 
-[🛡️ Security](https://faserf.github.io/ha-finance-hub/security/)
+[🛡️ Security](https://faserf.github.io/ha-finance-hub/security/) · [📄 Mcp](https://faserf.github.io/ha-finance-hub/mcp/)
 <!-- readme:docs-end -->
 
 <!-- readme:auto-start -->
@@ -94,23 +94,17 @@ Unified Home Assistant Finance & Banking Hub (FinTS 3.0, PayPal & Klarna via PSD
 | `privacy_accepted` | `config:privacy` | `string/auto` | I understand and accept this data processing |
 | `sentinel_issues_opt_in` | `config:privacy` | `string/auto` | Optional: Share redacted error & diagnostic reports via HA Sentinel |
 | `sentinel_analytics_opt_in` | `config:privacy` | `string/auto` | Optional: Share anonymous usage counters via HA Sentinel |
+| `tr_addon_host` | `config:tr_addon, options:init` | `string/auto` | Add-on Hostname / IP |
+| `tr_addon_port` | `config:tr_addon, options:init` | `string/auto` | Add-on Port (default: 8095) |
 | `scan_interval` | `options:init` | `option` | Update Interval in seconds |
 | `transaction_days` | `options:init` | `option` | Days of transaction history to fetch (default 30) |
 | `fetch_transactions` | `options:init` | `option` | Fetch account transactions |
 | `tan_medium` | `options:init` | `option` | Selected TAN Medium / Mobile phone name |
 | `keep_cached_on_unavailable` | `options:init` | `option` | Keep cached data when provider is temporarily unavailable |
-| `keep_cache_on_remove` | `options:init` | `option` | Keep cached data when removing this integration entry |
-| `included_fints_entries` | `options:init` | `option` | Connections included in Finance & Banking Hub |
 
 ## 🔌 Services & Endpoints
 
 **Home Assistant Services:** `finance_hub.alpaca_cancel_order`, `finance_hub.alpaca_close_position`, `finance_hub.alpaca_place_order`, `finance_hub.get_holdings`, `finance_hub.get_statements`, `finance_hub.get_status_protocol`, `finance_hub.get_transactions`, `finance_hub.import_transactions`, `finance_hub.ingest_receipt`, `finance_hub.recompute_auto_budgets`, `finance_hub.review_quarantine`, `finance_hub.set_asset_override`, `finance_hub.set_budget`, `finance_hub.set_category_rule`, `finance_hub.set_exclusion`, `finance_hub.sync`, `finance_hub.trading212_cancel_all_orders`, `finance_hub.trading212_cancel_order`, `finance_hub.trading212_get_dividends`, `finance_hub.trading212_get_orders`, `finance_hub.trading212_place_limit_order`, `finance_hub.trading212_place_market_order`, `finance_hub.upsert_manual_account`, `finance_hub.yahoo_get_historical_data`, `finance_hub.yahoo_get_market_overview`, `finance_hub.yahoo_get_quote`, `finance_hub.yahoo_search_ticker`
-
-## 🤖 Native Yahoo Finance, Trading 212 Write & Opt-In MCP Server
-
-- **Native Yahoo Finance (replaces `yahoofinance` integration):** Configure `yahoo_watchlist_symbols` (comma-separated, e.g. `^GDAXI, IWDA.AS, AAPL`) in Hub options to create 15-minute `YahooTickerSensor` entities, plus query services `yahoo_get_quote`, `yahoo_search_ticker`, `yahoo_get_historical_data`, and `yahoo_get_market_overview`.
-- **Trading 212 Write Support:** Supports `trading212_get_orders`, `trading212_get_dividends`, `trading212_place_market_order`, `trading212_place_limit_order`, `trading212_cancel_order`, and `trading212_cancel_all_orders` (live accounts always require `confirm_live: true`).
-- **Opt-In MCP Server (`/api/finance_hub/mcp`):** Enable `mcp_enabled` (default `false`), set/auto-generate `mcp_api_token`, and optionally enable `mcp_allow_trading` (default `false`) to expose portfolio, banking, Yahoo market data, and Trading 212 orders via stateless Streamable HTTP MCP. See [`docs/mcp.md`](docs/mcp.md).
 
 ## 🔗 Automatic FaserF Ecosystem Connectors
 
@@ -122,6 +116,7 @@ Unified Home Assistant Finance & Banking Hub (FinTS 3.0, PayPal & Klarna via PSD
 
 - `approval_pending`: Login not yet approved in the Trade Republic app.
 - `cannot_connect`: Failed to connect to the banking server. Please verify the URL and network connection.
+- `cannot_connect_addon`: Could not reach the Trade Republic companion add-on. Ensure it is started or use the direct fallback login.
 - `invalid_auth`: Invalid credentials or authorization rejected by the bank. Note: After 3 wrong PIN attempts, banks may temporarily lock online banking.
 - `invalid_code`: Invalid verification code.
 - `invalid_key`: Invalid RSA private key (.pem). Please upload a valid unencrypted PEM file from Enable Banking.
@@ -131,7 +126,6 @@ Unified Home Assistant Finance & Banking Hub (FinTS 3.0, PayPal & Klarna via PSD
 - `invalid_url`: Invalid URL format.
 - `missing_app_id`: Application ID is required (rename the file to UUID.pem or enter it manually).
 - `no_bank_found`: No matching bank found. Select Manual / Other Bank, Other European Bank (PSD2), or go back to change your search.
-- `no_results`: No matching results found. Please adjust your search.
 
 <!-- readme:auto-end -->
 
