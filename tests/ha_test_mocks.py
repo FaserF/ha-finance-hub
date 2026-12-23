@@ -253,16 +253,20 @@ class MockConfigFlow:
         *,
         title: str,
         data: dict[str, Any],
+        options: dict[str, Any] | None = None,
         description: str | None = None,
         description_placeholders: dict[str, str] | None = None,
     ) -> dict[str, Any]:
-        return {
+        result: dict[str, Any] = {
             "type": "create_entry",
             "title": title,
             "data": data,
             "description": description,
             "description_placeholders": description_placeholders,
         }
+        if options is not None:
+            result["options"] = options
+        return result
 
     def async_abort(self, *, reason: str) -> dict[str, Any]:
         return {"type": "abort", "reason": reason}
@@ -443,6 +447,7 @@ def install_homeassistant_mocks() -> None:
     cfg_module = sys.modules["homeassistant.config_entries"]
     cfg_module.ConfigFlow = MockConfigFlow
     cfg_module.OptionsFlow = MockOptionsFlow
+    cfg_module.OptionsFlowWithReload = MockOptionsFlow
     cfg_module.ConfigEntry = MagicMock
     cfg_module.ConfigFlowResult = dict
     cfg_module.SOURCE_IMPORT = "import"

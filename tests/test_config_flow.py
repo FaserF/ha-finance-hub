@@ -162,6 +162,9 @@ async def test_config_flow_import_success(mock_hass):
         AsyncMock(return_value=[]),
     ):
         result = await flow.async_step_import(yaml_input)
+        assert result["type"] == "form"
+        assert result["step_id"] == "privacy"
+        result = await flow.async_step_privacy({"privacy_accepted": True})
         assert result["type"] == "create_entry"
         assert result["title"] == "FinTS 50010517 (in********23)"
         assert result["data"][CONF_BANK_CODE] == "50010517"
