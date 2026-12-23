@@ -256,6 +256,15 @@
           "mcp_api_token": "MCP-API-Token (wird bei Aktivierung automatisch erzeugt, wenn leer)",
           "mcp_read_only": "MCP-Schreibschutzmodus",
           "mcp_allow_trading": "Echtgeld-Trading-212-Order-Tools über MCP erlauben (Opt-in)"
+        },
+        "sections": {
+          "github_api": {
+            "name": "GitHub API (Optional)",
+            "description": "Optionaler GitHub-API-Token für höhere Limits (5.000 Anfr./h). Wenn HA Sentinel installiert und mit GitHub verbunden ist, wird es automatisch genutzt.",
+            "data": {
+              "github_token": "GitHub Personal Access Token (optionales Override)"
+            }
+          }
         }
       }
     }
