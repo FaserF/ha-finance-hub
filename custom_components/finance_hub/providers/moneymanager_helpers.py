@@ -47,8 +47,10 @@ def parse_js_object(js_text: str) -> dict[str, Any]:
         val = json.loads(cleaned)
         if isinstance(val, dict):
             return val
-    except ValueError:
-        pass
+    except ValueError as _exc:
+        logging.getLogger(__name__).debug(
+            "Ignored exception in moneymanager_helpers.py: %s", _exc
+        )
 
     try:
         normalized = re.sub(r"([{\[,]\s*)([a-zA-Z_0-9]+)\s*:", r'\1"\2":', cleaned)

@@ -181,8 +181,10 @@ class MacroDataClient:
                     "values"
                 ):
                     return dict(self._cache)
-            except ValueError:
-                pass
+            except ValueError as _exc:
+                logging.getLogger(__name__).debug(
+                    "Ignored exception in macro_client.py: %s", _exc
+                )
 
         values: dict[str, float] = dict(self._cache.get("values") or {})
         periods: dict[str, str] = dict(self._cache.get("periods") or {})

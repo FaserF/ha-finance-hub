@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 ETF_KEYWORDS = (
@@ -193,8 +194,10 @@ def resolve_account_interest_rate(
     if explicit_rate is not None and str(explicit_rate).strip() != "":
         try:
             return round(float(explicit_rate), 2), "configured"
-        except (TypeError, ValueError):
-            pass
+        except (TypeError, ValueError) as _exc:
+            logging.getLogger(__name__).debug(
+                "Ignored exception in portfolio_classify.py: %s", _exc
+            )
     haystack = f"{name} {bank_name}".lower()
     if "trade republic" in haystack:
         return round(float(ecb_deposit_rate), 2), "ECB Deposit Rate (Trade Republic)"

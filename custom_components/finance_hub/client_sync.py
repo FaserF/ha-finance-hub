@@ -177,8 +177,10 @@ def fetch_balance_account_data(
                 )
                 if isinstance(cc_txs, list):
                     tx_list = [normalize_fints_tx(tx, currency) for tx in cc_txs]
-            except (FinTSUnsupportedOperation, Exception):
-                pass
+            except (FinTSUnsupportedOperation, Exception) as _exc:
+                logging.getLogger(__name__).debug(
+                    "Ignored exception in client_sync.py: %s", _exc
+                )
 
     tx_list.sort(key=lambda t: t.get("date", ""), reverse=True)
     last_tx = tx_list[0] if tx_list else None
@@ -194,8 +196,10 @@ def fetch_balance_account_data(
         FinTSSCARequiredError,
     ):
         raise
-    except (FinTSUnsupportedOperation, Exception):
-        pass
+    except (FinTSUnsupportedOperation, Exception) as _exc:
+        logging.getLogger(__name__).debug(
+            "Ignored exception in client_sync.py: %s", _exc
+        )
 
     return (
         {

@@ -144,8 +144,10 @@ class FinTSXRayEngine:
                         ts = ts.replace(tzinfo=UTC)
                     if datetime.now(UTC) - ts < _XRAY_CACHE_TTL:
                         return {**fallback, **cached.get("data", {})}
-                except ValueError:
-                    pass
+                except ValueError as _exc:
+                    logging.getLogger(__name__).debug(
+                        "Ignored exception in xray.py: %s", _exc
+                    )
 
         fetched = await self._fetch_justetf(isin)
         if not fetched or fetched.get("ter") is None:

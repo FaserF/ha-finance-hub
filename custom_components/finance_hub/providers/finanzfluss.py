@@ -373,8 +373,10 @@ class FinanzflussCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     data["stale"] = False
                     await self._data_store.async_save(data)
                     return data
-                except FinanzflussAuthError:
-                    pass
+                except FinanzflussAuthError as _exc:
+                    logging.getLogger(__name__).debug(
+                        "Ignored exception in finanzfluss.py: %s", _exc
+                    )
             self.config_entry.async_start_reauth(self.hass)
             if (
                 self.config_entry.options.get("keep_cached_on_unavailable", True)

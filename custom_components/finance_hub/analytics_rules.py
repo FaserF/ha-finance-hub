@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 from datetime import datetime
@@ -67,8 +68,10 @@ def _load_universal_rules() -> tuple[
             custom_raw = json.loads(custom_path.read_text(encoding="utf-8"))
             if isinstance(custom_raw, dict):
                 _merge_rule_dict(internal_list, cats_map, mm_map, custom_raw)
-        except (OSError, ValueError):
-            pass
+        except (OSError, ValueError) as _exc:
+            logging.getLogger(__name__).debug(
+                "Ignored exception in analytics_rules.py: %s", _exc
+            )
     cats = [(cat, tuple(kws)) for cat, kws in cats_map.items()]
     return tuple(internal_list), cats, mm_map
 

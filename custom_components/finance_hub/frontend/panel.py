@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import inspect
+import logging
 from typing import TYPE_CHECKING, Any, Final
 
 from homeassistant.core import callback
@@ -61,8 +62,8 @@ async def async_setup_panel(
             p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
         ):
             kwargs = {k: v for k, v in kwargs.items() if k in sig.parameters}
-    except (TypeError, ValueError):
-        pass
+    except (TypeError, ValueError) as _exc:
+        logging.getLogger(__name__).debug("Ignored exception in panel.py: %s", _exc)
 
     await panel_custom.async_register_panel(hass, **kwargs)
 

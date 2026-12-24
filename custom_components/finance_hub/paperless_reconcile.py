@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from datetime import date, timedelta
 from typing import Any
@@ -144,8 +145,10 @@ def reconcile_invoices_with_history(
         ).startswith("paperless_"):
             try:
                 pending_ids_by_doc[int(str(tx["id"]).split("_", 1)[1])] = str(tx["id"])
-            except ValueError:
-                pass
+            except ValueError as _exc:
+                logging.getLogger(__name__).debug(
+                    "Ignored exception in paperless_reconcile.py: %s", _exc
+                )
         if tx.get("paperless_doc_id") is not None:
             by_doc_id[int(tx["paperless_doc_id"])] = tx
 

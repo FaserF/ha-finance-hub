@@ -314,8 +314,10 @@ class MoneyManagerApiClient:
         asset_chart_data: dict[str, Any] = {}
         try:
             asset_chart_data = await self.request("moneyBook/getEachAssetChartData")
-        except (MoneyManagerConnectionError, MoneyManagerResponseError):
-            pass
+        except (MoneyManagerConnectionError, MoneyManagerResponseError) as _exc:
+            logging.getLogger(__name__).debug(
+                "Ignored exception in moneymanager.py: %s", _exc
+            )
 
         transactions: list[dict[str, Any]] = []
         if start_date and end_date:

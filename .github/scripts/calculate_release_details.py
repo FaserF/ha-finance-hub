@@ -1,5 +1,6 @@
 import glob
 import json
+import logging
 import os
 import re
 import subprocess
@@ -159,8 +160,10 @@ def main():
                     changelog_md = cl_file.read().strip()
                 try:
                     os.remove("CHANGELOG_BODY.md")
-                except OSError:
-                    pass
+                except OSError as _exc:
+                    logging.getLogger(__name__).debug(
+                        "Ignored exception in calculate_release_details.py: %s", _exc
+                    )
         except Exception as e:  # noqa: BLE001
             print(f"Error generating changelog: {e}")
             changelog_md = (

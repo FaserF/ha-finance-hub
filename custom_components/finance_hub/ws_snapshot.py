@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
 import time
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -301,8 +302,10 @@ def build_copilot_snapshot(hass: HomeAssistant, hub: Any) -> dict[str, Any]:
             }
         try:
             hub._snapshot_cf_cache = (cache_key, cashflow_by_range)
-        except AttributeError:
-            pass
+        except AttributeError as _exc:
+            logging.getLogger(__name__).debug(
+                "Ignored exception in ws_snapshot.py: %s", _exc
+            )
     analytics_payload["cashflow_by_range"] = cashflow_by_range
     manual_accounts = [
         {**acc, "iban": mask_iban(acc.get("iban")) if acc.get("iban") else ""}
