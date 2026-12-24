@@ -183,3 +183,42 @@ async def test_config_flow_import_missing_params(mock_hass):
     result = await flow.async_step_import({"username": "user"})
     assert result["type"] == "abort"
     assert result["reason"] == "missing_parameters"
+
+
+def test_options_flow_disables_automatic_reload() -> None:
+    """FinTSOptionsFlowHandler must disable automatic_reload because __init__.py registers an update listener."""
+    assert getattr(FinTSOptionsFlowHandler, "automatic_reload", False) is False
+
+
+def test_hub_options_schema_filters_stale_included_ids_and_empty_ai_entity() -> None:
+    """build_hub_options_schema must drop stale/self entry IDs and skip empty EntitySelector default."""
+    from types import SimpleNamespace
+
+    from custom_components.finance_hub import options_flow_schemas as ofs
+    from custom_components.finance_hub.const import CONF_AI_ENTITY_ID
+    from custom_components.finance_hub.hub_coordinator import (
+        CONF_INCLUDED_FINTS_ENTRIES,
+    )
+
+    recorded_defaults: dict[str, object] = {}
+
+    def _capture_optional(key: str, *args: object, **kwargs: object) -> str:
+        if "default" in kwargs:
+            recorded_defaults[key] = kwargs["default"]
+        return key
+
+    fints_entries = [SimpleNamespace(entry_id="bank_1", title="ING")]
+    with patch.object(ofs.vol, "Optional", side_effect=_capture_optional):
+        ofs.build_hub_options_schema(
+            {
+                CONF_INCLUDED_FINTS_ENTRIES: ["bank_1", "hub_self_id"],
+                CONF_AI_ENTITY_ID: "",
+            },
+            fints_entries=fints_entries,
+            tr_entries=[],
+            t212_entries=[],
+            include_paper=False,
+            hub_coord=None,
+        )
+    assert recorded_defaults[CONF_INCLUDED_FINTS_ENTRIES] == ["bank_1"]
+    assert CONF_AI_ENTITY_ID not in recorded_defaults

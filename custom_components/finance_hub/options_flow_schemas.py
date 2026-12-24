@@ -88,10 +88,12 @@ def build_hub_options_schema(
         )
         for e in fints_entries
     ]
-    default_included = opts.get(
-        CONF_INCLUDED_FINTS_ENTRIES,
-        [e.entry_id for e in fints_entries],
-    )
+    valid_ids = {e.entry_id for e in fints_entries}
+    raw_included = opts.get(CONF_INCLUDED_FINTS_ENTRIES)
+    if isinstance(raw_included, list):
+        default_included = [eid for eid in raw_included if eid in valid_ids]
+    else:
+        default_included = [e.entry_id for e in fints_entries]
     if fints_options:
         schema_dict[
             vol.Optional(CONF_INCLUDED_FINTS_ENTRIES, default=default_included)
@@ -227,9 +229,15 @@ def build_hub_options_schema(
     schema_dict[
         vol.Optional(CONF_AI_ENABLED, default=bool(opts.get(CONF_AI_ENABLED, False)))
     ] = bool
-    schema_dict[
-        vol.Optional(CONF_AI_ENTITY_ID, default=str(opts.get(CONF_AI_ENTITY_ID) or ""))
-    ] = EntitySelector(EntitySelectorConfig(domain=["conversation", "ai_task"]))
+    ai_entity_id = str(opts.get(CONF_AI_ENTITY_ID) or "").strip()
+    ai_entity_key = (
+        vol.Optional(CONF_AI_ENTITY_ID, default=ai_entity_id)
+        if ai_entity_id
+        else vol.Optional(CONF_AI_ENTITY_ID)
+    )
+    schema_dict[ai_entity_key] = EntitySelector(
+        EntitySelectorConfig(domain=["conversation", "ai_task"])
+    )
     for key in (
         CONF_AI_DOC_MATCHING,
         CONF_AI_FORECAST,

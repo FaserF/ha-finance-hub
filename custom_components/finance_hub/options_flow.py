@@ -76,6 +76,10 @@ _LOGGER = logging.getLogger(__name__)
 class FinTSOptionsFlowHandler(BaseOptionsFlow):
     """Handle options for FinTS Banking."""
 
+    # __init__.py registers entry.add_update_listener (to skip background TR token reloads);
+    # HA 2026.12 forbids combining update listeners with OptionsFlowWithReload.automatic_reload=True.
+    automatic_reload = False
+
     def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
         """Initialize options flow."""
         super().__init__()
@@ -308,6 +312,7 @@ class FinTSOptionsFlowHandler(BaseOptionsFlow):
             e
             for e in self.hass.config_entries.async_entries(DOMAIN)
             if e.disabled_by is None
+            and e.entry_id != self._config_entry.entry_id
             and e.data.get(CONF_CONNECTION_TYPE) != "hub"
             and (include_paper or not is_paper_trading_entry(e))
         ]
