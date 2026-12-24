@@ -30,5 +30,5 @@
     "websockets==17.4",
     "faserf-ha-templates@https://github.com/FaserF/repo-template/releases/download/v8.10.0/faserf_ha_templates-8.10.0-py3-none-any.whl"
   ],
-  "version": "2.2.1"
+  "version": "2.2.2-dev0"
 }
