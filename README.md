@@ -28,9 +28,9 @@ Unified Home Assistant Finance & Banking Hub (FinTS 3.0, PayPal & Klarna via PSD
 <!-- readme:header-end -->
 
 <!-- readme:docs-start -->
-## 📖 Website, Live Demo & Documentation
+## 📖 Documentation & Guides
 
-> Explore the website & interactive documentation at **[https://faserf.github.io/ha-finance-hub/](https://faserf.github.io/ha-finance-hub/)** — featuring full-text search, dark/light mode, configuration guides, and FAQ.
+> Browse the interactive documentation UI at **[https://faserf.github.io/ha-finance-hub/](https://faserf.github.io/ha-finance-hub/)** — featuring full-text search, dark/light mode, configuration guides, and FAQ.
 
 [🛡️ Security](https://faserf.github.io/ha-finance-hub/security/) · [📄 Mcp](https://faserf.github.io/ha-finance-hub/mcp/)
 <!-- readme:docs-end -->
@@ -39,7 +39,7 @@ Unified Home Assistant Finance & Banking Hub (FinTS 3.0, PayPal & Klarna via PSD
 
 ## 🏗️ Architecture Overview
 
-Unified Home Assistant Finance & Banking Hub (FinTS 3.0, PayPal & Klarna via PSD2/Open Banking, Trade Republic, Trading 212, Alpaca Markets, Finanzfluss Copilot) with dynamic deduplication & Finance Copilot UI (`v2.1.0`)
+Unified Home Assistant Finance & Banking Hub (FinTS 3.0, PayPal & Klarna via PSD2/Open Banking, Trade Republic, Trading 212, Alpaca Markets, Finanzfluss Copilot) with dynamic deduplication & Finance Copilot UI (`v2.2.2-dev0`)
 
 - **Type:** `ha-integration`
 - **Repository:** `https://github.com/FaserF/ha-finance-hub`
@@ -104,7 +104,7 @@ Unified Home Assistant Finance & Banking Hub (FinTS 3.0, PayPal & Klarna via PSD
 
 ## 🔌 Services & Endpoints
 
-**Home Assistant Services:** `finance_hub.alpaca_cancel_order`, `finance_hub.alpaca_close_position`, `finance_hub.alpaca_place_order`, `finance_hub.get_holdings`, `finance_hub.get_statements`, `finance_hub.get_status_protocol`, `finance_hub.get_transactions`, `finance_hub.import_transactions`, `finance_hub.ingest_receipt`, `finance_hub.recompute_auto_budgets`, `finance_hub.review_quarantine`, `finance_hub.set_asset_override`, `finance_hub.set_budget`, `finance_hub.set_category_rule`, `finance_hub.set_exclusion`, `finance_hub.sync`, `finance_hub.trading212_cancel_all_orders`, `finance_hub.trading212_cancel_order`, `finance_hub.trading212_get_dividends`, `finance_hub.trading212_get_orders`, `finance_hub.trading212_place_limit_order`, `finance_hub.trading212_place_market_order`, `finance_hub.upsert_manual_account`, `finance_hub.yahoo_get_historical_data`, `finance_hub.yahoo_get_market_overview`, `finance_hub.yahoo_get_quote`, `finance_hub.yahoo_search_ticker`
+**Home Assistant Services:** `finance_hub.alpaca_cancel_order`, `finance_hub.alpaca_close_position`, `finance_hub.alpaca_place_order`, `finance_hub.generate_ai_insights`, `finance_hub.get_holdings`, `finance_hub.get_statements`, `finance_hub.get_status_protocol`, `finance_hub.get_transactions`, `finance_hub.import_transactions`, `finance_hub.ingest_receipt`, `finance_hub.recompute_auto_budgets`, `finance_hub.review_quarantine`, `finance_hub.set_asset_override`, `finance_hub.set_budget`, `finance_hub.set_category_rule`, `finance_hub.set_exclusion`, `finance_hub.sync`, `finance_hub.sync_paperless`, `finance_hub.trading212_cancel_all_orders`, `finance_hub.trading212_cancel_order`, `finance_hub.trading212_get_dividends`, `finance_hub.trading212_get_orders`, `finance_hub.trading212_place_limit_order`, `finance_hub.trading212_place_market_order`, `finance_hub.upsert_manual_account`, `finance_hub.yahoo_get_historical_data`, `finance_hub.yahoo_get_market_overview`, `finance_hub.yahoo_get_quote`, `finance_hub.yahoo_search_ticker`
 
 ## 🔗 Automatic FaserF Ecosystem Connectors
 
