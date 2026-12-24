@@ -1,6 +1,6 @@
 [project]
 name = "ha-finance-hub"
-version = "1.0.0"
+version = "2.2.1"
 description = "Home Assistant integration for FinTS / HBCI online banking."
 authors = [
     {name = "FaserF", email = "github@fabiseitz.de"}
