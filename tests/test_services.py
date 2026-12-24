@@ -158,7 +158,12 @@ async def test_sync_paperless_and_ai_insights_registered_and_documented(
     assert f"{DOMAIN}.{SERVICE_SYNC_PAPERLESS}" in handlers
     assert f"{DOMAIN}.{SERVICE_GENERATE_AI_INSIGHTS}" in handlers
 
-    services_yaml = Path(__file__).resolve().parents[1] / "custom_components" / "finance_hub" / "services.yaml"
+    services_yaml = (
+        Path(__file__).resolve().parents[1]
+        / "custom_components"
+        / "finance_hub"
+        / "services.yaml"
+    )
     parsed = yaml.safe_load(services_yaml.read_text(encoding="utf-8"))
     assert SERVICE_SYNC_PAPERLESS in parsed
     assert "paperless_url" in parsed[SERVICE_SYNC_PAPERLESS]["fields"]
