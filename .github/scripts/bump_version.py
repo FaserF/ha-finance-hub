@@ -1,3 +1,4 @@
+import logging
 import re
 import subprocess
 import sys
@@ -68,8 +69,10 @@ def bump_version(current, bump_type, release_status, all_tags=None):
                     s_major, s_minor, s_patch, _, _ = parse_version(t)
                     latest_stable = (s_major, s_minor, s_patch)
                     break
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _exc:  # noqa: BLE001
+            logging.getLogger(__name__).debug(
+                "Ignored exception in bump_version.py: %s", _exc
+            )
 
     # Calculate Target Stable Core
     if bump_type == "major":

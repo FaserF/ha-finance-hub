@@ -36,8 +36,8 @@ def main():
     for path in ["custom_components/openwrt/manifest.json", "pyproject.toml"]:
         try:
             run_cmd(["git", "checkout", "--", path])
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _exc:  # noqa: BLE001
+            logging.getLogger(__name__).debug("Failed to revert %s: %s", path, _exc)
 
     print(f"Calculated Version: {version}")
     tag = f"v{version}"
@@ -156,8 +156,8 @@ def main():
         if changelog_from:
             diff_cmd.append(changelog_from)
         changed_files = run_cmd(diff_cmd).splitlines()
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _exc:  # noqa: BLE001
+        logging.getLogger(__name__).debug("Failed to collect changed files: %s", _exc)
 
     changed_files = [f.strip() for f in changed_files if f.strip()]
     total_files = len(changed_files)
@@ -194,8 +194,8 @@ def main():
                 re.MULTILINE,
             )
         )
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _exc:  # noqa: BLE001
+        logging.getLogger(__name__).debug("Failed to count breaking changes: %s", _exc)
 
     # Determine risk severity
     severity = "Low"
