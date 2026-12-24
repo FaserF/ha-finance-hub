@@ -290,10 +290,10 @@ export function renderOverviewView(ctx: PanelViewContext): TemplateResult {
         </div>
         ${renderDonutChart(
           [
-            { label: tr(lang, "etfs_lbl"), value: etfsVal, color: "#6366f1" },
-            { label: tr(lang, "stocks_lbl"), value: stocksVal, color: "#10b981" },
-            { label: tr(lang, "crypto_lbl"), value: cryptoVal, color: "#f59e0b" },
-            { label: tr(lang, "cash_lbl"), value: cashVal, color: "#06b6d4" },
+            { label: tr(lang, "etfs_lbl"), value: etfsVal, color: "var(--accent, var(--faserf-accent))" },
+            { label: tr(lang, "stocks_lbl"), value: stocksVal, color: "var(--ok, var(--faserf-ok))" },
+            { label: tr(lang, "crypto_lbl"), value: cryptoVal, color: "var(--warn, var(--faserf-warn))" },
+            { label: tr(lang, "cash_lbl"), value: cashVal, color: "var(--info, var(--faserf-info))" },
           ],
           isFiltered ? tr(lang, "filtered_lbl") : tr(lang, "total_lbl"),
           fmtEur(netWorthVal, 0, locale),

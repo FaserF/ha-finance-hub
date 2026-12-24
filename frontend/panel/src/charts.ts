@@ -195,8 +195,8 @@ export function renderNetWorthChart(
             `,
           )}
           ${series.net_worth ? svg`<path d=${nwArea} fill="url(#fhGrad)" /><path d=${nwLine} fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />` : ""}
-          ${series.depot ? svg`<path d=${depLine} fill="none" stroke="#10b981" stroke-width="2" stroke-dasharray="${series.net_worth ? "5 3" : "none"}" stroke-linejoin="round" />` : ""}
-          ${series.cash ? svg`<path d=${cashLine} fill="none" stroke="#06b6d4" stroke-width="2" stroke-dasharray="${series.net_worth ? "3 3" : "none"}" stroke-linejoin="round" />` : ""}
+          ${series.depot ? svg`<path d=${depLine} fill="none" stroke="var(--ok, var(--faserf-ok))" stroke-width="2" stroke-dasharray="${series.net_worth ? "5 3" : "none"}" stroke-linejoin="round" />` : ""}
+          ${series.cash ? svg`<path d=${cashLine} fill="none" stroke="var(--info, var(--faserf-info))" stroke-width="2" stroke-dasharray="${series.net_worth ? "3 3" : "none"}" stroke-linejoin="round" />` : ""}
           <line x1="${active.x}" y1="${padY}" x2="${active.x}" y2="${h - padY}" stroke="var(--accent)" stroke-opacity="0.42" stroke-dasharray="3 3" />
           <circle cx="${active.x}" cy="${active.y}" r="8" fill="var(--accent)" fill-opacity="0.16" />
           <circle cx="${active.x}" cy="${active.y}" r="4.5" fill="var(--accent)" stroke="var(--surface)" stroke-width="2" />

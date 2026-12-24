@@ -80,7 +80,7 @@ export function renderMoneyManagerView(ctx: PanelViewContext): TemplateResult {
     }
   }
   const dayKeys = Object.keys(byDay).sort((a, b) => b.localeCompare(a));
-  const palette = ["#ef4444", "#f97316", "#eab308", "#22c55e", "#06b6d4", "#6366f1", "#a855f7", "#64748b"];
+  const palette = ["var(--err)", "var(--warn)", "var(--accent)", "var(--ok)", "var(--info)", "var(--faserf-accent-300, var(--accent))", "var(--muted)", "var(--text)"];
   const catEntries = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
   const donutSegs = catEntries.slice(0, 7).map(([label, value], i) => ({ label, value, color: palette[i % palette.length] }));
   const budgets = snap.budgets ?? snap.analytics?.budget_buckets ?? {};

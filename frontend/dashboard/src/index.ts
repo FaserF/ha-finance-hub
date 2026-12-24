@@ -7,13 +7,13 @@ const fmtEur = (n: number): string =>
 
 const sharedCardCss = css`
   :host {
-    --fh-accent: var(--primary-color, #6366f1);
-    --fh-pos: #10b981;
-    --fh-neg: #ef4444;
-    --fh-warn: #f59e0b;
-    --fh-cyan: #06b6d4;
-    --fh-muted: var(--secondary-text-color, #94a3b8);
-    --fh-border: var(--divider-color, rgba(148, 163, 184, 0.16));
+    --fh-accent: var(--accent, var(--primary-color));
+    --fh-pos: var(--ok, var(--success-color));
+    --fh-neg: var(--err, var(--error-color));
+    --fh-warn: var(--warn, var(--warning-color));
+    --fh-cyan: var(--info, var(--accent));
+    --fh-muted: var(--muted, var(--secondary-text-color));
+    --fh-border: var(--border, var(--divider-color));
   }
   ha-card { padding: 16px; display: block; border-radius: 16px; }
   .hdr { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -21,15 +21,23 @@ const sharedCardCss = css`
   .link-pill {
     display: inline-flex; align-items: center; gap: 4px;
     padding: 3px 10px; border-radius: 999px; font-size: 0.76rem; font-weight: 600;
-    background: rgba(99, 102, 241, 0.14); color: var(--fh-accent); text-decoration: none;
+    background: color-mix(in srgb, var(--fh-accent) 14%, transparent); color: var(--fh-accent); text-decoration: none;
   }
   .k { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fh-muted); font-weight: 600; }
   .v { font-weight: 700; font-size: 1rem; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .hdr-gap { margin-bottom: 6px; }
+  .pos { color: var(--fh-pos); font-variant-numeric: tabular-nums; }
+  .neg { color: var(--fh-neg); font-variant-numeric: tabular-nums; }
+  .seg-depot { background: var(--fh-accent); }
+  .seg-stocks { background: var(--fh-pos); }
+  .seg-crypto { background: var(--fh-warn); }
+  .seg-cash { background: var(--fh-cyan); }
+  .nw-bar { display: flex; height: 6px; border-radius: 999px; overflow: hidden; background: var(--secondary-background-color); margin-bottom: 10px; }
 `;
 
 const prismIcon = () => svg`<svg width="18" height="18" viewBox="0 0 32 32" fill="none">
   <defs><linearGradient id="fhCardPrism" x1="4" y1="4" x2="28" y2="28" gradientUnits="userSpaceOnUse">
-    <stop offset="0%" stop-color="#818cf8"/><stop offset="50%" stop-color="#22d3ee"/><stop offset="100%" stop-color="#34d399"/>
+    <stop offset="0%" stop-color="var(--accent, var(--primary-color))"/><stop offset="50%" stop-color="var(--info, var(--accent))"/><stop offset="100%" stop-color="var(--ok, var(--success-color))"/>
   </linearGradient></defs>
   <polygon points="16,2 29,16 16,30 3,16" fill="url(#fhCardPrism)" fill-opacity="0.25" stroke="url(#fhCardPrism)" stroke-width="2.2"/>
   <polyline points="10,20 14,15 17,18 22,11" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -74,9 +82,9 @@ export class FinTSNetWorthCard extends LitElement {
           <a class="link-pill" href=${href}>Open Copilot →</a>
         </div>
         <div class="hero">${fmtEur(nw)}</div>
-        <div style="display:flex;height:6px;border-radius:999px;overflow:hidden;background:var(--secondary-background-color);margin-bottom:10px;">
-          <div style="width:${((depot / tot) * 100).toFixed(1)}%;background:#6366f1;"></div>
-          <div style="width:${((cash / tot) * 100).toFixed(1)}%;background:#06b6d4;"></div>
+        <div class="nw-bar">
+          <div class="seg-depot" style="width:${((depot / tot) * 100).toFixed(1)}%"></div>
+          <div class="seg-cash" style="width:${((cash / tot) * 100).toFixed(1)}%"></div>
         </div>
         <div class="grid">
           <div class="box"><div class="k">Depot (${Math.round((depot / tot) * 100)}%)</div><div class="v">${fmtEur(depot)}</div></div>
@@ -121,16 +129,16 @@ export class FinTSAllocationCard extends LitElement {
           <a class="link-pill" href="/finance-hub?tab=portfolio">X-Ray →</a>
         </div>
         <div class="bar">
-          <div style="width:${(etfs / tot) * 100}%;background:#6366f1;"></div>
-          <div style="width:${(stocks / tot) * 100}%;background:#10b981;"></div>
-          <div style="width:${(crypto / tot) * 100}%;background:#f59e0b;"></div>
-          <div style="width:${(cash / tot) * 100}%;background:#06b6d4;"></div>
+          <div class="seg-depot" style="width:${(etfs / tot) * 100}%"></div>
+          <div class="seg-stocks" style="width:${(stocks / tot) * 100}%"></div>
+          <div class="seg-crypto" style="width:${(crypto / tot) * 100}%"></div>
+          <div class="seg-cash" style="width:${(cash / tot) * 100}%"></div>
         </div>
         <div class="legend">
-          <span><span class="dot" style="background:#6366f1"></span>ETFs ${Math.round((etfs / tot) * 100)}%</span>
-          <span><span class="dot" style="background:#10b981"></span>Stocks ${Math.round((stocks / tot) * 100)}%</span>
-          <span><span class="dot" style="background:#f59e0b"></span>Crypto ${Math.round((crypto / tot) * 100)}%</span>
-          <span><span class="dot" style="background:#06b6d4"></span>Cash ${Math.round((cash / tot) * 100)}%</span>
+          <span><span class="dot seg-depot"></span>ETFs ${Math.round((etfs / tot) * 100)}%</span>
+          <span><span class="dot seg-stocks"></span>Stocks ${Math.round((stocks / tot) * 100)}%</span>
+          <span><span class="dot seg-crypto"></span>Crypto ${Math.round((crypto / tot) * 100)}%</span>
+          <span><span class="dot seg-cash"></span>Cash ${Math.round((cash / tot) * 100)}%</span>
         </div>
       </ha-card>
     `;
@@ -160,12 +168,12 @@ export class FinTSCashflowCard extends LitElement {
   protected render() {
     return html`
       <ha-card>
-        <div class="hdr" style="margin-bottom:6px;">
+        <div class="hdr hdr-gap">
           <span class="title-wrap">${prismIcon()} Cashflow (30d)</span>
           <a class="link-pill" href="/finance-hub?tab=cashflow">Budgets →</a>
         </div>
-        <div class="row"><span>Income</span><b style="color:var(--fh-pos);">${fmtEur(this._num("_monthly_income") || this._num("_income_30d"))}</b></div>
-        <div class="row"><span>Expenses</span><b style="color:var(--fh-neg);">${fmtEur(this._num("_monthly_expenses") || this._num("_expenses_30d"))}</b></div>
+        <div class="row"><span>Income</span><b class="pos">${fmtEur(this._num("_monthly_income") || this._num("_income_30d"))}</b></div>
+        <div class="row"><span>Expenses</span><b class="neg">${fmtEur(this._num("_monthly_expenses") || this._num("_expenses_30d"))}</b></div>
         <div class="row"><span>Savings Rate</span><b>${(this._num("_savings_rate") || this._num("_savings_rate_30d")).toFixed(1)}%</b></div>
       </ha-card>
     `;
@@ -180,8 +188,8 @@ export class FinTSSyncBadge extends LitElement {
       a {
         display: inline-flex; align-items: center; gap: 6px;
         padding: 5px 12px; border-radius: 999px;
-        background: linear-gradient(135deg, #6366f1, #06b6d4);
-        color: #fff; font-size: 0.8rem; font-weight: 600; text-decoration: none;
+        background: linear-gradient(135deg, var(--fh-accent), var(--fh-cyan));
+        color: var(--text-primary-color, var(--card-background-color)); font-size: 0.8rem; font-weight: 600; text-decoration: none;
       }
     `,
   ];

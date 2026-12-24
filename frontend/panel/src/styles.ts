@@ -21,7 +21,13 @@ export const panelStyles = [
   haConfigStyles,
   css`
   :host {
-    --cyan: #06b6d4;
+    --cyan: var(--info, var(--faserf-info));
+    --fh-chart-1: var(--accent, var(--faserf-accent));
+    --fh-chart-2: var(--ok, var(--faserf-ok));
+    --fh-chart-3: var(--info, var(--faserf-info));
+    --fh-chart-4: var(--warn, var(--faserf-warn));
+    --fh-chart-5: var(--err, var(--faserf-err));
+    --fh-chart-6: var(--muted, var(--faserf-text-muted));
   }
 
   /* Universal overflow-proof mobile header + dock clearance */
@@ -121,9 +127,9 @@ export const panelStyles = [
   }
   button:hover:not(:disabled) { border-color: var(--accent); }
   button:disabled { opacity: 0.52; cursor: not-allowed; }
-  button.primary { background: var(--accent); color: var(--accent-fg, #fff); border-color: transparent; font-weight: 600; }
+  button.primary { background: var(--accent); color: var(--accent-fg, var(--surface)); border-color: transparent; font-weight: 600; }
   button.sm { padding: 5px 10px; font-size: 0.76rem; border-radius: 8px; }
-  button.sm.active { background: var(--accent); color: var(--accent-fg, #fff); border-color: transparent; font-weight: 600; }
+  button.sm.active { background: var(--accent); color: var(--accent-fg, var(--surface)); border-color: transparent; font-weight: 600; }
 
   .card {
     background: var(--ha-ui-glass-bg);
@@ -292,7 +298,7 @@ export const panelStyles = [
     color: var(--accent); display: inline-flex; align-items: center; justify-content: center;
     font-size: 0.7rem; font-weight: 700; overflow: hidden; border: 1px solid var(--border);
   }
-  .asset-logo-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; background: #fff; }
+  .asset-logo-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; background: var(--surface); }
   .clickable-row { cursor: pointer; border-radius: 8px; }
   .clickable-row:hover { background: var(--surface-2); }
   .ha-desktop-action { display: none !important; }

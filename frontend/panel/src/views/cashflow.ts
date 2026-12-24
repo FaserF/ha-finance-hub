@@ -44,7 +44,7 @@ export function renderCashflowView(ctx: PanelViewContext): TemplateResult {
   } else {
     catEntriesMap = a?.by_category ?? {};
   }
-  const palette = ["#ef4444", "#f97316", "#eab308", "#22c55e", "#06b6d4", "#6366f1", "#a855f7", "#64748b"];
+  const palette = ["var(--err)", "var(--warn)", "var(--accent)", "var(--ok)", "var(--info)", "var(--faserf-accent-300, var(--accent))", "var(--muted)", "var(--text)"];
   const catEntries = Object.entries(catEntriesMap).sort((x, y) => y[1] - x[1]);
   const catTotal = catEntries.reduce((s, [, v]) => s + Number(v || 0), 0);
   const top7 = catEntries.slice(0, 7);

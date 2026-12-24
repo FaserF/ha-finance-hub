@@ -229,7 +229,7 @@ function renderConnectionsSection(ctx: PanelViewContext): TemplateResult {
                       <button type="button" class="primary sm" ?disabled=${ctx.busy} @click=${() => ctx.loadTrQr(Boolean(ctx.trQrCode))}>${ctx.trQrCode ? tr(lang, "tr_qr_refresh") : tr(lang, "tr_qr_load")}</button>
                     </div>
                     ${ctx.trQrCode
-                      ? html`<img src=${ctx.trQrCode} alt="Trade Republic QR" style="width:188px;height:188px;border-radius:12px;background:#fff;padding:8px;" />`
+                      ? html`<img src=${ctx.trQrCode} alt="Trade Republic QR" style="width:188px;height:188px;border-radius:12px;background:var(--surface);padding:8px;" />`
                       : nothing}
                     ${ctx.trQrMsg ? html`<div class="sub">${ctx.trQrMsg}</div>` : nothing}
                   </div>
