@@ -54,7 +54,11 @@ def register_banking_tools(core: Any, hass: HomeAssistant) -> None:
                 continue
             if e_date and ds > e_date:
                 continue
-            if iban and iban not in str(tx.get("iban") or tx.get("account_id") or "").lower():
+            if (
+                iban
+                and iban
+                not in str(tx.get("iban") or tx.get("account_id") or "").lower()
+            ):
                 continue
             if cat and cat != str(tx.get("category") or "").lower():
                 continue
@@ -95,7 +99,11 @@ def register_banking_tools(core: Any, hass: HomeAssistant) -> None:
         hub = _hub(hass)
         if hub is None or not getattr(hub, "data", None):
             return {"error": "hub_not_ready"}
-        rec = (hub.data.get("analytics") or {}).get("recurring") or hub.data.get("recurring") or []
+        rec = (
+            (hub.data.get("analytics") or {}).get("recurring")
+            or hub.data.get("recurring")
+            or []
+        )
         return {"recurring": rec}
 
     @core.tool(
@@ -146,5 +154,7 @@ def register_banking_tools(core: Any, hass: HomeAssistant) -> None:
         category="banking",
     )
     async def _upsert_account(args: dict[str, Any]) -> dict[str, Any]:
-        await hass.services.async_call(DOMAIN, SERVICE_UPSERT_MANUAL_ACCOUNT, dict(args), blocking=True)
+        await hass.services.async_call(
+            DOMAIN, SERVICE_UPSERT_MANUAL_ACCOUNT, dict(args), blocking=True
+        )
         return {"ok": True, "account_id": args["account_id"]}

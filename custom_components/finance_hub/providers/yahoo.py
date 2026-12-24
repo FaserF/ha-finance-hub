@@ -46,6 +46,7 @@ async def _yahoo_get_json(
             _LOGGER.debug("Yahoo request failed for %s: %s", url, err)
     return None
 
+
 _RANGE_INTERVALS = {
     "1d": ("1d", "15m"),
     "5d": ("5d", "1h"),
@@ -157,10 +158,7 @@ async def async_fetch_yahoo_daily_history(
             if not isinstance(item, dict) or not item.get("symbol"):
                 continue
             sym = str(item["symbol"])
-            if any(
-                sym.endswith(sfx)
-                for sfx in (".DE", ".F", ".AS", ".PA", ".MI")
-            ):
+            if any(sym.endswith(sfx) for sfx in (".DE", ".F", ".AS", ".PA", ".MI")):
                 best = item
                 break
             if best is None:
@@ -353,12 +351,22 @@ async def async_fetch_yahoo_historical(
             continue
         bars.append(
             {
-                "date": datetime.fromtimestamp(int(ts), tz=UTC).isoformat().replace("+00:00", "Z"),
-                "open": round(float(opens[idx]), 4) if idx < len(opens) and opens[idx] is not None else None,
-                "high": round(float(highs[idx]), 4) if idx < len(highs) and highs[idx] is not None else None,
-                "low": round(float(lows[idx]), 4) if idx < len(lows) and lows[idx] is not None else None,
+                "date": datetime.fromtimestamp(int(ts), tz=UTC)
+                .isoformat()
+                .replace("+00:00", "Z"),
+                "open": round(float(opens[idx]), 4)
+                if idx < len(opens) and opens[idx] is not None
+                else None,
+                "high": round(float(highs[idx]), 4)
+                if idx < len(highs) and highs[idx] is not None
+                else None,
+                "low": round(float(lows[idx]), 4)
+                if idx < len(lows) and lows[idx] is not None
+                else None,
                 "close": round(float(cl), 4),
-                "volume": int(volumes[idx]) if idx < len(volumes) and volumes[idx] is not None else None,
+                "volume": int(volumes[idx])
+                if idx < len(volumes) and volumes[idx] is not None
+                else None,
             }
         )
     return {
@@ -378,7 +386,11 @@ async def async_fetch_yahoo_market_overview(
     """Fetch quote snapshots concurrently for indices, ETFs, FX, commodities, and crypto."""
     import asyncio
 
-    targets = [str(s).strip() for s in (symbols or DEFAULT_MARKET_OVERVIEW_SYMBOLS) if str(s).strip()]
+    targets = [
+        str(s).strip()
+        for s in (symbols or DEFAULT_MARKET_OVERVIEW_SYMBOLS)
+        if str(s).strip()
+    ]
     sem = asyncio.Semaphore(4)
 
     async def _one(sym: str) -> tuple[str, dict[str, Any] | None]:

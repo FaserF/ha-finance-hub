@@ -94,11 +94,16 @@ def make_ha_mcp_view(
         name = f"api:{domain}:mcp"
         requires_auth = False
 
-        def _guard(self, request: web.Request) -> tuple[HaMcpConfig | None, web.Response | None]:
+        def _guard(
+            self, request: web.Request
+        ) -> tuple[HaMcpConfig | None, web.Response | None]:
             cfg = config_provider()
             if not cfg.enabled:
                 return None, web.json_response(
-                    {"error": "mcp_disabled", "message": "MCP server is disabled (opt-in)."},
+                    {
+                        "error": "mcp_disabled",
+                        "message": "MCP server is disabled (opt-in).",
+                    },
                     status=404,
                 )
             provided = extract_token(request.headers, request.query)
@@ -125,7 +130,10 @@ def make_ha_mcp_view(
                     {
                         "jsonrpc": "2.0",
                         "id": None,
-                        "error": {"code": -32700, "message": "Parse error: invalid JSON"},
+                        "error": {
+                            "code": -32700,
+                            "message": "Parse error: invalid JSON",
+                        },
                     },
                     status=400,
                 )

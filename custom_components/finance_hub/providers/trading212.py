@@ -130,7 +130,9 @@ class Trading212Client:
             "currency": "EUR",
         }
 
-    def _guard_demo_or_confirmed(self, confirm_live: bool, action: str = "order action") -> None:
+    def _guard_demo_or_confirmed(
+        self, confirm_live: bool, action: str = "order action"
+    ) -> None:
         if self.env == "live" and not confirm_live:
             raise HomeAssistantError(
                 f"Trading 212 {action} on live accounts requires confirm_live=true."
@@ -144,8 +146,14 @@ class Trading212Client:
     async def get_dividends(self, limit: int = 50) -> dict[str, Any]:
         """Fetch historical dividends paid into the Trading 212 account."""
         safe_limit = max(1, min(int(limit), 50))
-        data = await self._request("GET", f"/api/v0/history/dividends?limit={safe_limit}")
-        return data if isinstance(data, dict) else {"items": data if isinstance(data, list) else []}
+        data = await self._request(
+            "GET", f"/api/v0/history/dividends?limit={safe_limit}"
+        )
+        return (
+            data
+            if isinstance(data, dict)
+            else {"items": data if isinstance(data, list) else []}
+        )
 
     async def place_market_order(
         self,
@@ -183,8 +191,12 @@ class Trading212Client:
         if not clean_ticker:
             raise HomeAssistantError("Trading 212 ticker is required.")
         if float(quantity) == 0.0 or float(limit_price) <= 0.0:
-            raise HomeAssistantError("Trading 212 quantity must be non-zero and limit_price > 0.")
-        validity = time_validity if time_validity in ("DAY", "GOOD_TILL_CANCEL") else "DAY"
+            raise HomeAssistantError(
+                "Trading 212 quantity must be non-zero and limit_price > 0."
+            )
+        validity = (
+            time_validity if time_validity in ("DAY", "GOOD_TILL_CANCEL") else "DAY"
+        )
         res = await self._request(
             "POST",
             "/api/v0/equity/orders/limit",

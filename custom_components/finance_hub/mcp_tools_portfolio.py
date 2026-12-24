@@ -59,7 +59,13 @@ def register_portfolio_tools(core: Any, hass: HomeAssistant) -> None:
     @core.tool(
         "finance_get_portfolio_holdings",
         "List all depot positions across FinTS, Trade Republic, Trading 212, Alpaca, and Finanzfluss.",
-        {"type": "object", "properties": {"asset_class": {"type": "string"}, "limit": {"type": "integer", "default": 200}}},
+        {
+            "type": "object",
+            "properties": {
+                "asset_class": {"type": "string"},
+                "limit": {"type": "integer", "default": 200},
+            },
+        },
         read_only=True,
         category="portfolio",
     )
@@ -71,7 +77,11 @@ def register_portfolio_tools(core: Any, hass: HomeAssistant) -> None:
         positions = list(p.get("positions") or data.get("positions") or [])
         cls_filter = str(args.get("asset_class") or "").strip().lower()
         if cls_filter:
-            positions = [pos for pos in positions if str(pos.get("asset_class") or "").lower() == cls_filter]
+            positions = [
+                pos
+                for pos in positions
+                if str(pos.get("asset_class") or "").lower() == cls_filter
+            ]
         limit = max(1, min(int(args.get("limit") or 200), 500))
         return {"count": len(positions), "positions": positions[:limit]}
 
@@ -85,7 +95,10 @@ def register_portfolio_tools(core: Any, hass: HomeAssistant) -> None:
         data = _hub_data(hass)
         if data is None:
             return {"error": "hub_not_ready"}
-        return {"xray": data.get("xray") or {}, "portfolio_history_points": len(data.get("portfolio_history") or [])}
+        return {
+            "xray": data.get("xray") or {},
+            "portfolio_history_points": len(data.get("portfolio_history") or []),
+        }
 
     @core.tool(
         "finance_get_dividends",

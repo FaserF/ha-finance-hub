@@ -20,7 +20,9 @@ if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
 
-def _find_t212(hass: HomeAssistant, entry_id: str | None = None) -> Trading212Coordinator | None:
+def _find_t212(
+    hass: HomeAssistant, entry_id: str | None = None
+) -> Trading212Coordinator | None:
     entries = hass.data.get(DOMAIN, {})
     if entry_id and isinstance(entries.get(entry_id), Trading212Coordinator):
         return entries[entry_id]
@@ -44,7 +46,10 @@ def register_market_and_trading_tools(
         {
             "type": "object",
             "properties": {
-                "symbol": {"type": "string", "description": "Ticker, ISIN, or search term (e.g. ^GDAXI, AAPL, IWDA.AS)"},
+                "symbol": {
+                    "type": "string",
+                    "description": "Ticker, ISIN, or search term (e.g. ^GDAXI, AAPL, IWDA.AS)",
+                },
                 "range": {"type": "string", "default": "5d"},
             },
             "required": ["symbol"],
@@ -68,7 +73,10 @@ def register_market_and_trading_tools(
         "Search Yahoo Finance ticker symbols by company name, WKN, or ISIN.",
         {
             "type": "object",
-            "properties": {"query": {"type": "string"}, "limit": {"type": "integer", "default": 10}},
+            "properties": {
+                "query": {"type": "string"},
+                "limit": {"type": "integer", "default": 10},
+            },
             "required": ["query"],
         },
         read_only=True,
@@ -76,7 +84,9 @@ def register_market_and_trading_tools(
     )
     async def _search_ticker(args: dict[str, Any]) -> dict[str, Any]:
         session = async_get_clientsession(hass)
-        results = await async_search_yahoo_tickers(session, str(args["query"]), limit=int(args.get("limit") or 10))
+        results = await async_search_yahoo_tickers(
+            session, str(args["query"]), limit=int(args.get("limit") or 10)
+        )
         return {"query": args["query"], "results": results}
 
     @core.tool(
@@ -109,7 +119,10 @@ def register_market_and_trading_tools(
     @core.tool(
         "finance_get_market_overview",
         "Get market overview across DAX, S&P 500, Nasdaq, MSCI World, Gold, Bitcoin, and EUR/USD.",
-        {"type": "object", "properties": {"symbols": {"type": "array", "items": {"type": "string"}}}},
+        {
+            "type": "object",
+            "properties": {"symbols": {"type": "array", "items": {"type": "string"}}},
+        },
         read_only=True,
         category="market",
     )
@@ -144,7 +157,10 @@ def register_market_and_trading_tools(
             "type": "object",
             "properties": {
                 "ticker": {"type": "string"},
-                "quantity": {"type": "number", "description": "Positive to buy, negative to sell"},
+                "quantity": {
+                    "type": "number",
+                    "description": "Positive to buy, negative to sell",
+                },
                 "confirm_live": {"type": "boolean", "default": False},
                 "entry_id": {"type": "string"},
             },
@@ -175,7 +191,11 @@ def register_market_and_trading_tools(
                 "ticker": {"type": "string"},
                 "quantity": {"type": "number"},
                 "limit_price": {"type": "number"},
-                "time_validity": {"type": "string", "enum": ["DAY", "GOOD_TILL_CANCEL"], "default": "DAY"},
+                "time_validity": {
+                    "type": "string",
+                    "enum": ["DAY", "GOOD_TILL_CANCEL"],
+                    "default": "DAY",
+                },
                 "confirm_live": {"type": "boolean", "default": False},
                 "entry_id": {"type": "string"},
             },

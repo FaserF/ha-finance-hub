@@ -23,7 +23,9 @@ from custom_components.finance_hub.mcp_server import (
 )
 
 
-def _fake_hass(*, allow_trading: bool = False, read_only: bool = False) -> SimpleNamespace:
+def _fake_hass(
+    *, allow_trading: bool = False, read_only: bool = False
+) -> SimpleNamespace:
     hub = SimpleNamespace(
         data={
             "portfolio": {
@@ -35,8 +37,19 @@ def _fake_hass(*, allow_trading: bool = False, read_only: bool = False) -> Simpl
                 "crypto_total": 0.0,
                 "positions": [{"symbol": "IWDA.AS", "asset_class": "etf"}],
             },
-            "analytics": {"monthly_income": 4000.0, "monthly_expenses": 2200.0, "savings_rate_pct": 45.0},
-            "transactions": [{"date": "2026-12-01", "purpose": "Rent", "category": "housing", "amount": -1200.0}],
+            "analytics": {
+                "monthly_income": 4000.0,
+                "monthly_expenses": 2200.0,
+                "savings_rate_pct": 45.0,
+            },
+            "transactions": [
+                {
+                    "date": "2026-12-01",
+                    "purpose": "Rent",
+                    "category": "housing",
+                    "amount": -1200.0,
+                }
+            ],
             "accounts": [{"account_id": "g1", "balance": 15000.0}],
         },
         async_recompute=AsyncMock(),
@@ -67,7 +80,12 @@ async def test_finance_hub_mcp_tools_and_trading_guard() -> None:
 
     core = build_finance_hub_mcp_core(hass)  # type: ignore[arg-type]
     nw = await core.handle_jsonrpc(
-        {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "finance_get_net_worth"}}
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": "finance_get_net_worth"},
+        }
     )
     assert json.loads(nw["result"]["content"][0]["text"])["total_net_worth"] == 50000.0  # type: ignore[index]
 
@@ -77,7 +95,10 @@ async def test_finance_hub_mcp_tools_and_trading_guard() -> None:
             "jsonrpc": "2.0",
             "id": 2,
             "method": "tools/call",
-            "params": {"name": "finance_t212_place_market_order", "arguments": {"ticker": "AAPL_US_EQ", "quantity": 1}},
+            "params": {
+                "name": "finance_t212_place_market_order",
+                "arguments": {"ticker": "AAPL_US_EQ", "quantity": 1},
+            },
         }
     )
     assert blocked["result"]["isError"] is True  # type: ignore[index]
@@ -85,10 +106,15 @@ async def test_finance_hub_mcp_tools_and_trading_guard() -> None:
 
     # Market quote tool delegates to Yahoo provider
     with (
-        patch("custom_components.finance_hub.mcp_tools_market_trade.async_get_clientsession", return_value=object()),
+        patch(
+            "custom_components.finance_hub.mcp_tools_market_trade.async_get_clientsession",
+            return_value=object(),
+        ),
         patch(
             "custom_components.finance_hub.mcp_tools_market_trade.async_fetch_yahoo_quote_and_chart",
-            new=AsyncMock(return_value={"symbol": "^GDAXI", "price": 21000.5, "currency": "EUR"}),
+            new=AsyncMock(
+                return_value={"symbol": "^GDAXI", "price": 21000.5, "currency": "EUR"}
+            ),
         ),
     ):
         quote_res = await core.handle_jsonrpc(
@@ -96,7 +122,10 @@ async def test_finance_hub_mcp_tools_and_trading_guard() -> None:
                 "jsonrpc": "2.0",
                 "id": 3,
                 "method": "tools/call",
-                "params": {"name": "finance_get_quote", "arguments": {"symbol": "^GDAXI"}},
+                "params": {
+                    "name": "finance_get_quote",
+                    "arguments": {"symbol": "^GDAXI"},
+                },
             }
         )
         assert json.loads(quote_res["result"]["content"][0]["text"])["price"] == 21000.5  # type: ignore[index]
