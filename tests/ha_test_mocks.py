@@ -366,6 +366,7 @@ def install_homeassistant_mocks() -> None:
         "homeassistant.components.button",
         "homeassistant.components.repairs",
         "homeassistant.components.file_upload",
+        "homeassistant.components.http",
     ):
         mock_submodule(mod)
 

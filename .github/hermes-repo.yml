@@ -4,3 +4,5 @@ line_limit:
       reason: "Synced canonical HA ConfigFlow template from repo-template (547 lines)"
     - path: "custom_components/finance_hub/config_flow_helpers.py"
       reason: "Synced canonical HA ConfigFlow template from repo-template (504 lines)"
+    - path: "custom_components/finance_hub/services.yaml"
+      reason: "Single declarative Home Assistant service schema for 27 services (609 lines, cannot be split)"
