@@ -607,3 +607,68 @@ yahoo_get_market_overview:
       name: Symbols
       selector:
         object:
+
+sync_paperless:
+  name: Sync Paperless-ngx invoices
+  description: Fetch documents from Paperless-ngx, extract invoice/payroll metadata, and reconcile them with Finance Hub history.
+  fields:
+    paperless_url:
+      name: Paperless URL
+      required: true
+      selector:
+        text:
+    api_token:
+      name: Paperless API token
+      required: true
+      selector:
+        text:
+          type: password
+    document_id:
+      name: Document ID
+      selector:
+        number:
+          min: 1
+          mode: box
+    dry_run:
+      name: Dry run
+      default: false
+      selector:
+        boolean:
+    reset_links:
+      name: Reset existing Paperless links
+      default: false
+      selector:
+        boolean:
+    pending_max_age_days:
+      name: Pending max age (days)
+      selector:
+        number:
+          min: 1
+          mode: box
+
+generate_ai_insights:
+  name: Generate AI insights
+  description: Generate AI-powered financial forecasts, year-over-year summaries, and anomaly insights.
+  fields:
+    kind:
+      name: Insight kind
+      default: all
+      selector:
+        select:
+          options: [all, forecast, yoy, anomalies]
+    year:
+      name: Target year
+      selector:
+        number:
+          min: 2000
+          max: 2100
+          mode: box
+    ai_entity_id:
+      name: AI entity ID
+      selector:
+        text:
+    notify:
+      name: Send notification
+      default: false
+      selector:
+        boolean:
