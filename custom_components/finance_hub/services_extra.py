@@ -9,7 +9,7 @@ import voluptuous as vol
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
 
-from .const import DOMAIN, SERVICE_SYNC_PAPERLESS
+from .const import DOMAIN, SERVICE_GENERATE_AI_INSIGHTS, SERVICE_SYNC_PAPERLESS
 from .hub_coordinator import HUB_COORDINATOR_KEY
 from .providers.alpaca import AlpacaCoordinator
 from .providers.trading212 import Trading212Coordinator
@@ -107,7 +107,6 @@ def register_extended_services(hass: HomeAssistant) -> None:
             CONF_AI_ENTITY_ID,
             CONF_PAPERLESS_PENDING_MAX_AGE_DAYS,
             DEFAULT_PAPERLESS_PENDING_MAX_AGE_DAYS,
-            SERVICE_GENERATE_AI_INSIGHTS,
         )
         from .paperless_sync import (
             async_fetch_lookup_maps,
@@ -117,7 +116,6 @@ def register_extended_services(hass: HomeAssistant) -> None:
             resolve_document_lookups,
         )
 
-        _ = SERVICE_GENERATE_AI_INSIGHTS
         hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
         if hub is None or not hasattr(hub, "history_store"):
             raise HomeAssistantError("Finance Hub coordinator not ready")
@@ -245,7 +243,7 @@ def register_extended_services(hass: HomeAssistant) -> None:
     )
     hass.services.async_register(
         DOMAIN,
-        "generate_ai_insights",
+        SERVICE_GENERATE_AI_INSIGHTS,
         async_handle_generate_ai_insights,
         schema=vol.Schema(
             {

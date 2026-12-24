@@ -12,6 +12,7 @@ from homeassistant.exceptions import HomeAssistantError
 
 from .const import (
     DOMAIN,
+    SERVICE_GENERATE_AI_INSIGHTS,
     SERVICE_GET_HOLDINGS,
     SERVICE_GET_STATEMENTS,
     SERVICE_GET_STATUS_PROTOCOL,
@@ -330,6 +331,7 @@ async def async_unload_services(hass: HomeAssistant) -> None:
             SERVICE_SET_BUDGET,
             SERVICE_SET_ASSET_OVERRIDE,
             SERVICE_SYNC_PAPERLESS,
+            SERVICE_GENERATE_AI_INSIGHTS,
             "ingest_receipt",
             "set_exclusion",
             "review_quarantine",
