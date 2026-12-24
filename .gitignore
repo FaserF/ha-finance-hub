@@ -75,3 +75,11 @@ apply_standing_dialog.py
 # Built frontend assets (packaged on release)
 custom_components/*/static/
 node_modules/
+
+# Crash dumps & core artifacts
+core
+core.[0-9]*
+*.core
+hs_err_pid*
+replay_pid*
+*.tsbuildinfo
