@@ -445,6 +445,14 @@ def install_homeassistant_mocks() -> None:
     btn_module.ButtonEntityDescription = MockEntityDescription
     btn_module.ButtonDeviceClass = types.SimpleNamespace(UPDATE="update")
 
+    class _MockHomeAssistantView:
+        requires_auth = True
+        url = ""
+        name = ""
+
+    http_module = sys.modules["homeassistant.components.http"]
+    http_module.HomeAssistantView = _MockHomeAssistantView
+
     cfg_module = sys.modules["homeassistant.config_entries"]
     cfg_module.ConfigFlow = MockConfigFlow
     cfg_module.OptionsFlow = MockOptionsFlow
