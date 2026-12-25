@@ -12,12 +12,16 @@ from typing import Any
 
 import aiohttp
 
+_DEFUSED_ET: Any = None
+_DEFUSED_EXC: type[BaseException] = ValueError
 try:
-    from defusedxml import ElementTree as _DEFUSED_ET
-    from defusedxml.common import DefusedXmlException as _DEFUSED_EXC
+    from defusedxml import ElementTree as _defused_et
+    from defusedxml.common import DefusedXmlException as _defused_exc
 except ImportError:
-    _DEFUSED_ET = None  # type: ignore[assignment]
-    _DEFUSED_EXC = ValueError  # type: ignore[assignment,misc]
+    pass
+else:
+    _DEFUSED_ET = _defused_et
+    _DEFUSED_EXC = _defused_exc
 
 _UNSAFE_XML_RE = re.compile(r"<!\s*(?:DOCTYPE|ENTITY)\b", re.IGNORECASE)
 _XML_PARSE_ERRORS: tuple[type[BaseException], ...] = (
@@ -34,6 +38,7 @@ def _safe_xml_fromstring(xml_text: str) -> Any:
     if _DEFUSED_ET is not None:
         return _DEFUSED_ET.fromstring(xml_text)
     return _STDLIB_ET.fromstring(xml_text)  # noqa: S314 - DTD/ENTITY rejected above when defusedxml is unavailable
+
 
 from .moneymanager_coordinator import MoneyManagerCoordinator
 from .moneymanager_helpers import (

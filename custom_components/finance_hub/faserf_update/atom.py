@@ -11,12 +11,16 @@ from typing import Any
 
 from .models import ReleaseInfo
 
+_DEFUSED_ET: Any = None
+_DEFUSED_EXC: type[BaseException] = ValueError
 try:
-    from defusedxml import ElementTree as _DEFUSED_ET
-    from defusedxml.common import DefusedXmlException as _DEFUSED_EXC
+    from defusedxml import ElementTree as _defused_et
+    from defusedxml.common import DefusedXmlException as _defused_exc
 except ImportError:
-    _DEFUSED_ET = None  # type: ignore[assignment]
-    _DEFUSED_EXC = ValueError  # type: ignore[assignment,misc]
+    pass
+else:
+    _DEFUSED_ET = _defused_et
+    _DEFUSED_EXC = _defused_exc
 
 _LOGGER = logging.getLogger(__name__)
 _ATOM_NS = {"a": "http://www.w3.org/2005/Atom"}
