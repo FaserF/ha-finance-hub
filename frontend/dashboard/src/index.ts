@@ -29,24 +29,24 @@ const cardStyles = [
     ha-card {
       padding: 16px;
       border-radius: 18px;
-      background: var(--faserf-surface, var(--card-background-color, #131c2e));
-      border: 1px solid var(--faserf-border, rgba(148, 163, 184, 0.18));
-      color: var(--faserf-text, var(--primary-text-color, #f1f5f9));
+      background: var(--faserf-surface, var(--card-background-color));
+      border: 1px solid var(--faserf-border, var(--divider-color));
+      color: var(--faserf-text, var(--primary-text-color));
       font-family: var(--faserf-font-sans, system-ui, sans-serif);
     }
     .hdr { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
-    .title { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--faserf-text-muted, #94a3b8); }
+    .title { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--faserf-text-muted, var(--secondary-text-color)); }
     .hero { font-size: clamp(1.5rem, 4vw, 2.05rem); font-weight: 800; font-variant-numeric: tabular-nums; margin: 2px 0 8px; }
     .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.86rem; padding: 4px 0; }
     .bar { height: 7px; border-radius: 999px; background: var(--faserf-surface-2, rgba(255, 255, 255, 0.08)); overflow: hidden; margin-top: 3px; }
     .fill { height: 100%; border-radius: 999px; }
-    .muted { color: var(--faserf-text-muted, #94a3b8); font-size: 0.82rem; }
+    .muted { color: var(--faserf-text-muted, var(--secondary-text-color)); font-size: 0.82rem; }
     .link-pill {
       display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px; font-size: 0.76rem; font-weight: 600;
-      background: color-mix(in srgb, var(--faserf-accent, #3b82f6) 16%, transparent);
-      color: var(--faserf-accent, #60a5fa); text-decoration: none;
+      background: color-mix(in srgb, var(--faserf-accent, var(--primary-color)) 16%, transparent);
+      color: var(--faserf-accent, var(--primary-color)); text-decoration: none;
     }
-    .link-pill:focus-visible, a:focus-visible { outline: 2px solid var(--faserf-accent, #60a5fa); outline-offset: 2px; border-radius: 8px; }
+    .link-pill:focus-visible, a:focus-visible { outline: 2px solid var(--faserf-accent, var(--primary-color)); outline-offset: 2px; border-radius: 8px; }
   `,
 ];
 
@@ -99,10 +99,10 @@ export class FinanceHubAllocationCard extends FinanceHubCardBase {
     if (!this.hass) return html`<ha-card><div class="muted">—</div></ha-card>`;
     const de = isDe(this.hass);
     const parts = [
-      { label: "ETFs", val: this.findNum("_etfs_total") ?? 0, color: "var(--faserf-accent, #3b82f6)" },
-      { label: de ? "Aktien" : "Stocks", val: this.findNum("_stocks_total") ?? 0, color: "var(--faserf-ok, #10b981)" },
-      { label: de ? "Krypto" : "Crypto", val: this.findNum("_crypto_total") ?? 0, color: "var(--faserf-warn, #f59e0b)" },
-      { label: "Cash", val: this.findNum("_total_cash") ?? 0, color: "var(--faserf-info, #06b6d4)" },
+      { label: "ETFs", val: this.findNum("_etfs_total") ?? 0, color: "var(--faserf-accent, var(--primary-color))" },
+      { label: de ? "Aktien" : "Stocks", val: this.findNum("_stocks_total") ?? 0, color: "var(--faserf-ok, var(--success-color))" },
+      { label: de ? "Krypto" : "Crypto", val: this.findNum("_crypto_total") ?? 0, color: "var(--faserf-warn, var(--warning-color))" },
+      { label: "Cash", val: this.findNum("_total_cash") ?? 0, color: "var(--faserf-info, var(--info-color))" },
     ];
     const total = parts.reduce((s, p) => s + p.val, 0);
     return html`
