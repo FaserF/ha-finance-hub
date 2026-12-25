@@ -25,16 +25,6 @@ def _ws_mock(recv_items: list[str | None]) -> MagicMock:
 
 
 @pytest.mark.asyncio
-async def test_mock_phone_shortcuts() -> None:
-    client = TradeRepublicAPIClient("+49123456789", "1234")
-    await client.connect()
-    assert await client.verify_session() is True
-    data = await client.fetch_portfolio_data(interest_rate=3.0)
-    assert data["interest_rate"] == 3.0
-    assert data["card_status"] == "ACTIVE"
-
-
-@pytest.mark.asyncio
 async def test_connect_success_and_bearer_strip() -> None:
     ws = _ws_mock(["26 connected {}"])
     client = TradeRepublicAPIClient("+491700000000", "1234", '  "Bearer tok123"  ')

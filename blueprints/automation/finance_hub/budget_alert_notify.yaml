@@ -1,7 +1,7 @@
 blueprint:
-  name: "Finance Hub: Monthly Budget Threshold Alert (HA & Hermes Telegram)"
+  name: "Finance Hub: Monthly Budget Threshold Alert"
   description: >
-    Alert via Home Assistant and/or Hermes Telegram when remaining monthly budget drops below a configured threshold.
+    Send a Home Assistant notification when the remaining monthly budget drops below a configured threshold.
   domain: automation
   input:
     budget_remaining_entity:
@@ -18,14 +18,15 @@ blueprint:
           max: 10000
           step: 10
           unit_of_measurement: EUR
-    notify_ha_service:
-      name: Home Assistant Notify Service (Optional)
-      default: ""
+    notify_service:
+      name: Home Assistant Notify Service
+      default: "notify.persistent_notification"
       selector:
         text:
-    telegram_chat_id:
-      name: Hermes Telegram Chat Alias or ID (Optional)
-      default: "fabian"
+    quiet_hours_entity:
+      name: Quiet Hours Binary Sensor (Optional)
+      description: "Optional binary_sensor; skips notifications while this entity is 'on'."
+      default: ""
       selector:
         text:
 
@@ -37,28 +38,21 @@ triggers:
     below: !input threshold_eur
 
 variables:
-  notify_ha_service: !input notify_ha_service
-  telegram_chat_id: !input telegram_chat_id
+  notify_service: !input notify_service
+  quiet_hours_entity: !input quiet_hours_entity
   rem: "{{ states(trigger.entity_id) }}"
+
+conditions:
+  - condition: template
+    value_template: >
+      {{ quiet_hours_entity | length == 0 or not is_state(quiet_hours_entity, 'on') }}
 
 actions:
   - if:
       - condition: template
-        value_template: "{{ notify_ha_service | length > 0 }}"
+        value_template: "{{ notify_service | length > 0 }}"
     then:
-      - action: "{{ notify_ha_service }}"
+      - action: "{{ notify_service }}"
         data:
-          title: "⚠️ Monatsbudget unterschritten"
-          message: "Verbleibendes Monatsbudget: {{ rem }} EUR."
-  - if:
-      - condition: template
-        value_template: "{{ telegram_chat_id | string | length > 0 }}"
-    then:
-      - action: hermes_agent.notify
-        data:
-          chat_id: "{{ telegram_chat_id }}"
-          thread_id: "307357"
-          title: "⚠️ Monatsbudget unterschritten"
-          message: "Verbleibendes Monatsbudget: {{ rem }} EUR."
-          enrich: false
-          disable_notification: "{{ is_state('binary_sensor.quiet_hours_active', 'on') }}"
+          title: "Monthly budget threshold reached"
+          message: "Remaining monthly budget: {{ rem }} EUR."

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import calendar
-import math
 from collections import defaultdict
 from datetime import UTC, datetime
 from typing import Any
@@ -135,7 +134,6 @@ def _compute_smart_insights(
         "exemption_remaining": ex_rem,
         "exemption_utilization_pct": ex_util_pct,
         "estimated_tax_saved": est_tax_saved,
-        "math_e": round(math.e, 4),
     }
 
 
@@ -202,7 +200,7 @@ def compute_plus_analytics(
 
     # Benchmark comparison scaled to snapshot span
     perf = xray.get("performance") or xray.get("performance_risk") or {}
-    port_ret = float(perf.get("twror_pct") or 0.0)
+    port_ret = float(perf.get("ttwror_pct") or 0.0)
     span_days = 365
     if len(snapshots) >= 2:
         try:

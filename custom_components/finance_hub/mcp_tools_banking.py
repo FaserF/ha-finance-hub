@@ -84,9 +84,9 @@ def register_banking_tools(core: Any, hass: HomeAssistant) -> None:
         return {
             "monthly_income": a.get("monthly_income", 0),
             "monthly_expenses": a.get("monthly_expenses", 0),
-            "savings_rate_pct": a.get("savings_rate_pct", 0),
-            "categories": a.get("categories") or {},
-            "budgets": a.get("budgets") or {},
+            "monthly_savings_rate": a.get("monthly_savings_rate", 0),
+            "by_category": a.get("by_category") or {},
+            "budget_buckets": a.get("budget_buckets") or {},
         }
 
     @core.tool(
@@ -99,12 +99,14 @@ def register_banking_tools(core: Any, hass: HomeAssistant) -> None:
         hub = _hub(hass)
         if hub is None or not getattr(hub, "data", None):
             return {"error": "hub_not_ready"}
-        rec = (
-            (hub.data.get("analytics") or {}).get("recurring")
-            or hub.data.get("recurring")
-            or []
-        )
-        return {"recurring": rec}
+        a = hub.data.get("analytics") or {}
+        subs = list(a.get("subscriptions") or [])
+        rules = list(a.get("recurring_rules") or [])
+        return {
+            "subscriptions": subs,
+            "recurring_rules": rules,
+            "recurring": [*subs, *rules],
+        }
 
     @core.tool(
         "finance_get_ai_insights",
@@ -116,7 +118,11 @@ def register_banking_tools(core: Any, hass: HomeAssistant) -> None:
         hub = _hub(hass)
         if hub is None or not getattr(hub, "data", None):
             return {"error": "hub_not_ready"}
-        return {"ai_insights": hub.data.get("ai_insights") or {}}
+        store = getattr(hub, "history_store", None)
+        stored_insights = (
+            (store.data or {}).get("ai_insights") if store is not None and isinstance(getattr(store, "data", None), dict) else None
+        )
+        return {"ai_insights": stored_insights or hub.data.get("ai_insights") or {}}
 
     @core.tool(
         "finance_trigger_sync",

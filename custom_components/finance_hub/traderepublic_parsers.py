@@ -1,46 +1,9 @@
-"""Payload parsing and mock data helpers for Trade Republic WebSocket client."""
+"""Payload parsing helpers for Trade Republic WebSocket client."""
 
 from __future__ import annotations
 
 import contextlib
 from typing import Any
-
-
-def build_mock_portfolio_data(interest_rate: float | None = None) -> dict[str, Any]:
-    """Return high-fidelity mockup portfolio payload for test phone numbers."""
-    rate = interest_rate if interest_rate is not None else 2.25
-    rate_factor = rate / 100.0 if rate > 1.0 else rate
-    cash = 1420.50
-    return {
-        "net_value": 15420.50,
-        "initial_depot_value": 14000.00,
-        "committed_cash": 0.00,
-        "available_cash": cash,
-        "invested_capital": 14000.00,
-        "total_profit": 1420.50,
-        "total_profit_percent": 10.15,
-        "exemption_total": 1000.00,
-        "exemption_used": 120.45,
-        "savings_plans_count": 3,
-        "holdings": [
-            {"isin": "US88160R1014", "name": "Tesla Inc.", "value": 4500.0},
-            {"isin": "US0378331005", "name": "Apple Inc.", "value": 9500.0},
-        ],
-        "card_status": "ACTIVE",
-        "card_saveback_earned": 14.50,
-        "card_saveback_limit": 15.00,
-        "recent_transactions": [
-            {
-                "title": "Tesla Inc. Dividend",
-                "subtitle": "Payout",
-                "amount": 25.00,
-                "timestamp": 1700000000,
-            }
-        ],
-        "interest_rate": rate_factor * 100.0,
-        "accrued_interest_daily": cash * (rate_factor / 365.0),
-        "accrued_interest_monthly_est": cash * (rate_factor / 12.0),
-    }
 
 
 def apply_cash_payload(results: dict[str, Any], payload: Any) -> None:

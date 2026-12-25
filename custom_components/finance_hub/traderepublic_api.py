@@ -16,7 +16,6 @@ import websockets
 
 from .traderepublic_parsers import (
     apply_cash_payload,
-    build_mock_portfolio_data,
     parse_ticker_price,
     parse_timeline_items,
 )
@@ -58,8 +57,6 @@ class TradeRepublicAPIClient:
 
     async def connect(self) -> None:
         """Establish WebSocket connection."""
-        if self.phone_number.startswith("+4912345"):
-            return
         try:
             from .traderepublic_auth import TR_USER_AGENT
 
@@ -154,8 +151,6 @@ class TradeRepublicAPIClient:
         """Verify if the session token is valid."""
         import time
 
-        if self.phone_number.startswith("+4912345"):
-            return True
         if not self.session_token:
             _LOGGER.debug("verify_session skipped: no session token available")
             return False
@@ -195,9 +190,6 @@ class TradeRepublicAPIClient:
     ) -> dict[str, Any]:
         """Fetch read-only portfolio metrics, cash balance, and savings plans."""
         import time
-
-        if self.phone_number.startswith("+4912345"):
-            return build_mock_portfolio_data(interest_rate)
 
         if not self.session_token:
             raise InvalidAuthError("Session token missing, authenticate first")

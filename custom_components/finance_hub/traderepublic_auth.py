@@ -107,12 +107,6 @@ async def async_web_login_init(
 ) -> dict[str, Any]:
     """Initiate native Trade Republic v2 REST 2FA/push login and return processId."""
     normalized_phone = normalize_phone_number(phone_number)
-    if normalized_phone.startswith("+4912345"):
-        return {
-            "processId": "demo_process",
-            "countdownInSeconds": 60,
-            "requiredAction": "AUTHENTICATOR_VERIFICATION",
-        }
     headers = _build_tr_web_headers(device_id)
     async with session.post(
         TR_AUTH_LOGIN_URL,

@@ -53,7 +53,21 @@ def register_portfolio_tools(core: Any, hass: HomeAssistant) -> None:
         data = _hub_data(hass)
         if data is None:
             return {"error": "hub_not_ready"}
-        accts = data.get("accounts") or []
+        p = data.get("portfolio") or {}
+        raw_accts: list[dict[str, Any]] = []
+        for key in ("cash_accounts", "konten_list", "depots_list"):
+            items = p.get(key)
+            if isinstance(items, list):
+                raw_accts.extend(item for item in items if isinstance(item, dict))
+        seen: set[str] = set()
+        accts: list[dict[str, Any]] = []
+        for acc in raw_accts:
+            ident = str(acc.get("id") or acc.get("account_id") or acc.get("iban") or acc.get("name") or "")
+            if ident and ident in seen:
+                continue
+            if ident:
+                seen.add(ident)
+            accts.append(acc)
         return {"count": len(accts), "accounts": accts}
 
     @core.tool(
@@ -74,7 +88,7 @@ def register_portfolio_tools(core: Any, hass: HomeAssistant) -> None:
         if data is None:
             return {"error": "hub_not_ready"}
         p = data.get("portfolio") or {}
-        positions = list(p.get("positions") or data.get("positions") or [])
+        positions = list(p.get("all_positions") or [])
         cls_filter = str(args.get("asset_class") or "").strip().lower()
         if cls_filter:
             positions = [
@@ -114,4 +128,7 @@ def register_portfolio_tools(core: Any, hass: HomeAssistant) -> None:
             if not k.startswith("_") and isinstance(v, Trading212Coordinator):
                 res = await v.client.get_dividends(limit=limit)
                 results.append({"entry_id": k, "env": v.client.env, "dividends": res})
-        return {"providers": results}
+        data = _hub_data(hass) or {}
+        plus = data.get("plus") or data.get("plus_analytics") or {}
+        hub_divs = plus.get("dividend_calendar") or plus.get("dividends") or {}
+        return {"providers": results, "hub_dividends": hub_divs}

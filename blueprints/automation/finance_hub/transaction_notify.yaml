@@ -1,7 +1,7 @@
 blueprint:
-  name: "Finance Hub: Bank Transaction Notification (HA & Hermes Telegram)"
+  name: "Finance Hub: Bank Transaction Notification"
   description: >
-    Send instant Home Assistant Companion App and/or Hermes Telegram notifications on new Finance Hub transactions.
+    Send a Home Assistant notification when a new Finance Hub transaction arrives above the configured amount threshold.
   domain: automation
   input:
     transaction_sensors:
@@ -19,14 +19,15 @@ blueprint:
           max: 100000
           step: 1
           unit_of_measurement: EUR
-    notify_ha_service:
-      name: Home Assistant Notify Service (Optional)
-      default: ""
+    notify_service:
+      name: Home Assistant Notify Service
+      default: "notify.persistent_notification"
       selector:
         text:
-    telegram_chat_id:
-      name: Hermes Telegram Chat Alias or ID (Optional)
-      default: "fabian"
+    quiet_hours_entity:
+      name: Quiet Hours Binary Sensor (Optional)
+      description: "Optional binary_sensor; skips notifications while this entity is 'on'."
+      default: ""
       selector:
         text:
 
@@ -37,6 +38,20 @@ triggers:
   - trigger: state
     entity_id: !input transaction_sensors
 
+variables:
+  min_amount: !input min_amount
+  notify_service: !input notify_service
+  quiet_hours_entity: !input quiet_hours_entity
+  bank_name: "{{ trigger.to_state.attributes.get('friendly_name', trigger.entity_id) }}"
+  amount: "{{ trigger.to_state.attributes.get('amount', 0) }}"
+  currency: "{{ trigger.to_state.attributes.get('currency', 'EUR') }}"
+  counterparty: "{{ trigger.to_state.attributes.get('applicant_name', trigger.to_state.state) }}"
+  purpose: "{{ trigger.to_state.attributes.get('purpose', '') }}"
+  msg_text: >
+    {{ bank_name }}: {{ amount }} {{ currency }}
+    Counterparty: {{ counterparty }}
+    {% if purpose %}Purpose: {{ purpose | truncate(120) }}{% endif %}
+
 conditions:
   - condition: template
     value_template: >
@@ -44,42 +59,17 @@ conditions:
          and trigger.from_state is not none
          and trigger.to_state.state not in ['unknown', 'unavailable', '']
          and trigger.to_state.state != trigger.from_state.state
-         and (trigger.to_state.attributes.get('amount', 0) | float(0) | abs) >= (min_amount | float(0)) }}
-
-variables:
-  min_amount: !input min_amount
-  notify_ha_service: !input notify_ha_service
-  telegram_chat_id: !input telegram_chat_id
-  bank_name: "{{ trigger.to_state.attributes.get('friendly_name', trigger.entity_id) }}"
-  amount: "{{ trigger.to_state.attributes.get('amount', 0) }}"
-  currency: "{{ trigger.to_state.attributes.get('currency', 'EUR') }}"
-  counterparty: "{{ trigger.to_state.attributes.get('applicant_name', trigger.to_state.state) }}"
-  purpose: "{{ trigger.to_state.attributes.get('purpose', '') }}"
-  msg_text: >
-    💳 {{ bank_name }}: {{ amount }} {{ currency }}
-    Empfänger: {{ counterparty }}
-    {% if purpose %}Verwendungszweck: {{ purpose | truncate(120) }}{% endif %}
+         and (trigger.to_state.attributes.get('amount', 0) | float(0) | abs) >= (min_amount | float(0))
+         and (quiet_hours_entity | length == 0 or not is_state(quiet_hours_entity, 'on')) }}
 
 actions:
   - if:
       - condition: template
-        value_template: "{{ notify_ha_service | length > 0 }}"
+        value_template: "{{ notify_service | length > 0 }}"
     then:
-      - action: "{{ notify_ha_service }}"
+      - action: "{{ notify_service }}"
         data:
-          title: "Neue Kontobewegung ({{ bank_name }})"
+          title: "New transaction ({{ bank_name }})"
           message: "{{ msg_text }}"
           data:
             url: "/finance-hub"
-  - if:
-      - condition: template
-        value_template: "{{ telegram_chat_id | string | length > 0 }}"
-    then:
-      - action: hermes_agent.notify
-        data:
-          chat_id: "{{ telegram_chat_id }}"
-          thread_id: "307357"
-          title: "Neue Kontobewegung"
-          message: "{{ msg_text }}"
-          enrich: false
-          disable_notification: "{{ is_state('binary_sensor.quiet_hours_active', 'on') }}"

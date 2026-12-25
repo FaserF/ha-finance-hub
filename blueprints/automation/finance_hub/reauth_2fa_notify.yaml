@@ -1,7 +1,7 @@
 blueprint:
-  name: "Finance Hub: Pending 2FA / Re-Auth / Connection Alert (HA & Hermes Telegram)"
+  name: "Finance Hub: Pending 2FA / Re-Auth / Connection Alert"
   description: >
-    Notify via Home Assistant and/or Hermes Telegram when a bank or broker requires 2FA/TAN approval, PSD2 consent renewal, or goes offline.
+    Send a Home Assistant notification when a bank or broker requires 2FA/TAN approval, PSD2 consent renewal, or goes offline.
   domain: automation
   input:
     connectivity_entities:
@@ -9,14 +9,15 @@ blueprint:
       selector:
         entity:
           multiple: true
-    notify_ha_service:
-      name: Home Assistant Notify Service (Optional)
-      default: ""
+    notify_service:
+      name: Home Assistant Notify Service
+      default: "notify.persistent_notification"
       selector:
         text:
-    telegram_chat_id:
-      name: Hermes Telegram Chat Alias or ID (Optional)
-      default: "fabian"
+    quiet_hours_entity:
+      name: Quiet Hours Binary Sensor (Optional)
+      description: "Optional binary_sensor; skips notifications while this entity is 'on'."
+      default: ""
       selector:
         text:
 
@@ -34,41 +35,34 @@ triggers:
       domain: finance_hub
 
 variables:
-  notify_ha_service: !input notify_ha_service
-  telegram_chat_id: !input telegram_chat_id
+  notify_service: !input notify_service
+  quiet_hours_entity: !input quiet_hours_entity
   alert_title: >
     {% if trigger.platform == 'event' %}
-      ⚠️ Finance Hub: Anmeldung / Aktion erforderlich
+      Finance Hub: Action required (2FA / Re-Auth)
     {% else %}
-      ⚠️ Bankverbindung unterbrochen: {{ trigger.to_state.attributes.get('friendly_name', trigger.entity_id) }}
+      Bank connection interrupted: {{ trigger.to_state.attributes.get('friendly_name', trigger.entity_id) }}
     {% endif %}
   alert_msg: >
     {% if trigger.platform == 'event' %}
-      Bitte in Home Assistant → Einstellungen → Reparaturen oder im Finance Hub Panel prüfen (2FA / Re-Auth / Consent).
+      Please check Home Assistant Settings -> Repairs or the Finance Hub panel (2FA / Re-Auth / Consent).
     {% else %}
-      {{ trigger.to_state.attributes.get('friendly_name', trigger.entity_id) }} ist seit 5 Minuten offline oder wartet auf Freigabe.
+      {{ trigger.to_state.attributes.get('friendly_name', trigger.entity_id) }} has been offline or awaiting approval for 5 minutes.
     {% endif %}
+
+conditions:
+  - condition: template
+    value_template: >
+      {{ quiet_hours_entity | length == 0 or not is_state(quiet_hours_entity, 'on') }}
 
 actions:
   - if:
       - condition: template
-        value_template: "{{ notify_ha_service | length > 0 }}"
+        value_template: "{{ notify_service | length > 0 }}"
     then:
-      - action: "{{ notify_ha_service }}"
+      - action: "{{ notify_service }}"
         data:
           title: "{{ alert_title }}"
           message: "{{ alert_msg }}"
           data:
             url: "/finance-hub"
-  - if:
-      - condition: template
-        value_template: "{{ telegram_chat_id | string | length > 0 }}"
-    then:
-      - action: hermes_agent.notify
-        data:
-          chat_id: "{{ telegram_chat_id }}"
-          thread_id: "307357"
-          title: "{{ alert_title }}"
-          message: "{{ alert_msg }}"
-          enrich: false
-          disable_notification: "{{ is_state('binary_sensor.quiet_hours_active', 'on') }}"

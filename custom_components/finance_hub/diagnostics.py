@@ -1,4 +1,4 @@
-"""Diagnostics support for FinTS Banking."""
+"""Diagnostics support for Finance & Banking Hub."""
 
 from __future__ import annotations
 
@@ -9,9 +9,7 @@ from homeassistant.core import HomeAssistant
 
 from .const import DOMAIN
 from .coordinator import FinTSDataUpdateCoordinator
-from .helpers import get_integration_version, mask_sensitive_data
-
-ISSUE_KEYS_TO_REDACT = {"phone", "account", "iban", "username", "email"}
+from .helpers import ISSUE_KEYS_TO_REDACT, get_integration_version, mask_sensitive_data
 
 
 async def async_get_config_entry_diagnostics(
