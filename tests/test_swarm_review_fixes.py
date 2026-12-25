@@ -353,7 +353,9 @@ def test_traderepublic_coordinator_psd2_dict_accounts_fallback(mock_hass) -> Non
             }
         }
     )
-    mock_hass.config_entries.async_entries = MagicMock(return_value=[tr_entry, eb_entry])
+    mock_hass.config_entries.async_entries = MagicMock(
+        return_value=[tr_entry, eb_entry]
+    )
     mock_hass.data[DOMAIN] = {"eb_entry": eb_coord}
 
     coord = object.__new__(TradeRepublicNativeCoordinator)

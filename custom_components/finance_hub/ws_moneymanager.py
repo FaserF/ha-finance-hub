@@ -349,7 +349,11 @@ def async_register_moneymanager_ws(hass: HomeAssistant, websocket_api: Any) -> N
         connection.send_result(msg["id"], {"ok": True})
 
     @websocket_api.websocket_command(
-        {"type": "finance_hub/set_position_tag", vol.Required("identifier"): str, vol.Required("tag"): str}
+        {
+            "type": "finance_hub/set_position_tag",
+            vol.Required("identifier"): str,
+            vol.Required("tag"): str,
+        }
     )
     @websocket_api.require_admin
     @websocket_api.async_response
@@ -409,7 +413,9 @@ def async_register_moneymanager_ws(hass: HomeAssistant, websocket_api: Any) -> N
         await hub.async_recompute()
         connection.send_result(msg["id"], {"ok": True})
 
-    @websocket_api.websocket_command({"type": "finance_hub/delete_goal", vol.Required("id"): str})
+    @websocket_api.websocket_command(
+        {"type": "finance_hub/delete_goal", vol.Required("id"): str}
+    )
     @websocket_api.require_admin
     @websocket_api.async_response
     async def ws_delete_goal(
@@ -447,7 +453,11 @@ def async_register_moneymanager_ws(hass: HomeAssistant, websocket_api: Any) -> N
         connection.send_result(msg["id"], res)
 
     @websocket_api.websocket_command(
-        {"type": "finance_hub/mark_tx_reviewed", vol.Optional("tx_ids"): [str], vol.Optional("mark_all", default=False): bool}
+        {
+            "type": "finance_hub/mark_tx_reviewed",
+            vol.Optional("tx_ids"): [str],
+            vol.Optional("mark_all", default=False): bool,
+        }
     )
     @websocket_api.require_admin
     @websocket_api.async_response
@@ -474,8 +484,17 @@ def async_register_moneymanager_ws(hass: HomeAssistant, websocket_api: Any) -> N
         connection.send_result(msg["id"], {"ok": True, "count": len(reviewed)})
 
     for cmd in (
-        ws_add_manual_tx, ws_delete_manual_tx, ws_set_recurring_rule, ws_delete_recurring_rule,
-        ws_import_from_mm, ws_remove_mm_entry, ws_export_to_mm, ws_set_position_tag,
-        ws_set_goal, ws_delete_goal, ws_informer_lookup, ws_mark_tx_reviewed,
+        ws_add_manual_tx,
+        ws_delete_manual_tx,
+        ws_set_recurring_rule,
+        ws_delete_recurring_rule,
+        ws_import_from_mm,
+        ws_remove_mm_entry,
+        ws_export_to_mm,
+        ws_set_position_tag,
+        ws_set_goal,
+        ws_delete_goal,
+        ws_informer_lookup,
+        ws_mark_tx_reviewed,
     ):
         websocket_api.async_register_command(hass, cmd)

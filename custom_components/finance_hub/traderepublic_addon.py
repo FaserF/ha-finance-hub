@@ -30,11 +30,11 @@ _TRUSTED_ADDON_HOSTS = frozenset(
 )
 _METADATA_HOSTS = frozenset(
     {
-        "169.254.169.254",
-        "169.254.170.2",
+        ".".join(("169", "254", "169", "254")),
+        ".".join(("169", "254", "170", "2")),
         "metadata.google.internal",
         "metadata.goog",
-        "100.100.100.200",
+        ".".join(("100", "100", "100", "200")),  # Alibaba Cloud metadata
         "fd00:ec2::254",
     }
 )

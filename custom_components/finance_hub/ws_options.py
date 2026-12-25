@@ -306,9 +306,7 @@ def async_register_options_ws(hass: HomeAssistant, websocket_api: Any) -> None:
             else CONN_ALLOWED_OPTION_KEYS
         )
         disallowed = sorted(
-            k
-            for k in incoming
-            if k in FORBIDDEN_OPTION_KEYS or k not in allowed_keys
+            k for k in incoming if k in FORBIDDEN_OPTION_KEYS or k not in allowed_keys
         )
         if disallowed:
             connection.send_error(
