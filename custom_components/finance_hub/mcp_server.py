@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from faserf_ha_templates.mcp_core import McpServerCore
+from faserf_ha_templates.mcp_server_base import HaMcpConfig, async_register_ha_mcp_view
+
 from .const import (
     CONF_MCP_ALLOW_TRADING,
     CONF_MCP_API_TOKEN,
@@ -14,16 +17,6 @@ from .const import (
 from .mcp_tools_banking import register_banking_tools
 from .mcp_tools_market_trade import register_market_and_trading_tools
 from .mcp_tools_portfolio import register_portfolio_tools
-
-try:
-    from faserf_ha_templates.mcp_core import McpServerCore  # type: ignore[import-not-found]
-    from faserf_ha_templates.mcp_server_base import (  # type: ignore[import-not-found]
-        HaMcpConfig,
-        async_register_ha_mcp_view,
-    )
-except ImportError:
-    from .mcp_core import McpServerCore
-    from .mcp_server_base import HaMcpConfig, async_register_ha_mcp_view
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant

@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import voluptuous as vol
+from faserf_ha_templates.config_flow_base import BaseOptionsFlow
 from homeassistant import config_entries
 from homeassistant.helpers.selector import (
     SelectOptionDict,
@@ -18,7 +19,6 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 
-from .config_flow_base import BaseOptionsFlow
 from .const import (
     CONF_CONNECTION_TYPE,
     CONF_DESTATIS_API_TOKEN,
@@ -105,7 +105,7 @@ class FinTSOptionsFlowHandler(BaseOptionsFlow):
             try:
                 from faserf_ha_templates.mcp_server_base import ensure_ha_mcp_token  # type: ignore[import-not-found]
             except ImportError:
-                from .mcp_server_base import ensure_ha_mcp_token
+                from faserf_ha_templates.mcp_server_base import ensure_ha_mcp_token
             ensure_ha_mcp_token(updated)
             if updated.get(CONF_INFLATION_MODE, DEFAULT_INFLATION_MODE) == "auto":
                 cached_inf = (

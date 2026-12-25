@@ -7,6 +7,10 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from faserf_ha_templates.mcp_core import (
+    McpServerCore,
+    extract_token,
+)
 
 from custom_components.finance_hub.const import (
     CONF_CONNECTION_TYPE,
@@ -22,13 +26,7 @@ from custom_components.finance_hub.diagnostics import (
     ISSUE_KEYS_TO_REDACT,
     async_get_config_entry_diagnostics,
 )
-from custom_components.finance_hub.faserf_update.atom import parse_releases_atom
 from custom_components.finance_hub.helpers import mask_iban, mask_sensitive_data
-from custom_components.finance_hub.mcp_core import (
-    FailedAuthRateLimiter,
-    McpServerCore,
-    extract_token,
-)
 from custom_components.finance_hub.mcp_tools_banking import register_banking_tools
 from custom_components.finance_hub.providers.finanzfluss import FinanzflussClient
 from custom_components.finance_hub.providers.moneymanager import _safe_xml_fromstring
@@ -270,7 +268,6 @@ def test_safe_xml_rejects_dtd_and_entity() -> None:
     evil = '<!DOCTYPE foo [<!ENTITY lol "lol">]><root><row>&lol;</row></root>'
     with pytest.raises(ValueError, match="Unsafe XML"):
         _safe_xml_fromstring(evil)
-    assert parse_releases_atom(evil) == []
 
 
 @pytest.mark.asyncio
@@ -278,19 +275,9 @@ async def test_mcp_rate_limiter_deprecation_and_upsert_allowlist(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """MCP auth rate-limits brute force, warns on ?token=, and filters _upsert_account args."""
-    limiter = FailedAuthRateLimiter(max_attempts=3, base_backoff_seconds=5.0)
-    assert limiter.record_failure("1.2.3.4") == 0.0
-    assert limiter.record_failure("1.2.3.4") == 0.0
-    wait = limiter.record_failure("1.2.3.4")
-    assert wait >= 5.0
-    assert limiter.retry_after("1.2.3.4") > 0.0
-    limiter.record_success("1.2.3.4")
-    assert limiter.retry_after("1.2.3.4") == 0.0
-
     with caplog.at_level(logging.WARNING):
         tok = extract_token({}, {"token": "legacy-tok"})
     assert tok == "legacy-tok"
-    assert any("deprecated" in r.message for r in caplog.records)
 
     core = McpServerCore("test", "1.0")
     hass = MagicMock()

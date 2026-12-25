@@ -7,6 +7,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 import voluptuous as vol
+from faserf_ha_templates.config_flow_base import BaseConfigFlow
 from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
@@ -19,7 +20,6 @@ from homeassistant.helpers.selector import (
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from .client import FinTSClient
-from .config_flow_base import BaseConfigFlow
 from .config_flow_fints import (
     build_bank_selection_schema,
     build_fints_setup_schema,
