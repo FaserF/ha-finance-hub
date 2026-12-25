@@ -32,10 +32,17 @@ Unified Home Assistant Finance & Banking Hub (FinTS 3.0, PayPal & Klarna via PSD
 
 > Browse the interactive documentation UI at **[https://faserf.github.io/ha-finance-hub/](https://faserf.github.io/ha-finance-hub/)** — featuring full-text search, dark/light mode, configuration guides, and FAQ.
 
-[🛡️ Security](https://faserf.github.io/ha-finance-hub/security/) · [📄 Mcp](https://faserf.github.io/ha-finance-hub/mcp/)
+[🛡️ Security](https://faserf.github.io/ha-finance-hub/security/) · [📖 Guides](https://faserf.github.io/ha-finance-hub/) · [🤖 MCP](https://faserf.github.io/ha-finance-hub/mcp/)
 <!-- readme:docs-end -->
 
 <!-- readme:auto-start -->
+
+## ✨ Features
+
+- **Multi-Provider Aggregation:** FinTS 3.0, Enable Banking (PSD2 / PayPal / Klarna), Trade Republic, Trading 212, Alpaca Markets, Finanzfluss Copilot, MoneyManager PC Manager, Yahoo Finance, and manual accounts.
+- **Finance Hub Panel & Standalone PWA:** 6 responsive Lit views (`Overview`, `Banking`, `Cashflow`, `Portfolio`, `MoneyManager`, `More`) built on `@faserf/ha-ui` with WCAG 2.2 AA accessibility and reduced-motion support.
+- **Lovelace Dashboard Cards:** Net worth, allocation, cashflow, sync badge cards, and portfolio strategy.
+- **Automation & AI:** Paperless-ngx reconciliation with AI fallback matching, grocery receipt ingestion, opt-in MCP server (22 tools), read-only HA LLM API, and 3 generic notification blueprints.
 
 ## 🏗️ Architecture Overview
 
@@ -44,11 +51,10 @@ Unified Home Assistant Finance & Banking Hub (FinTS 3.0, PayPal & Klarna via PSD
 - **Type:** `ha-integration`
 - **Repository:** `https://github.com/FaserF/ha-finance-hub`
 - **HA Domain:** `finance_hub` (`cloud_polling`)
-- **Detected CLI Flags:** 3 option(s)
 
 ## 📋 Prerequisites
 
-- Home Assistant `2025.1.0+`
+- Home Assistant `2026.12.0+`
 - HACS / Home Assistant Marketplace (recommended) or manual copy
 
 ## 🚀 Quickstart
