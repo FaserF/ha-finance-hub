@@ -423,6 +423,7 @@ def install_homeassistant_mocks() -> None:
     config_val.positive_int = int
     config_val.PLATFORM_SCHEMA = MagicMock()
     config_val.PLATFORM_SCHEMA.extend = lambda schema, *args, **kwargs: schema
+    config_val.config_entry_only_config_schema = lambda domain: (lambda cfg: cfg)
     config_val.ensure_list = lambda x: [x] if not isinstance(x, list) else x
 
     sensor_module = sys.modules["homeassistant.components.sensor"]

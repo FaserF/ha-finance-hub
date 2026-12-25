@@ -27,6 +27,8 @@ const cardStyles = [
   css`
     :host { display: block; }
     ha-card {
+      display: block;
+      box-sizing: border-box;
       padding: 16px;
       border-radius: 18px;
       background: var(--faserf-surface, var(--card-background-color));
@@ -191,7 +193,7 @@ const defineSafe = (tag: string, cls: CustomElementConstructor) => {
   if (!customElements.get(tag)) customElements.define(tag, cls);
 };
 
-defineSafe("finance-hub-networth-card", FinanceHubNetWorthCard);
+defineSafe("finance-hub-net-worth-card", FinanceHubNetWorthCard);
 defineSafe("finance-hub-allocation-card", FinanceHubAllocationCard);
 defineSafe("finance-hub-cashflow-card", FinanceHubCashflowCard);
 defineSafe("finance-hub-sync-badge", FinanceHubSyncBadge);

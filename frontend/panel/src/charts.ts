@@ -171,7 +171,7 @@ export function renderNetWorthChart(
           : ""}
       </div>
       ${svg`
-        <svg class="chart touch-chart" role="img" aria-label=${tr(lang, "total_net_worth")} viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"
+        <svg class="chart touch-chart" role="img" aria-label=${tr(lang, "total_net_worth")} viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet"
           @pointerdown=${(e: PointerEvent) => { (e.currentTarget as Element).setPointerCapture?.(e.pointerId); handleMove(e); }}
           @pointermove=${handleMove}
           @pointerup=${() => onHover(null)}

@@ -46,6 +46,12 @@ export const panelStyles = [
     .ha-topbar-left, .ha-topbar-right { gap: 2px; }
     .ha-topbar .ha-icon-btn { min-width: 38px; min-height: 38px; width: 38px; height: 38px; }
     .ha-topbar-title { font-size: 0.96rem; }
+    .ha-dock { gap: 6px; left: max(8px, env(safe-area-inset-left, 0px)); right: max(8px, env(safe-area-inset-right, 0px)); }
+    .ha-nav-strip { min-width: 0; overflow: hidden; gap: 2px; padding: 4px; }
+    .ha-nav-strip button { min-width: 0; flex: 1 1 0; padding: 6px 2px; font-size: 0.65rem; }
+    .ha-dock-action { width: 46px; height: 46px; }
+    .ha-bento-top { flex-wrap: wrap; gap: 4px; }
+    .ha-bento-label { white-space: normal; line-height: 1.2; }
   }
 
   /* Mobile KPI responsive helper */
@@ -75,7 +81,7 @@ export const panelStyles = [
   }
 
   .ha-status-pill {
-    display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px;
+    display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px;
     border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2);
     color: var(--muted); font: inherit; font-size: 0.74rem; font-weight: 600;
     cursor: pointer; white-space: nowrap; max-width: 100%;
@@ -185,7 +191,7 @@ export const panelStyles = [
   .pills { display: flex; flex-wrap: wrap; gap: 5px; }
 
   .chart-wrap { position: relative; margin-top: 10px; }
-  svg.chart { width: 100%; height: 204px; display: block; overflow: visible; }
+  svg.chart { width: 100%; height: auto; aspect-ratio: 740 / 196; max-height: 220px; display: block; overflow: visible; }
   .chart-meta-row {
     display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
     gap: 8px; margin-bottom: 8px;
