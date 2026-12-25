@@ -446,23 +446,179 @@
     },
     "import_transactions": {
       "name": "Import Transactions",
-      "description": "Import historical transactions from CSV or JSON into persistent storage."
+      "description": "Import historical transactions from CSV or JSON into persistent storage.",
+      "fields": {
+        "account_id": {
+          "name": "Account ID"
+        },
+        "csv_content": {
+          "name": "CSV content"
+        },
+        "file_path": {
+          "name": "File path"
+        },
+        "source_type": {
+          "name": "Source type"
+        }
+      }
     },
     "upsert_manual_account": {
       "name": "Upsert Manual Account",
-      "description": "Create or update a manual external account (e.g., Revolut, cash, loan)."
+      "description": "Create or update a manual external account (e.g., Revolut, cash, loan).",
+      "fields": {
+        "account_id": {
+          "name": "Account ID"
+        },
+        "account_type": {
+          "name": "Account type"
+        },
+        "balance": {
+          "name": "Balance"
+        },
+        "currency": {
+          "name": "Currency"
+        },
+        "iban": {
+          "name": "IBAN"
+        },
+        "interest_rate": {
+          "name": "Interest rate (%)"
+        },
+        "name": {
+          "name": "Name"
+        }
+      }
     },
     "set_category_rule": {
       "name": "Set Category Rule",
-      "description": "Add or update a transaction categorization rule."
+      "description": "Add or update a transaction categorization rule.",
+      "fields": {
+        "category": {
+          "name": "Category"
+        },
+        "pattern": {
+          "name": "Pattern"
+        }
+      }
     },
     "set_budget": {
       "name": "Set Monthly Budget",
-      "description": "Set a monthly spending limit for a category."
+      "description": "Set a monthly spending limit for a category.",
+      "fields": {
+        "category": {
+          "name": "Category"
+        },
+        "monthly_limit": {
+          "name": "Monthly limit"
+        }
+      }
     },
     "set_asset_override": {
       "name": "Set Asset Class Override",
-      "description": "Override the asset class of a security by ISIN or ticker."
+      "description": "Override the asset class of a security by ISIN or ticker.",
+      "fields": {
+        "asset_class": {
+          "name": "Asset class"
+        },
+        "identifier": {
+          "name": "ISIN / Ticker"
+        }
+      }
+    },
+    "alpaca_place_order": {
+      "name": "Place Alpaca order",
+      "description": "Place a buy or sell order on Alpaca Markets."
+    },
+    "alpaca_cancel_order": {
+      "name": "Cancel Alpaca order",
+      "description": "Cancel an open Alpaca order by ID."
+    },
+    "alpaca_close_position": {
+      "name": "Close Alpaca position",
+      "description": "Close an open Alpaca position."
+    },
+    "generate_ai_insights": {
+      "name": "Generate AI insights",
+      "description": "Generate financial forecasts, YoY comparisons, and anomaly insights."
+    },
+    "get_statements": {
+      "name": "Get statements",
+      "description": "Fetch available account statements."
+    },
+    "get_status_protocol": {
+      "name": "Get status protocol",
+      "description": "Retrieve provider synchronization status logs."
+    },
+    "ingest_receipt": {
+      "name": "Ingest receipt",
+      "description": "Record a structured grocery or store receipt."
+    },
+    "recompute_auto_budgets": {
+      "name": "Recompute auto budgets",
+      "description": "Recalculate automatic monthly budgets from history."
+    },
+    "review_quarantine": {
+      "name": "Review quarantine",
+      "description": "Approve or discard quarantined transactions."
+    },
+    "set_exclusion": {
+      "name": "Set exclusion",
+      "description": "Exclude or include an account or transaction in analytics."
+    },
+    "sync_paperless": {
+      "name": "Sync Paperless-ngx",
+      "description": "Reconcile Paperless-ngx invoices with transactions (optional AI fallback)."
+    },
+    "trading212_cancel_all_orders": {
+      "name": "Cancel all Trading 212 orders",
+      "description": "Cancel all open Trading 212 orders."
+    },
+    "trading212_cancel_order": {
+      "name": "Cancel Trading 212 order",
+      "description": "Cancel an open Trading 212 order."
+    },
+    "trading212_get_dividends": {
+      "name": "Get Trading 212 dividends",
+      "description": "Fetch recent dividend payouts from Trading 212."
+    },
+    "trading212_get_orders": {
+      "name": "Get Trading 212 orders",
+      "description": "List open Trading 212 orders."
+    },
+    "trading212_place_limit_order": {
+      "name": "Place Trading 212 limit order",
+      "description": "Place a limit order on Trading 212."
+    },
+    "trading212_place_market_order": {
+      "name": "Place Trading 212 market order",
+      "description": "Place a market order on Trading 212."
+    },
+    "yahoo_get_historical_data": {
+      "name": "Get Yahoo historical data",
+      "description": "Fetch historical OHLCV data from Yahoo Finance."
+    },
+    "yahoo_get_market_overview": {
+      "name": "Get Yahoo market overview",
+      "description": "Fetch major indices, gold, crypto, and FX overview."
+    },
+    "yahoo_get_quote": {
+      "name": "Get Yahoo quote",
+      "description": "Fetch current quote for a symbol from Yahoo Finance."
+    },
+    "yahoo_search_ticker": {
+      "name": "Search Yahoo ticker",
+      "description": "Search tickers or ISINs on Yahoo Finance."
+    }
+  },
+  "exceptions": {
+    "cannot_connect": {
+      "message": "Could not reach the banking provider. Check the endpoint URL and network connection."
+    },
+    "invalid_auth": {
+      "message": "Authentication failed or consent expired. Please re-authenticate the account."
+    },
+    "trading_disabled": {
+      "message": "Order execution is disabled. Enable opt-in trading and pass confirm_live=true for live orders."
     }
   }
 }

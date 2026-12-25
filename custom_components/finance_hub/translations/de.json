@@ -446,23 +446,179 @@
     },
     "import_transactions": {
       "name": "Umsätze importieren",
-      "description": "Historische Umsätze aus CSV oder JSON in den persistenten Speicher importieren."
+      "description": "Historische Umsätze aus CSV oder JSON in den persistenten Speicher importieren.",
+      "fields": {
+        "account_id": {
+          "name": "Konto-ID"
+        },
+        "csv_content": {
+          "name": "CSV-Inhalt"
+        },
+        "file_path": {
+          "name": "Dateipfad"
+        },
+        "source_type": {
+          "name": "Quelltyp"
+        }
+      }
     },
     "upsert_manual_account": {
       "name": "Manuelles Konto anlegen/aktualisieren",
-      "description": "Manuelles externes Konto (z. B. Revolut, Bargeld, Kredit) erstellen oder aktualisieren."
+      "description": "Manuelles externes Konto (z. B. Revolut, Bargeld, Kredit) erstellen oder aktualisieren.",
+      "fields": {
+        "account_id": {
+          "name": "Konto-ID"
+        },
+        "account_type": {
+          "name": "Kontotyp"
+        },
+        "balance": {
+          "name": "Saldo"
+        },
+        "currency": {
+          "name": "Währung"
+        },
+        "iban": {
+          "name": "IBAN"
+        },
+        "interest_rate": {
+          "name": "Zinssatz (%)"
+        },
+        "name": {
+          "name": "Name"
+        }
+      }
     },
     "set_category_rule": {
       "name": "Kategorieregel festlegen",
-      "description": "Regel zur automatischen Umsatzkategorisierung hinzufügen oder aktualisieren."
+      "description": "Regel zur automatischen Umsatzkategorisierung hinzufügen oder aktualisieren.",
+      "fields": {
+        "category": {
+          "name": "Kategorie"
+        },
+        "pattern": {
+          "name": "Suchmuster"
+        }
+      }
     },
     "set_budget": {
       "name": "Monatsbudget festlegen",
-      "description": "Monatliches Ausgabenlimit für eine Kategorie festlegen."
+      "description": "Monatliches Ausgabenlimit für eine Kategorie festlegen.",
+      "fields": {
+        "category": {
+          "name": "Kategorie"
+        },
+        "monthly_limit": {
+          "name": "Monatslimit"
+        }
+      }
     },
     "set_asset_override": {
       "name": "Asset-Klasse überschreiben",
-      "description": "Asset-Klasse eines Wertpapiers anhand von ISIN oder Ticker überschreiben."
+      "description": "Asset-Klasse eines Wertpapiers anhand von ISIN oder Ticker überschreiben.",
+      "fields": {
+        "asset_class": {
+          "name": "Anlageklasse"
+        },
+        "identifier": {
+          "name": "ISIN / Ticker"
+        }
+      }
+    },
+    "alpaca_place_order": {
+      "name": "Alpaca-Order platzieren",
+      "description": "Kauf- oder Verkaufsorder bei Alpaca Markets platzieren."
+    },
+    "alpaca_cancel_order": {
+      "name": "Alpaca-Order stornieren",
+      "description": "Offene Alpaca-Order anhand der ID stornieren."
+    },
+    "alpaca_close_position": {
+      "name": "Alpaca-Position schließen",
+      "description": "Offene Alpaca-Position schließen."
+    },
+    "generate_ai_insights": {
+      "name": "KI-Analysen erstellen",
+      "description": "Finanzprognosen, Vorjahresvergleiche und Anomalien erstellen."
+    },
+    "get_statements": {
+      "name": "Kontoauszüge abrufen",
+      "description": "Verfügbare Kontoauszüge abrufen."
+    },
+    "get_status_protocol": {
+      "name": "Statusprotokoll abrufen",
+      "description": "Synchronisationsprotokolle der Anbieter abrufen."
+    },
+    "ingest_receipt": {
+      "name": "Kassenbon einlesen",
+      "description": "Strukturierten Kassenbon oder Beleg erfassen."
+    },
+    "recompute_auto_budgets": {
+      "name": "Automatische Budgets berechnen",
+      "description": "Automatische Monatsbudgets aus der Historie neu berechnen."
+    },
+    "review_quarantine": {
+      "name": "Quarantäne prüfen",
+      "description": "Zurückgehaltene Transaktionen freigeben oder verwerfen."
+    },
+    "set_exclusion": {
+      "name": "Ausschluss setzen",
+      "description": "Konto oder Buchung von der Auswertung ausschließen oder einschließen."
+    },
+    "sync_paperless": {
+      "name": "Paperless-ngx synchronisieren",
+      "description": "Paperless-ngx-Belege mit Buchungen abgleichen (optional mit KI-Fallback)."
+    },
+    "trading212_cancel_all_orders": {
+      "name": "Alle Trading-212-Orders stornieren",
+      "description": "Alle offenen Trading-212-Orders stornieren."
+    },
+    "trading212_cancel_order": {
+      "name": "Trading-212-Order stornieren",
+      "description": "Offene Trading-212-Order stornieren."
+    },
+    "trading212_get_dividends": {
+      "name": "Trading-212-Dividenden abrufen",
+      "description": "Letzte Dividendenzahlungen von Trading 212 abrufen."
+    },
+    "trading212_get_orders": {
+      "name": "Trading-212-Orders abrufen",
+      "description": "Offene Trading-212-Orders auflisten."
+    },
+    "trading212_place_limit_order": {
+      "name": "Trading-212-Limit-Order platzieren",
+      "description": "Limit-Order bei Trading 212 platzieren."
+    },
+    "trading212_place_market_order": {
+      "name": "Trading-212-Market-Order platzieren",
+      "description": "Market-Order bei Trading 212 platzieren."
+    },
+    "yahoo_get_historical_data": {
+      "name": "Yahoo-Verlaufsdaten abrufen",
+      "description": "Historische OHLCV-Kursdaten von Yahoo Finance abrufen."
+    },
+    "yahoo_get_market_overview": {
+      "name": "Yahoo-Marktüberblick abrufen",
+      "description": "Überblick über wichtige Indizes, Gold, Krypto und Devisen abrufen."
+    },
+    "yahoo_get_quote": {
+      "name": "Yahoo-Kurs abrufen",
+      "description": "Aktuellen Kurs eines Symbols von Yahoo Finance abrufen."
+    },
+    "yahoo_search_ticker": {
+      "name": "Yahoo-Ticker suchen",
+      "description": "Ticker oder ISINs bei Yahoo Finance suchen."
+    }
+  },
+  "exceptions": {
+    "cannot_connect": {
+      "message": "Bankanbieter nicht erreichbar. Bitte Endpunkt-URL und Netzwerkverbindung prüfen."
+    },
+    "invalid_auth": {
+      "message": "Anmeldung fehlgeschlagen oder Freigabe abgelaufen. Bitte Konto neu autorisieren."
+    },
+    "trading_disabled": {
+      "message": "Orderausführung ist deaktiviert. Bitte Trading aktivieren und confirm_live=true für Live-Orders setzen."
     }
   }
 }
