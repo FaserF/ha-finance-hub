@@ -1,14 +1,14 @@
 <!-- readme:header-start -->
 <!-- ha-marketplace:exclude-start -->
 <p align="center">
-  <img src="https://capsule-render.vercel.app/api?type=waving&color=03a9f4&height=200&section=header&text=Finance%20%26%20Banking%20Hub&fontSize=44&fontColor=ffffff&fontAlignY=40&desc=Unified%20Home%20Assistant%20Finance%20%26%20Banking%20Hub%20%28FinTS%203.0%2C%20PayPal%20%26%20Klarna%20via%20PSD2/Open...&descAlignY=68&descSize=18" alt="Finance & Banking Hub Banner" width="100%">
+  <img src="https://opengraph.githubassets.com/1/FaserF/ha-finance-hub" alt="Finance & Banking Hub Banner" width="100%">
 </p>
 <!-- ha-marketplace:exclude-end -->
 
 # Finance & Banking Hub
 
 <!-- ha-marketplace:exclude-start -->
-[![CI](https://github.com/FaserF/ha-finance-hub/actions/workflows/ci.yml/badge.svg)](https://github.com/FaserF/ha-finance-hub/actions/workflows/ci.yml)
+[![CI](https://img.shields.io/github/actions/workflow/status/FaserF/ha-finance-hub/ci.yml?label=CI&style=flat-square)](https://github.com/FaserF/ha-finance-hub/actions/workflows/ci.yml)
 [![Downloads (Current release)](https://img.shields.io/github/downloads/FaserF/ha-finance-hub/latest/finance_hub.zip?label=Downloads%20(Current%20release)&style=flat-square)](https://github.com/FaserF/ha-finance-hub/releases)
 [![GitHub Release](https://img.shields.io/github/v/release/FaserF/ha-finance-hub?style=flat-square)](https://github.com/FaserF/ha-finance-hub/releases)
 [![License](https://img.shields.io/github/license/FaserF/ha-finance-hub.svg?style=flat-square)](LICENSE)
@@ -21,28 +21,18 @@ Unified Home Assistant Finance & Banking Hub (FinTS 3.0, PayPal & Klarna via PSD
 
 ## 🧭 Quick Links
 
-| | | | |
-| :--- | :--- | :--- | :--- |
-| [📖 Docs](https://faserf.github.io/ha-finance-hub/) | [✨ Features](#-features) | [📦 Installation](#-installation) | [🐛 Issues](https://github.com/FaserF/ha-finance-hub/issues) |
-| [🏠 All HA Projects](https://fabiseitz.de/ha) | [🤝 Contributing](#-contributing) | [❤️ Support](#-support-this-project) | [📄 License](#-license) |
+[📖 Docs](https://faserf.github.io/ha-finance-hub/) · [✨ Features](#-features) · [📦 Installation](#-installation) · [🐛 Issues](https://github.com/FaserF/ha-finance-hub/issues) · [🏠 All HA Projects](https://fabiseitz.de/ha) · [🤝 Contributing](#-contributing) · [❤️ Support](#-support-this-project) · [📄 License](#-license)
 <!-- readme:header-end -->
 
 <!-- readme:docs-start -->
-## 📖 Documentation & Guides
+## 📖 Website, Live Demo & Documentation
 
-> Browse the interactive documentation UI at **[https://faserf.github.io/ha-finance-hub/](https://faserf.github.io/ha-finance-hub/)** — featuring full-text search, dark/light mode, configuration guides, and FAQ.
+> Explore the website & interactive documentation at **[https://faserf.github.io/ha-finance-hub/](https://faserf.github.io/ha-finance-hub/)** — featuring full-text search, dark/light mode, configuration guides, and FAQ.
 
-[🛡️ Security](https://faserf.github.io/ha-finance-hub/security/) · [📖 Guides](https://faserf.github.io/ha-finance-hub/) · [🤖 MCP](https://faserf.github.io/ha-finance-hub/mcp/)
+[🚀 Getting Started](https://faserf.github.io/ha-finance-hub/getting-started/) · [🛠️ Troubleshooting](https://faserf.github.io/ha-finance-hub/troubleshooting/) · [🛡️ Security](https://faserf.github.io/ha-finance-hub/security/) · [📄 Blueprints](https://faserf.github.io/ha-finance-hub/blueprints/) · [📄 Mcp](https://faserf.github.io/ha-finance-hub/mcp/) · [📄 Panel And Pwa](https://faserf.github.io/ha-finance-hub/panel-and-pwa/) · [📄 Paperless And Ai](https://faserf.github.io/ha-finance-hub/paperless-and-ai/) · [📄 Providers](https://faserf.github.io/ha-finance-hub/providers/)
 <!-- readme:docs-end -->
 
 <!-- readme:auto-start -->
-
-## ✨ Features
-
-- **Multi-Provider Aggregation:** FinTS 3.0, Enable Banking (PSD2 / PayPal / Klarna), Trade Republic, Trading 212, Alpaca Markets, Finanzfluss Copilot, MoneyManager PC Manager, Yahoo Finance, and manual accounts.
-- **Finance Hub Panel & Standalone PWA:** 6 responsive Lit views (`Overview`, `Banking`, `Cashflow`, `Portfolio`, `MoneyManager`, `More`) built on `@faserf/ha-ui` with WCAG 2.2 AA accessibility and reduced-motion support.
-- **Lovelace Dashboard Cards:** Net worth, allocation, cashflow, sync badge cards, and portfolio strategy.
-- **Automation & AI:** Paperless-ngx reconciliation with AI fallback matching, grocery receipt ingestion, opt-in MCP server (22 tools), read-only HA LLM API, and 3 generic notification blueprints.
 
 ## 🏗️ Architecture Overview
 
@@ -51,10 +41,11 @@ Unified Home Assistant Finance & Banking Hub (FinTS 3.0, PayPal & Klarna via PSD
 - **Type:** `ha-integration`
 - **Repository:** `https://github.com/FaserF/ha-finance-hub`
 - **HA Domain:** `finance_hub` (`cloud_polling`)
+- **Detected CLI Flags:** 3 option(s)
 
 ## 📋 Prerequisites
 
-- Home Assistant `2026.12.0+`
+- Home Assistant `2025.1.0+`
 - HACS / Home Assistant Marketplace (recommended) or manual copy
 
 ## 🚀 Quickstart
