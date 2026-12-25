@@ -100,7 +100,7 @@ export function renderMoneyManagerView(ctx: PanelViewContext): TemplateResult {
       </div>
     </div>
 
-    <div class="grid" style="grid-template-columns:repeat(4,minmax(0,1fr));">
+    <div class="kpi-grid-4">
       <div class="kpi"><div class="k">${tr(lang, "income")} (${ctx.ledgerMonth})</div><div class="v pos privacy-val">${fmtEur(mInc, 2, locale)}</div></div>
       <div class="kpi"><div class="k">${tr(lang, "expenses")} (${ctx.ledgerMonth})</div><div class="v neg privacy-val">${fmtEur(mExp, 2, locale)}</div></div>
       <div class="kpi"><div class="k">${tr(lang, "net_cashflow")}</div><div class="v ${mInc - mExp >= 0 ? "pos" : "neg"} privacy-val">${fmtEur(mInc - mExp, 2, locale)}</div></div>
@@ -191,7 +191,7 @@ export function renderMoneyManagerView(ctx: PanelViewContext): TemplateResult {
             return html`
               <div class="bar-row">
                 <div class="bar-head"><span>${cat}</span><span class="privacy-val">${fmtEur(spent, 0, locale)} / ${fmtEur(limit, 0, locale)} (${pct}%)</span></div>
-                <div class="bar-track"><div class="bar-fill ${pct > 95 ? "neg" : ""}" style="width:${pct}%"></div></div>
+                <div class="bar-track"><div class="bar-fill ${pct > 95 ? "over" : ""}" style="width:${pct}%"></div></div>
               </div>
             `;
           })}
@@ -200,27 +200,46 @@ export function renderMoneyManagerView(ctx: PanelViewContext): TemplateResult {
         <div class="card">
           <div class="card-head"><h3 class="card-title">${lang === "de" ? "Daueraufträge" : "Recurring Rules"}</h3></div>
           <div class="form-grid" style="margin-top:0;">
-            <input type="text" placeholder="Name" .value=${ctx.recName} @input=${(e: Event) => ctx.setState({ _recName: (e.target as HTMLInputElement).value })} />
-            <input type="number" step="0.01" placeholder="€" .value=${ctx.recAmt} @input=${(e: Event) => ctx.setState({ _recAmt: (e.target as HTMLInputElement).value })} />
-            <select .value=${ctx.recCadence} @change=${(e: Event) => ctx.setState({ _recCadence: (e.target as HTMLSelectElement).value })}>
+            <input type="text" aria-label="Name" placeholder="Name" .value=${ctx.recName} @input=${(e: Event) => ctx.setState({ _recName: (e.target as HTMLInputElement).value })} />
+            <input type="number" step="0.01" aria-label="Amount" placeholder="€" .value=${ctx.recAmt} @input=${(e: Event) => ctx.setState({ _recAmt: (e.target as HTMLInputElement).value })} />
+            <select aria-label="Cadence" .value=${ctx.recCadence} @change=${(e: Event) => ctx.setState({ _recCadence: (e.target as HTMLSelectElement).value })}>
               <option value="monthly">${lang === "de" ? "Monatlich" : "Monthly"}</option>
               <option value="weekly">${lang === "de" ? "Wöchentlich" : "Weekly"}</option>
               <option value="quarterly">${lang === "de" ? "Quartal" : "Quarterly"}</option>
               <option value="yearly">${lang === "de" ? "Jährlich" : "Yearly"}</option>
             </select>
-            <input type="date" .value=${ctx.recStart} @change=${(e: Event) => ctx.setState({ _recStart: (e.target as HTMLInputElement).value })} />
+            <input type="date" aria-label="Start date" .value=${ctx.recStart} @change=${(e: Event) => ctx.setState({ _recStart: (e.target as HTMLInputElement).value })} />
             <button type="button" class="primary sm" ?disabled=${ctx.busy || !ctx.recName || !ctx.recAmt}
-              @click=${() => ctx.callAction({
-                type: "finance_hub/set_recurring_rule",
-                id: `rec_${Date.now()}`,
-                name: ctx.recName,
-                tx_type: "expense",
-                amount: Number(ctx.recAmt),
-                cadence: ctx.recCadence,
-                start_date: ctx.recStart,
-                account: accNames[0] || "Girokonto",
-              }, tr(lang, "save_lbl"))}>${tr(lang, "save_lbl")}</button>
+              @click=${() => {
+                void ctx.callAction({
+                  type: "finance_hub/set_recurring_rule",
+                  id: `rec_${Date.now()}`,
+                  name: ctx.recName,
+                  tx_type: "expense",
+                  amount: Number(ctx.recAmt),
+                  cadence: ctx.recCadence,
+                  start_date: ctx.recStart,
+                  account: accNames[0] || "Girokonto",
+                }, tr(lang, "save_lbl"));
+                ctx.setState({ _recName: "", _recAmt: "" });
+              }}>${tr(lang, "save_lbl")}</button>
           </div>
+          ${(() => {
+            const rules = (snap.analytics?.recurring_rules ?? []) as Array<Record<string, unknown>>;
+            if (!rules.length) return html`<div class="empty">${tr(lang, "no_recurring_rules")}</div>`;
+            return rules.map((r) => html`
+              <div class="row-item">
+                <span><strong>${String(r.name || r.id || "—")}</strong> <span class="sub">${String(r.cadence || "monthly")}</span></span>
+                <span style="display:flex;align-items:center;gap:8px;">
+                  <strong class="privacy-val">${fmtEur(Number(r.amount || 0), 2, locale)}</strong>
+                  <button type="button" class="sm" aria-label=${tr(lang, "delete_confirm")}
+                    @click=${() => {
+                      if (r.id) void ctx.callAction({ type: "finance_hub/delete_recurring_rule", id: String(r.id) }, tr(lang, "delete_confirm"));
+                    }}>🗑</button>
+                </span>
+              </div>
+            `);
+          })()}
         </div>
 
         <div class="card">

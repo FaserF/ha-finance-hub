@@ -20,9 +20,25 @@ export function renderBankingView(ctx: PanelViewContext): TemplateResult {
   });
 
   // Account Drill-Down Detail View (activates Back button in topbar)
-  if (ctx.bankingAcc) {
-    const acc = ctx.bankingAcc;
+  const rawActive = ctx.bankingAcc;
+  if (rawActive) {
+    const acc = rawActive;
     const isDepot = acc.kind === "depot";
+    const accBroker = String(acc.broker || acc.name || "").toLowerCase();
+    const accIban = String((acc as { iban?: string }).iban || "").toLowerCase().replace(/\s+/g, "");
+    const accId = String((acc as { id?: string; account_id?: string }).id || (acc as { account_id?: string }).account_id || "").toLowerCase();
+    const accPositions = positions.filter((pos) => {
+      const b = String(pos.broker || "").toLowerCase();
+      const pid = String((pos as { account_id?: string }).account_id || "").toLowerCase();
+      return (accId && pid === accId) || (accBroker && (b.includes(accBroker) || accBroker.includes(b)));
+    });
+    const accTxs = txs.filter((t) => {
+      const tIban = String((t as { iban?: string }).iban || "").toLowerCase().replace(/\s+/g, "");
+      const tAcc = String(t.account_id || "").toLowerCase();
+      if (accIban && tIban) return tIban === accIban;
+      if (accId && tAcc) return tAcc === accId || tAcc.includes(accId);
+      return accBroker ? tAcc.includes(accBroker) || String(t.purpose || "").toLowerCase().includes(accBroker) : true;
+    });
     return html`
       <div class="card">
         <div class="card-head">
@@ -39,17 +55,19 @@ export function renderBankingView(ctx: PanelViewContext): TemplateResult {
         </div>
         <div class="hero faserf-num privacy-val">${fmtEur(acc.balance, 2, locale)}</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
-          <button class="primary sm" @click=${() => ctx.openAddBooking()}>${tr(lang, "add_booking")}</button>
-          <button class="sm" @click=${() => ctx.setTab("more", "interest")}>% ${tr(lang, "interest")}</button>
-          <button class="sm" @click=${() => ctx.setState({ _bankingAcc: null })}>${tr(lang, "close")}</button>
+          <button type="button" class="primary sm" @click=${() => ctx.openAddBooking()}>${tr(lang, "add_booking")}</button>
+          <button type="button" class="sm" @click=${() => ctx.setTab("more", "interest")}>% ${tr(lang, "interest")}</button>
+          <button type="button" class="sm" @click=${() => ctx.setState({ _bankingAcc: null })}>${tr(lang, "close")}</button>
         </div>
       </div>
 
       ${isDepot
         ? html`
             <div class="card">
-              <div class="card-head"><h3 class="card-title">${tr(lang, "holdings")} (${positions.length})</h3></div>
-              ${positions.map((pos) => {
+              <div class="card-head"><h3 class="card-title">${tr(lang, "holdings")} (${accPositions.length})</h3></div>
+              ${accPositions.length === 0
+                ? html`<div class="empty">${lang === "de" ? "Keine Positionen für dieses Depot gefunden." : "No holdings found for this depot."}</div>`
+                : accPositions.map((pos) => {
                 const val = Number(pos.market_value ?? pos.value ?? 0);
                 const pnlPct = Number(pos.profit_loss_percent ?? pos.gain_pct ?? 0);
                 return html`
@@ -74,8 +92,10 @@ export function renderBankingView(ctx: PanelViewContext): TemplateResult {
           `
         : html`
             <div class="card">
-              <div class="card-head"><h3 class="card-title">${tr(lang, "recent_transfers")}</h3></div>
-              ${txs.slice(0, 20).map((t) => html`
+              <div class="card-head"><h3 class="card-title">${tr(lang, "recent_transfers")} (${accTxs.length})</h3></div>
+              ${accTxs.length === 0
+                ? html`<div class="empty">${lang === "de" ? "Keine Buchungen für dieses Konto." : "No transactions for this account."}</div>`
+                : accTxs.slice(0, 20).map((t) => html`
                 <div class="row-item">
                   <span style="min-width:0;">
                     <div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${t.display_name || t.applicant_name || t.purpose || "—"}</div>

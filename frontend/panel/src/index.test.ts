@@ -102,7 +102,7 @@ describe("finance-hub-panel", () => {
     expect(root.querySelector('button[aria-label="Back to Home Assistant"]')).toBeNull();
     // 5-tab nav with unified repo-template bottom dock System button
     expect(root.querySelectorAll(".ha-nav-strip button").length).toBe(5);
-    expect(root.querySelector(".ha-dock-action")).not.toBeNull();
+    expect(root.querySelector(".ha-dock-action")).toBeTruthy();
     expect(root.querySelector(".ha-fab")).toBeNull();
     // Greeting, Briefing, Hero, and fixed Savings Rate
     expect(root.querySelector(".ha-greeting-title")?.textContent).toContain("Fabian");
@@ -110,7 +110,7 @@ describe("finance-hub-panel", () => {
     expect(root.textContent).toContain("55,0%");
     expect(root.textContent).toContain("Dein Finanz-Briefing");
     // No Denglisch or technical banner leaks on overview
-    expect(root.textContent).not.toContain("Cached fallback active");
+    expect((root.textContent ?? "").includes("Cached fallback active")).toBe(false);
 
     // Navigate to Cashflow tab and verify full-year category total + forecast Safe-to-Spend
     const navBtns = root.querySelectorAll(".ha-nav-strip button") as NodeListOf<HTMLButtonElement>;

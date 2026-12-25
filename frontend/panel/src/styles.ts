@@ -48,25 +48,31 @@ export const panelStyles = [
     .ha-topbar-title { font-size: 0.96rem; }
   }
 
-  /* Calm consumer-fintech primitives (mirrored from repo-template @faserf/ha-ui) */
-  .ha-seg-group {
-    display: inline-flex; align-items: center; gap: 2px; padding: 3px;
-    border-radius: 11px; background: var(--surface-2);
-    border: 1px solid var(--ha-ui-hairline, var(--border));
-    max-width: 100%; overflow-x: auto; scrollbar-width: none;
+  /* Mobile KPI responsive helper */
+  .kpi-grid-4 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
   }
-  .ha-seg-group::-webkit-scrollbar { display: none; }
-  .ha-seg-btn {
-    border: none; background: transparent; color: var(--muted); font: inherit;
-    font-size: 0.75rem; font-weight: 600; padding: 5px 10px; border-radius: 8px;
-    cursor: pointer; white-space: nowrap; transition: background 150ms ease, color 150ms ease;
+  @media (min-width: 720px) {
+    .kpi-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   }
-  .ha-seg-btn:hover:not(:disabled) { color: var(--primary-text-color); }
-  .ha-seg-btn.active {
-    background: var(--surface); color: var(--primary-text-color);
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16);
+  /* WCAG 2.2 AA Focus rings */
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  a:focus-visible,
+  summary:focus-visible,
+  .clickable-row:focus-visible,
+  .bar-row-clickable:focus-visible,
+  .touch-legend:focus-visible,
+  .ha-seg-btn:focus-visible,
+  .ha-status-pill:focus-visible,
+  .ha-briefing-item:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
-  .ha-seg-btn:disabled { opacity: 0.36; cursor: not-allowed; }
 
   .ha-status-pill {
     display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px;
@@ -289,8 +295,8 @@ export const panelStyles = [
   .detail-modal { max-width: 680px; }
   @media (min-width: 640px) { .pwa-modal-backdrop { align-items: center; } }
   @media (pointer: coarse) {
-    button:not(.info-btn):not(.sm):not(.ha-seg-btn):not(.ha-status-pill), select, input { min-height: 44px; }
-    button.sm { min-height: 34px; padding: 5px 10px; }
+    button, select, input, .ha-seg-btn, .ha-status-pill { min-height: 44px; }
+    .info-btn { min-width: 44px; min-height: 44px; }
   }
   .asset-logo-wrap {
     position: relative; width: 30px; height: 30px; border-radius: 9px; flex-shrink: 0;
@@ -306,8 +312,9 @@ export const panelStyles = [
     .ha-desktop-action { display: inline-flex !important; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .ha-seg-btn, .ha-briefing-item, .ha-disclosure > summary::after, button, .bar-fill {
+    .ha-seg-btn, .ha-briefing-item, .ha-disclosure > summary::after, button, .bar-fill, .ha-spin, svg circle, svg path {
       transition: none !important;
+      animation: none !important;
     }
   }
 `,

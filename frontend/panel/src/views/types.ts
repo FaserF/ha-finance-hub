@@ -101,6 +101,7 @@ export interface PanelViewContext {
 
   // Helpers & Callbacks
   setTab: (tab: TabId, moreSub?: MoreSubTab) => void;
+  loadConfig: (entryId?: string) => void;
   setState: (patch: Record<string, unknown>) => void;
   callAction: (payload: Record<string, unknown>, okMsg: string) => Promise<boolean>;
   openSecurityDetail: (pos: PositionItem) => void;

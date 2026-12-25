@@ -1,16 +1,3 @@
-import { defineConfig } from "vite";
-import { compression } from "vite-plugin-compression2";
+import { defineHaDashboardConfig } from "@faserf/toolchain/vite/ha-dashboard";
 
-export default defineConfig({
-  build: {
-    outDir: "../custom_components/finance_hub/static/dashboard",
-    emptyOutDir: true,
-    target: "es2021",
-    lib: { entry: "dashboard/src/index.ts", formats: ["es"], fileName: () => "finance-hub.js" },
-    rollupOptions: { output: { chunkFileNames: "chunks/[name]-[hash].js" } }
-  },
-  plugins: [
-    compression({ algorithm: "gzip", exclude: [/\.(br|gz)$/] }),
-    compression({ algorithm: "brotliCompress", exclude: [/\.(br|gz)$/] })
-  ]
-});
+export default defineHaDashboardConfig({ domain: "finance_hub" });

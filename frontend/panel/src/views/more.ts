@@ -18,7 +18,7 @@ export function renderMoreView(ctx: PanelViewContext): TemplateResult {
         <button
           type="button"
           class="sm ${ctx.moreTab === id ? "active" : ""}"
-          @click=${() => ctx.setState({ _moreTab: id })}
+          @click=${() => { ctx.setTab("more", id); }}
         >${label}</button>
       `)}
     </div>

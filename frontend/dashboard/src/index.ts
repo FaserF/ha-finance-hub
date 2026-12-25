@@ -1,221 +1,185 @@
-import { LitElement, css, html, svg } from "lit";
-import { customElement, property, state } from "lit/decorators.js";
-import type { HassLike } from "../../types";
+import { css, html, nothing } from "lit";
+import {
+  HaDashboardCardBase,
+  fmtCompactCurrency,
+  fmtCurrency,
+  fmtPercent,
+  haUiTokens,
+  registerFaserfCustomCard,
+  registerFaserfCustomStrategy,
+  resolveLocale,
+  type DashboardHassLike,
+  type LovelaceGridOptions,
+} from "@faserf/ha-ui";
 
-const fmtEur = (n: number): string =>
-  new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(n || 0);
+function isDe(hass?: DashboardHassLike): boolean {
+  return resolveLocale(hass).toLowerCase().startsWith("de");
+}
 
-const sharedCardCss = css`
-  :host {
-    --fh-accent: var(--faserf-accent, var(--accent, var(--primary-color)));
-    --fh-pos: var(--faserf-ok, var(--ok, var(--success-color)));
-    --fh-neg: var(--faserf-err, var(--err, var(--error-color)));
-    --fh-warn: var(--faserf-warn, var(--warn, var(--warning-color)));
-    --fh-cyan: var(--faserf-info, var(--info, var(--accent)));
-    --fh-muted: var(--faserf-text-muted, var(--muted, var(--secondary-text-color)));
-    --fh-border: var(--faserf-border, var(--border, var(--divider-color)));
-  }
-  ha-card { padding: 16px; display: block; border-radius: 16px; }
-  .hdr { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-  .title-wrap { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 0.95rem; }
-  .link-pill {
-    display: inline-flex; align-items: center; gap: 4px;
-    padding: 3px 10px; border-radius: 999px; font-size: 0.76rem; font-weight: 600;
-    background: color-mix(in srgb, var(--fh-accent) 14%, transparent); color: var(--fh-accent); text-decoration: none;
-  }
-  .k { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fh-muted); font-weight: 600; }
-  .v { font-weight: 700; font-size: 1rem; margin-top: 2px; font-variant-numeric: tabular-nums; }
-  .hdr-gap { margin-bottom: 6px; }
-  .pos { color: var(--fh-pos); font-variant-numeric: tabular-nums; }
-  .neg { color: var(--fh-neg); font-variant-numeric: tabular-nums; }
-  .seg-depot { background: var(--fh-accent); }
-  .seg-stocks { background: var(--fh-pos); }
-  .seg-crypto { background: var(--fh-warn); }
-  .seg-cash { background: var(--fh-cyan); }
-  .nw-bar { display: flex; height: 6px; border-radius: 999px; overflow: hidden; background: var(--secondary-background-color); margin-bottom: 10px; }
-`;
+function fmtMoney(n: number | null, hass?: DashboardHassLike, compact = false): string {
+  if (n === null) return "—";
+  const locale = resolveLocale(hass);
+  return compact ? fmtCompactCurrency(n, "EUR", { locale }) : fmtCurrency(n, "EUR", { locale, maximumFractionDigits: 0 });
+}
 
-const prismIcon = () => svg`<svg width="18" height="18" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-  <defs><linearGradient id="fhCardPrism" x1="4" y1="4" x2="28" y2="28" gradientUnits="userSpaceOnUse">
-    <stop offset="0%" stop-color="var(--faserf-accent, var(--primary-color))"/><stop offset="50%" stop-color="var(--faserf-info, var(--accent))"/><stop offset="100%" stop-color="var(--faserf-ok, var(--success-color))"/>
-  </linearGradient></defs>
-  <polygon points="16,2 29,16 16,30 3,16" fill="url(#fhCardPrism)" fill-opacity="0.25" stroke="url(#fhCardPrism)" stroke-width="2.2"/>
-  <polyline points="10,20 14,15 17,18 22,11" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-</svg>`;
+const cardStyles = [
+  haUiTokens,
+  css`
+    :host { display: block; }
+    ha-card {
+      padding: 16px;
+      border-radius: 18px;
+      background: var(--faserf-surface, var(--card-background-color, #131c2e));
+      border: 1px solid var(--faserf-border, rgba(148, 163, 184, 0.18));
+      color: var(--faserf-text, var(--primary-text-color, #f1f5f9));
+      font-family: var(--faserf-font-sans, system-ui, sans-serif);
+    }
+    .hdr { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+    .title { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--faserf-text-muted, #94a3b8); }
+    .hero { font-size: clamp(1.5rem, 4vw, 2.05rem); font-weight: 800; font-variant-numeric: tabular-nums; margin: 2px 0 8px; }
+    .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.86rem; padding: 4px 0; }
+    .bar { height: 7px; border-radius: 999px; background: var(--faserf-surface-2, rgba(255, 255, 255, 0.08)); overflow: hidden; margin-top: 3px; }
+    .fill { height: 100%; border-radius: 999px; }
+    .muted { color: var(--faserf-text-muted, #94a3b8); font-size: 0.82rem; }
+    .link-pill {
+      display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px; font-size: 0.76rem; font-weight: 600;
+      background: color-mix(in srgb, var(--faserf-accent, #3b82f6) 16%, transparent);
+      color: var(--faserf-accent, #60a5fa); text-decoration: none;
+    }
+    .link-pill:focus-visible, a:focus-visible { outline: 2px solid var(--faserf-accent, #60a5fa); outline-offset: 2px; border-radius: 8px; }
+  `,
+];
 
-@customElement("finance-hub-networth-card")
-export class FinTSNetWorthCard extends LitElement {
-  @property({ attribute: false }) public hass?: HassLike;
-  @state() private _config: Record<string, unknown> = {};
+abstract class FinanceHubCardBase extends HaDashboardCardBase {
+  static styles = cardStyles;
 
-  static styles = [
-    sharedCardCss,
-    css`
-      .hero { font-size: 1.85rem; font-weight: 800; letter-spacing: -0.03em; margin: 10px 0 12px; }
-      .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-      .box { background: var(--secondary-background-color); border: 1px solid var(--fh-border); border-radius: 11px; padding: 9px 11px; }
-    `,
-  ];
-
-  public setConfig(config: Record<string, unknown>): void {
-    this._config = config ?? {};
-  }
-
-  private _num(suffix: string): number {
+  protected findNum(suffix: string): number | null {
     const states = this.hass?.states ?? {};
-    const k = Object.keys(states).find((id) => id.startsWith("sensor.") && id.endsWith(suffix));
-    const n = k ? Number(states[k].state) : 0;
-    return Number.isFinite(n) ? n : 0;
+    for (const [eid, obj] of Object.entries(states)) {
+      if (eid.startsWith("sensor.") && eid.endsWith(suffix)) {
+        const raw = obj?.state;
+        if (raw === "unavailable" || raw === "unknown" || raw === undefined || raw === "") continue;
+        const n = Number(raw);
+        if (Number.isFinite(n)) return n;
+      }
+    }
+    return null;
   }
 
-  protected render() {
-    const bank = typeof this._config.bank === "string" ? this._config.bank : "";
-    const href = bank ? `/finance-hub?bank=${encodeURIComponent(bank)}` : "/finance-hub";
-    const nw = this._num("_net_worth");
-    const depot = this._num("_total_depot");
-    const cash = this._num("_total_cash");
-    const tot = Math.max(depot + cash, 1);
+  getCardSize(): number { return 3; }
+
+  getGridOptions(): LovelaceGridOptions {
+    return { columns: 6, rows: 3, min_columns: 4, min_rows: 2 };
+  }
+}
+
+export class FinanceHubNetWorthCard extends FinanceHubCardBase {
+  render() {
+    if (!this.hass) return html`<ha-card><div class="muted">—</div></ha-card>`;
+    const de = isDe(this.hass);
+    const nw = this.findNum("_total_net_worth");
+    const depot = this.findNum("_total_depot");
+    const cash = this.findNum("_total_cash");
     return html`
       <ha-card>
         <div class="hdr">
-          <span class="title-wrap">${prismIcon()} ${(this._config.title as string) || "Net Worth"}</span>
-          <a class="link-pill" href=${href}>Open Copilot →</a>
+          <span class="title">${de ? "Nettovermögen" : "Net Worth"}</span>
+          <a class="link-pill" href="/finance-hub">${de ? "Öffnen →" : "Open →"}</a>
         </div>
-        <div class="hero">${fmtEur(nw)}</div>
-        <div class="nw-bar">
-          <div class="seg-depot" style="width:${((depot / tot) * 100).toFixed(1)}%"></div>
-          <div class="seg-cash" style="width:${((cash / tot) * 100).toFixed(1)}%"></div>
-        </div>
-        <div class="grid">
-          <div class="box"><div class="k">Depot (${Math.round((depot / tot) * 100)}%)</div><div class="v">${fmtEur(depot)}</div></div>
-          <div class="box"><div class="k">Cash (${Math.round((cash / tot) * 100)}%)</div><div class="v">${fmtEur(cash)}</div></div>
-        </div>
+        <div class="hero">${nw === null ? (de ? "Nicht verfügbar" : "Unavailable") : fmtMoney(nw, this.hass)}</div>
+        <div class="row"><span>${de ? "Depot" : "Portfolio"}</span><strong>${fmtMoney(depot, this.hass, true)}</strong></div>
+        <div class="row"><span>${de ? "Cash & Giro" : "Cash"}</span><strong>${fmtMoney(cash, this.hass, true)}</strong></div>
       </ha-card>
     `;
   }
 }
 
-@customElement("finance-hub-allocation-card")
-export class FinTSAllocationCard extends LitElement {
-  @property({ attribute: false }) public hass?: HassLike;
-  public setConfig(): void {}
-
-  static styles = [
-    sharedCardCss,
-    css`
-      .bar { display: flex; height: 11px; border-radius: 999px; overflow: hidden; background: var(--secondary-background-color); margin: 12px 0; }
-      .legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 0.78rem; color: var(--fh-muted); }
-      .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 5px; }
-    `,
-  ];
-
-  private _num(suffix: string): number {
-    const states = this.hass?.states ?? {};
-    const k = Object.keys(states).find((id) => id.startsWith("sensor.") && id.endsWith(suffix));
-    const n = k ? Number(states[k].state) : 0;
-    return Number.isFinite(n) && n > 0 ? n : 0;
-  }
-
-  protected render() {
-    const etfs = this._num("_etfs_total");
-    const stocks = this._num("_stocks_total");
-    const crypto = this._num("_crypto_total");
-    const cash = this._num("_total_cash");
-    const tot = etfs + stocks + cash + crypto || 1;
+export class FinanceHubAllocationCard extends FinanceHubCardBase {
+  render() {
+    if (!this.hass) return html`<ha-card><div class="muted">—</div></ha-card>`;
+    const de = isDe(this.hass);
+    const parts = [
+      { label: "ETFs", val: this.findNum("_etfs_total") ?? 0, color: "var(--faserf-accent, #3b82f6)" },
+      { label: de ? "Aktien" : "Stocks", val: this.findNum("_stocks_total") ?? 0, color: "var(--faserf-ok, #10b981)" },
+      { label: de ? "Krypto" : "Crypto", val: this.findNum("_crypto_total") ?? 0, color: "var(--faserf-warn, #f59e0b)" },
+      { label: "Cash", val: this.findNum("_total_cash") ?? 0, color: "var(--faserf-info, #06b6d4)" },
+    ];
+    const total = parts.reduce((s, p) => s + p.val, 0);
     return html`
       <ha-card>
         <div class="hdr">
-          <span class="title-wrap">${prismIcon()} Asset Allocation</span>
+          <span class="title">${de ? "Asset-Allokation" : "Asset Allocation"}</span>
           <a class="link-pill" href="/finance-hub?tab=portfolio">X-Ray →</a>
         </div>
-        <div class="bar">
-          <div class="seg-depot" style="width:${(etfs / tot) * 100}%"></div>
-          <div class="seg-stocks" style="width:${(stocks / tot) * 100}%"></div>
-          <div class="seg-crypto" style="width:${(crypto / tot) * 100}%"></div>
-          <div class="seg-cash" style="width:${(cash / tot) * 100}%"></div>
-        </div>
-        <div class="legend">
-          <span><span class="dot seg-depot"></span>ETFs ${Math.round((etfs / tot) * 100)}%</span>
-          <span><span class="dot seg-stocks"></span>Stocks ${Math.round((stocks / tot) * 100)}%</span>
-          <span><span class="dot seg-crypto"></span>Crypto ${Math.round((crypto / tot) * 100)}%</span>
-          <span><span class="dot seg-cash"></span>Cash ${Math.round((cash / tot) * 100)}%</span>
-        </div>
+        ${total <= 0
+          ? html`<div class="muted">${de ? "Noch keine Positionsdaten verfügbar." : "No position data available yet."}</div>`
+          : parts.map((p) => {
+              const pct = (p.val / total) * 100;
+              return html`
+                <div style="margin-bottom:8px;">
+                  <div class="row"><span>${p.label}</span><span>${fmtMoney(p.val, this.hass, true)} · ${pct.toFixed(1)}%</span></div>
+                  <div class="bar"><div class="fill" style="width:${pct.toFixed(1)}%;background:${p.color};"></div></div>
+                </div>
+              `;
+            })}
       </ha-card>
     `;
   }
 }
 
-@customElement("finance-hub-cashflow-card")
-export class FinTSCashflowCard extends LitElement {
-  @property({ attribute: false }) public hass?: HassLike;
-  public setConfig(): void {}
-
-  static styles = [
-    sharedCardCss,
-    css`
-      .row { display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--fh-border); font-size: 0.86rem; }
-      .row:last-child { border-bottom: none; padding-bottom: 0; }
-    `,
-  ];
-
-  private _num(suffix: string): number {
-    const states = this.hass?.states ?? {};
-    const k = Object.keys(states).find((id) => id.startsWith("sensor.") && id.endsWith(suffix));
-    const n = k ? Number(states[k].state) : 0;
-    return Number.isFinite(n) ? n : 0;
-  }
-
-  protected render() {
+export class FinanceHubCashflowCard extends FinanceHubCardBase {
+  render() {
+    if (!this.hass) return html`<ha-card><div class="muted">—</div></ha-card>`;
+    const de = isDe(this.hass);
+    const inc = this.findNum("_monthly_income");
+    const exp = this.findNum("_monthly_expenses");
+    const sr = this.findNum("_monthly_savings_rate");
     return html`
       <ha-card>
-        <div class="hdr hdr-gap">
-          <span class="title-wrap">${prismIcon()} Cashflow (30d)</span>
-          <a class="link-pill" href="/finance-hub?tab=cashflow">Budgets →</a>
+        <div class="hdr">
+          <span class="title">${de ? "Cashflow (30 Tage)" : "Cashflow (30d)"}</span>
+          <a class="link-pill" href="/finance-hub?tab=cashflow">${de ? "Budgets →" : "Budgets →"}</a>
         </div>
-        <div class="row"><span>Income</span><b class="pos">${fmtEur(this._num("_monthly_income") || this._num("_income_30d"))}</b></div>
-        <div class="row"><span>Expenses</span><b class="neg">${fmtEur(this._num("_monthly_expenses") || this._num("_expenses_30d"))}</b></div>
-        <div class="row"><span>Savings Rate</span><b>${(this._num("_savings_rate") || this._num("_savings_rate_30d")).toFixed(1)}%</b></div>
+        ${inc === null && exp === null
+          ? html`<div class="muted">${de ? "Noch keine Cashflow-Daten." : "No cashflow data yet."}</div>`
+          : html`
+              <div class="row"><span>${de ? "Einnahmen" : "Income"}</span><strong>${fmtMoney(inc, this.hass)}</strong></div>
+              <div class="row"><span>${de ? "Ausgaben" : "Expenses"}</span><strong>${fmtMoney(exp, this.hass)}</strong></div>
+              <div class="row"><span>${de ? "Sparquote" : "Savings Rate"}</span><strong>${sr === null ? "—" : fmtPercent(sr / 100, { locale: resolveLocale(this.hass) })}</strong></div>
+            `}
       </ha-card>
     `;
   }
 }
 
-@customElement("finance-hub-sync-badge")
-export class FinTSSyncBadge extends LitElement {
-  static styles = [
-    sharedCardCss,
-    css`
-      a {
-        display: inline-flex; align-items: center; gap: 6px;
-        padding: 5px 12px; border-radius: 999px;
-        background: linear-gradient(135deg, var(--fh-accent), var(--fh-cyan));
-        color: var(--text-primary-color, var(--card-background-color)); font-size: 0.8rem; font-weight: 600; text-decoration: none;
-      }
-    `,
-  ];
-  protected render() {
-    return html`<a href="/finance-hub">${prismIcon()} Finance Copilot</a>`;
+export class FinanceHubSyncBadge extends FinanceHubCardBase {
+  getCardSize(): number { return 1; }
+  getGridOptions(): LovelaceGridOptions { return { columns: 4, rows: 1, min_columns: 3, min_rows: 1 }; }
+
+  render() {
+    const de = isDe(this.hass);
+    return html`
+      <ha-card style="padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <span style="font-weight:700;font-size:0.9rem;">Finance Hub</span>
+        <a class="link-pill" href="/finance-hub">${de ? "Öffnen →" : "Open →"}</a>
+      </ha-card>
+    `;
   }
 }
 
-class FinTSPortfolioDashboardStrategy extends HTMLElement {
-  static async generate() {
+export class FinanceHubPortfolioDashboardStrategy extends HTMLElement {
+  static async generate(_info?: unknown): Promise<{ title: string; views: unknown[] }> {
     return {
-      title: "Finance Copilot",
+      title: "Finance Hub",
       views: [
         {
-          title: "Wealth Overview",
+          title: "Overview",
           path: "overview",
-          type: "sections",
-          sections: [
-            {
-              type: "grid",
-              cards: [
-                { type: "custom:finance-hub-networth-card", title: "Net Worth" },
-                { type: "custom:finance-hub-allocation-card" },
-                { type: "custom:finance-hub-cashflow-card" },
-              ],
-            },
+          cards: [
+            { type: "custom:finance-hub-net-worth-card" },
+            { type: "custom:finance-hub-allocation-card" },
+            { type: "custom:finance-hub-cashflow-card" },
+            { type: "custom:finance-hub-sync-badge" },
           ],
         },
       ],
@@ -223,22 +187,54 @@ class FinTSPortfolioDashboardStrategy extends HTMLElement {
   }
 }
 
-if (typeof window !== "undefined") {
-  if (!customElements.get("ll-strategy-dashboard-finance-hub-portfolio-dashboard")) {
-    customElements.define("ll-strategy-dashboard-finance-hub-portfolio-dashboard", FinTSPortfolioDashboardStrategy);
-  }
-  const w = window as unknown as { customCards?: unknown[]; customStrategies?: unknown[] };
-  w.customCards ??= [];
-  w.customCards.push(
-    { type: "finance-hub-networth-card", name: "Finance Hub Net Worth Card", description: "Copilot-style net worth hero card (optional bank filter)" },
-    { type: "finance-hub-allocation-card", name: "Finance Hub Allocation Card", description: "Unified proportional asset allocation bar" },
-    { type: "finance-hub-cashflow-card", name: "Finance Hub Cashflow Card", description: "30d income, expenses & savings rate" },
-  );
-  if (!Array.isArray(w.customStrategies)) w.customStrategies = [];
-  if (!w.customStrategies.some((s) => (s as { type?: string })?.type === "custom:finance-hub-portfolio-dashboard")) {
-    w.customStrategies.push({
-      type: "custom:finance-hub-portfolio-dashboard",
-      name: "Finance Copilot Dashboard",
-    });
-  }
-}
+const defineSafe = (tag: string, cls: CustomElementConstructor) => {
+  if (!customElements.get(tag)) customElements.define(tag, cls);
+};
+
+defineSafe("finance-hub-networth-card", FinanceHubNetWorthCard);
+defineSafe("finance-hub-allocation-card", FinanceHubAllocationCard);
+defineSafe("finance-hub-cashflow-card", FinanceHubCashflowCard);
+defineSafe("finance-hub-sync-badge", FinanceHubSyncBadge);
+defineSafe(
+  "ll-strategy-dashboard-finance-hub-portfolio-dashboard",
+  class extends (FinanceHubPortfolioDashboardStrategy as unknown as CustomElementConstructor) {},
+);
+defineSafe(
+  "ll-strategy-dashboard-finance-hub",
+  class extends (FinanceHubPortfolioDashboardStrategy as unknown as CustomElementConstructor) {},
+);
+
+registerFaserfCustomCard({
+  type: "finance-hub-net-worth-card",
+  name: "Finance Hub: Net Worth",
+  description: "Displays consolidated net worth, depot, and cash balances.",
+});
+registerFaserfCustomCard({
+  type: "finance-hub-allocation-card",
+  name: "Finance Hub: Asset Allocation",
+  description: "Displays ETF, stock, crypto, and cash allocation bars.",
+});
+registerFaserfCustomCard({
+  type: "finance-hub-cashflow-card",
+  name: "Finance Hub: Cashflow",
+  description: "Displays monthly income, expenses, and savings rate.",
+});
+registerFaserfCustomCard({
+  type: "finance-hub-sync-badge",
+  name: "Finance Hub: Quick Link",
+  description: "Compact shortcut badge to the Finance & Banking Hub panel.",
+});
+registerFaserfCustomStrategy({
+  type: "custom:finance-hub",
+  strategyType: "dashboard",
+  name: "Finance Hub Dashboard Strategy",
+});
+
+export const CARD_TAGS = [
+  "finance-hub-net-worth-card",
+  "finance-hub-allocation-card",
+  "finance-hub-cashflow-card",
+  "finance-hub-sync-badge",
+] as const;
+
+void nothing;
