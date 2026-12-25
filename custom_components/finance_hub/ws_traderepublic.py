@@ -325,17 +325,37 @@ def async_register_tr_ws(hass: HomeAssistant, websocket_api: Any) -> None:
             DEFAULT_TR_ADDON_HOST,
             DEFAULT_TR_ADDON_PORT,
         )
-        from .traderepublic_addon import TradeRepublicAddonClient
+        from .traderepublic_addon import (
+            TradeRepublicAddonClient,
+            build_configured_addon_hosts,
+            is_allowed_addon_url,
+        )
 
         coord = _get_tr_coord(hass, msg.get("entry_id"))
         entry = getattr(coord, "config_entry", None) if coord is not None else None
         opts = {**(entry.data if entry else {}), **(entry.options if entry else {})}
-        explicit_url = str(
-            msg.get("addon_url") or opts.get(CONF_TR_ADDON_URL) or ""
-        ).strip()
+        configured_url = str(opts.get(CONF_TR_ADDON_URL) or "").strip()
+        configured_host = str(opts.get(CONF_TR_ADDON_HOST) or DEFAULT_TR_ADDON_HOST)
+        caller_url = str(msg.get("addon_url") or "").strip()
+        if caller_url:
+            allowed_hosts = build_configured_addon_hosts(
+                configured_url, configured_host
+            )
+            if not is_allowed_addon_url(caller_url, allowed_hosts=allowed_hosts):
+                _LOGGER.warning(
+                    "Rejected disallowed TR add-on URL from ws_tr_qr_code: %s",
+                    caller_url,
+                )
+                connection.send_error(
+                    msg["id"],
+                    "invalid_url",
+                    "Disallowed Trade Republic add-on URL",
+                )
+                return
+        explicit_url = caller_url or configured_url
         async with TradeRepublicAddonClient(
-            addon_url=explicit_url,
-            addon_host=str(opts.get(CONF_TR_ADDON_HOST) or DEFAULT_TR_ADDON_HOST),
+            addon_url=configured_url,
+            addon_host=configured_host,
             addon_port=int(opts.get(CONF_TR_ADDON_PORT) or DEFAULT_TR_ADDON_PORT),
             addon_token=str(opts.get(CONF_TR_ADDON_TOKEN) or ""),
         ) as client:

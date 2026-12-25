@@ -201,10 +201,56 @@ def _serialize_conn_entry(entry: Any) -> dict[str, Any]:
     }
 
 
+HUB_ALLOWED_OPTION_KEYS = frozenset(
+    {
+        CONF_INCLUDED_FINTS_ENTRIES,
+        CONF_DISCOVER_TRADEREPUBLIC,
+        CONF_DISCOVER_TRADING212,
+        CONF_INCLUDE_PAPER_TRADING,
+        CONF_INFLATION_MODE,
+        CONF_INFLATION_RATE,
+        CONF_ENABLE_GRANULAR_ENTITIES,
+        CONF_MARIADB_ENABLED,
+        CONF_MARIADB_HOST,
+        CONF_MARIADB_PORT,
+        CONF_MARIADB_DATABASE,
+        CONF_MARIADB_USER,
+        CONF_MARIADB_PASSWORD,
+        CONF_RETENTION_DAYS,
+        CONF_MACRO_SCAN_INTERVAL_DAYS,
+        CONF_DESTATIS_API_TOKEN,
+        CONF_FF_BACKFILL_ENABLED,
+        CONF_AMORTIZE_ANNUAL_IN_STATS,
+        CONF_PWA_AUTH_MODE,
+        CONF_PWA_ALLOWED_GROUPS,
+    }
+)
+CONN_ALLOWED_OPTION_KEYS = frozenset(
+    {
+        CONF_SCAN_INTERVAL,
+        CONF_TRANSACTION_DAYS,
+        CONF_FETCH_TRANSACTIONS,
+        CONF_PRODUCT_ID,
+        CONF_TAN_MEDIUM,
+        "keep_cached_on_unavailable",
+        "keep_cache_on_remove",
+    }
+)
+FORBIDDEN_OPTION_KEYS = frozenset(
+    {
+        "mcp_api_token",
+        "mcp_enabled",
+        "mcp_read_only",
+        "mcp_allow_trading",
+    }
+)
+
+
 def async_register_options_ws(hass: HomeAssistant, websocket_api: Any) -> None:
     """Register live 1:1 Config Flow <-> Web UI options WebSocket commands."""
 
     @websocket_api.websocket_command({"type": "finance_hub/get_all_options"})
+    @websocket_api.require_admin
     @websocket_api.async_response
     async def ws_get_all_options(
         hass: HomeAssistant,
@@ -235,6 +281,7 @@ def async_register_options_ws(hass: HomeAssistant, websocket_api: Any) -> None:
         "type": "finance_hub/update_entry_options",
         vol.Required("entry_id"): str,
         vol.Required("options"): dict,
+        vol.Optional("confirm_disable_auth", default=False): bool,
     }
 
     @websocket_api.websocket_command(update_schema)
@@ -253,6 +300,23 @@ def async_register_options_ws(hass: HomeAssistant, websocket_api: Any) -> None:
         incoming = dict(msg["options"] or {})
         conn_type = str(dict(entry.data or {}).get(CONF_CONNECTION_TYPE) or "fints")
         _, min_int = _min_interval_for(conn_type)
+        allowed_keys = (
+            HUB_ALLOWED_OPTION_KEYS
+            if conn_type == CONNECTION_TYPE_HUB
+            else CONN_ALLOWED_OPTION_KEYS
+        )
+        disallowed = sorted(
+            k
+            for k in incoming
+            if k in FORBIDDEN_OPTION_KEYS or k not in allowed_keys
+        )
+        if disallowed:
+            connection.send_error(
+                msg["id"],
+                "invalid_option",
+                f"Disallowed option key(s): {', '.join(disallowed)}",
+            )
+            return
 
         if not incoming.get(CONF_MARIADB_PASSWORD):
             incoming.pop(CONF_MARIADB_PASSWORD, None)
@@ -284,11 +348,21 @@ def async_register_options_ws(hass: HomeAssistant, websocket_api: Any) -> None:
             )
         if CONF_PWA_AUTH_MODE in incoming:
             mode = str(incoming[CONF_PWA_AUTH_MODE] or "").strip().lower()
-            incoming[CONF_PWA_AUTH_MODE] = (
-                mode
-                if mode in (PWA_AUTH_INGRESS_ONLY, PWA_AUTH_OIDC, PWA_AUTH_NONE)
-                else DEFAULT_PWA_AUTH_MODE
-            )
+            if mode not in (PWA_AUTH_INGRESS_ONLY, PWA_AUTH_OIDC, PWA_AUTH_NONE):
+                connection.send_error(
+                    msg["id"],
+                    "invalid_option",
+                    f"Invalid pwa_auth_mode: {mode}",
+                )
+                return
+            if mode == PWA_AUTH_NONE and not msg.get("confirm_disable_auth"):
+                connection.send_error(
+                    msg["id"],
+                    "auth_downgrade_blocked",
+                    "Disabling PWA authentication requires explicit confirmation",
+                )
+                return
+            incoming[CONF_PWA_AUTH_MODE] = mode
         if CONF_PWA_ALLOWED_GROUPS in incoming:
             incoming[CONF_PWA_ALLOWED_GROUPS] = str(
                 incoming[CONF_PWA_ALLOWED_GROUPS] or DEFAULT_PWA_ALLOWED_GROUPS

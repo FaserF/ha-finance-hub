@@ -15,6 +15,7 @@ import inspect
 import json
 import logging
 import re
+import time
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
@@ -77,7 +78,7 @@ def extract_token(
     headers: Mapping[str, str],
     query_params: Mapping[str, str] | None = None,
 ) -> str:
-    """Extract bearer token from Authorization header or ?token= query parameter."""
+    """Extract bearer token from Authorization header (deprecated ?token= fallback)."""
     lower_headers = {str(k).lower(): str(v) for k, v in headers.items()}
     auth_header = lower_headers.get("authorization", "").strip()
     if auth_header:
@@ -90,8 +91,85 @@ def extract_token(
     if query_params:
         token = str(query_params.get("token") or "").strip()
         if token:
+            _LOGGER.warning(
+                "MCP authentication via '?token=' query parameter is deprecated; "
+                "use the 'Authorization: Bearer <token>' header instead"
+            )
             return token
     return ""
+
+
+class FailedAuthRateLimiter:
+    """Lightweight sliding-window exponential backoff tracker for failed MCP auth."""
+
+    def __init__(
+        self,
+        *,
+        max_attempts: int = 5,
+        window_seconds: float = 60.0,
+        base_backoff_seconds: float = 5.0,
+        max_backoff_seconds: float = 300.0,
+        max_keys: int = 256,
+    ) -> None:
+        self._max_attempts = max_attempts
+        self._window_seconds = window_seconds
+        self._base_backoff_seconds = base_backoff_seconds
+        self._max_backoff_seconds = max_backoff_seconds
+        self._max_keys = max_keys
+        self._attempts: dict[str, list[float]] = {}
+        self._blocked_until: dict[str, float] = {}
+
+    def _prune(self, now: float) -> None:
+        cutoff = now - self._window_seconds
+        expired = [
+            key
+            for key, ts_list in self._attempts.items()
+            if (not ts_list or ts_list[-1] < cutoff)
+            and self._blocked_until.get(key, 0.0) <= now
+        ]
+        for key in expired:
+            self._attempts.pop(key, None)
+            self._blocked_until.pop(key, None)
+        if len(self._attempts) > self._max_keys:
+            oldest = sorted(
+                self._attempts,
+                key=lambda k: self._attempts[k][-1] if self._attempts[k] else 0.0,
+            )
+            for key in oldest[: len(self._attempts) - self._max_keys]:
+                self._attempts.pop(key, None)
+                self._blocked_until.pop(key, None)
+
+    def retry_after(self, key: str) -> float:
+        """Return seconds until client key may retry auth (0.0 if allowed)."""
+        now = time.monotonic()
+        until = self._blocked_until.get(key, 0.0)
+        if until > now:
+            return until - now
+        self._blocked_until.pop(key, None)
+        return 0.0
+
+    def record_failure(self, key: str) -> float:
+        """Record a failed auth attempt and return retry-after backoff seconds if blocked."""
+        now = time.monotonic()
+        cutoff = now - self._window_seconds
+        recent = [t for t in self._attempts.get(key, ()) if t >= cutoff]
+        recent.append(now)
+        self._attempts[key] = recent
+        self._prune(now)
+        if len(recent) >= self._max_attempts:
+            exponent = len(recent) - self._max_attempts
+            delay = min(
+                self._base_backoff_seconds * (2**exponent),
+                self._max_backoff_seconds,
+            )
+            self._blocked_until[key] = now + delay
+            return delay
+        return 0.0
+
+    def record_success(self, key: str) -> None:
+        """Clear failure tracking after successful authentication."""
+        self._attempts.pop(key, None)
+        self._blocked_until.pop(key, None)
 
 
 def verify_token(provided: str, expected: str) -> bool:

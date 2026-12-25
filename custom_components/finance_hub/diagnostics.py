@@ -26,9 +26,15 @@ async def async_get_config_entry_diagnostics(
 
     return {
         "integration_version": get_integration_version(hass),
-        "entry_data": mask_sensitive_data(dict(entry.data)),
-        "entry_options": mask_sensitive_data(dict(entry.options)),
-        "coordinator_data": mask_sensitive_data(coordinator_data)
+        "entry_data": mask_sensitive_data(
+            dict(entry.data), extra_sensitive_keys=ISSUE_KEYS_TO_REDACT
+        ),
+        "entry_options": mask_sensitive_data(
+            dict(entry.options), extra_sensitive_keys=ISSUE_KEYS_TO_REDACT
+        ),
+        "coordinator_data": mask_sensitive_data(
+            coordinator_data, extra_sensitive_keys=ISSUE_KEYS_TO_REDACT
+        )
         if coordinator_data
         else None,
         "last_update": (

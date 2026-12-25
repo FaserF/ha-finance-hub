@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import logging
 import os
 from typing import Any
@@ -17,6 +18,31 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
+_SUPERVISOR_PROXY_HOSTS = frozenset({"supervisor", "hassio"})
+_TRUSTED_ADDON_HOSTS = frozenset(
+    {
+        *_SUPERVISOR_PROXY_HOSTS,
+        "localhost",
+        "127.0.0.1",
+        "::1",
+        *(h.lower() for h in TR_ADDON_CONTAINER_HOSTS),
+    }
+)
+_METADATA_HOSTS = frozenset(
+    {
+        "169.254.169.254",
+        "169.254.170.2",
+        "metadata.google.internal",
+        "metadata.goog",
+        "100.100.100.200",
+        "fd00:ec2::254",
+    }
+)
+
+
+def _normalize_host(raw_host: str | None) -> str:
+    return (raw_host or "").strip().lower().strip("[]")
+
 
 def _extract_host_port(url: str) -> tuple[str | None, int | None]:
     raw = (url or "").strip()
@@ -24,6 +50,76 @@ def _extract_host_port(url: str) -> tuple[str | None, int | None]:
         return None, None
     parsed = urlparse(raw if "://" in raw else f"http://{raw}")
     return parsed.hostname, parsed.port
+
+
+def _is_forbidden_ip_or_metadata(host: str) -> bool:
+    if not host or host in _METADATA_HOSTS:
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return ip.is_link_local or ip.is_unspecified or ip.is_multicast
+
+
+def is_allowed_addon_url(
+    url: str,
+    *,
+    allowed_hosts: set[str] | frozenset[str] | None = None,
+    allow_private: bool = False,
+) -> bool:
+    """Return True only for http(s) URLs targeting trusted Supervisor/configured add-on hosts."""
+    raw = (url or "").strip()
+    if not raw:
+        return False
+    parsed = urlparse(raw)
+    if parsed.scheme not in ("http", "https"):
+        return False
+    if parsed.username or parsed.password:
+        return False
+    host = _normalize_host(parsed.hostname)
+    if _is_forbidden_ip_or_metadata(host):
+        return False
+    normalized_allow = {_normalize_host(h) for h in (allowed_hosts or ()) if h}
+    if host in _TRUSTED_ADDON_HOSTS or host in normalized_allow:
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    if ip.is_loopback:
+        return True
+    return bool(allow_private and ip.is_private)
+
+
+def is_supervisor_token_target(url: str) -> bool:
+    """Return True only when url points directly at the Supervisor proxy or trusted add-on container host."""
+    raw = (url or "").strip()
+    if not raw:
+        return False
+    parsed = urlparse(raw)
+    if parsed.scheme not in ("http", "https") or parsed.username or parsed.password:
+        return False
+    host = _normalize_host(parsed.hostname)
+    if _is_forbidden_ip_or_metadata(host):
+        return False
+    return host in _TRUSTED_ADDON_HOSTS
+
+
+def build_configured_addon_hosts(
+    configured_url: str = "", configured_host: str = ""
+) -> set[str]:
+    """Return normalized host allowlist derived from trusted config and Supervisor aliases."""
+    hosts: set[str] = set(_TRUSTED_ADDON_HOSTS)
+    if configured_url:
+        parsed_host, _ = _extract_host_port(configured_url)
+        norm = _normalize_host(parsed_host)
+        if norm and not _is_forbidden_ip_or_metadata(norm):
+            hosts.add(norm)
+    norm_cfg = _normalize_host(configured_host)
+    if norm_cfg and not _is_forbidden_ip_or_metadata(norm_cfg):
+        hosts.add(norm_cfg)
+    return hosts
 
 
 class TradeRepublicAddonClient:
@@ -44,15 +140,24 @@ class TradeRepublicAddonClient:
         self._addon_token = addon_token.strip()
         self._session = session
         self._owns_session = session is None
+        self._allowed_hosts = build_configured_addon_hosts(
+            self._addon_url, self._addon_host
+        )
 
-    def _build_headers(self) -> dict[str, str]:
+    def _is_allowed_url(self, url: str) -> bool:
+        return is_allowed_addon_url(url, allowed_hosts=self._allowed_hosts)
+
+    def _build_headers(self, url: str = "") -> dict[str, str]:
         headers: dict[str, str] = {}
+        if url and not self._is_allowed_url(url):
+            return headers
         if self._addon_token:
             headers["Authorization"] = f"Bearer {self._addon_token}"
             return headers
-        supervisor_token = os.getenv("SUPERVISOR_TOKEN", "").strip()
-        if supervisor_token:
-            headers["Authorization"] = f"Bearer {supervisor_token}"
+        if url and is_supervisor_token_target(url):
+            supervisor_token = os.getenv("SUPERVISOR_TOKEN", "").strip()
+            if supervisor_token:
+                headers["Authorization"] = f"Bearer {supervisor_token}"
         return headers
 
     async def _get_session(self) -> aiohttp.ClientSession:
@@ -88,8 +193,12 @@ class TradeRepublicAddonClient:
 
         def _add(url: str) -> None:
             clean = url.strip().rstrip("/")
-            if clean and clean not in urls:
-                urls.append(clean)
+            if not clean or clean in urls:
+                return
+            if not self._is_allowed_url(clean):
+                _LOGGER.warning("Ignoring disallowed TR add-on URL: %s", clean)
+                return
+            urls.append(clean)
 
         if preferred_url:
             _add(preferred_url)
@@ -129,8 +238,11 @@ class TradeRepublicAddonClient:
         timeout_seconds: float = 3.0,
         allow_401: bool = False,
     ) -> dict[str, Any] | None:
+        if not self._is_allowed_url(url):
+            _LOGGER.warning("Blocked disallowed TR add-on GET URL: %s", url)
+            return None
         session = await self._get_session()
-        headers = self._build_headers()
+        headers = self._build_headers(url)
         try:
             async with session.get(
                 url,
@@ -155,8 +267,11 @@ class TradeRepublicAddonClient:
         *,
         timeout_seconds: float = 20.0,
     ) -> dict[str, Any] | None:
+        if not self._is_allowed_url(url):
+            _LOGGER.warning("Blocked disallowed TR add-on POST URL: %s", url)
+            return None
         session = await self._get_session()
-        headers = {**self._build_headers(), "Content-Type": "application/json"}
+        headers = {**self._build_headers(url), "Content-Type": "application/json"}
         try:
             async with session.post(
                 url,

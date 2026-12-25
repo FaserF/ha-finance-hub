@@ -63,6 +63,7 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
             vol.Optional("full_sync", default=False): bool,
         }
     )
+    @websocket_api.require_admin
     @websocket_api.async_response
     async def ws_sync_now(
         hass: HomeAssistant,

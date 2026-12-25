@@ -7,10 +7,33 @@ import calendar
 import datetime as dt_mod
 import logging
 import re
-import xml.etree.ElementTree as ET
+import xml.etree.ElementTree as _STDLIB_ET
 from typing import Any
 
 import aiohttp
+
+try:
+    from defusedxml import ElementTree as _DEFUSED_ET
+    from defusedxml.common import DefusedXmlException as _DEFUSED_EXC
+except ImportError:
+    _DEFUSED_ET = None  # type: ignore[assignment]
+    _DEFUSED_EXC = ValueError  # type: ignore[assignment,misc]
+
+_UNSAFE_XML_RE = re.compile(r"<!\s*(?:DOCTYPE|ENTITY)\b", re.IGNORECASE)
+_XML_PARSE_ERRORS: tuple[type[BaseException], ...] = (
+    _STDLIB_ET.ParseError,
+    _DEFUSED_EXC,
+    ValueError,
+)
+
+
+def _safe_xml_fromstring(xml_text: str) -> Any:
+    """Parse XML safely via defusedxml (or reject DTD/ENTITY declarations if absent)."""
+    if _UNSAFE_XML_RE.search(xml_text):
+        raise ValueError("Unsafe XML declaration rejected")
+    if _DEFUSED_ET is not None:
+        return _DEFUSED_ET.fromstring(xml_text)
+    return _STDLIB_ET.fromstring(xml_text)  # noqa: S314 - DTD/ENTITY rejected above when defusedxml is unavailable
 
 from .moneymanager_coordinator import MoneyManagerCoordinator
 from .moneymanager_helpers import (
@@ -347,7 +370,7 @@ class MoneyManagerApiClient:
                             xml_text = await resp.text(
                                 encoding="utf-8", errors="replace"
                             )
-                            root = ET.fromstring(xml_text)
+                            root = _safe_xml_fromstring(xml_text)
                             batch = [
                                 {child.tag: child.text for child in row}
                                 for row in root.findall("row")
@@ -356,7 +379,7 @@ class MoneyManagerApiClient:
                             if len(batch) < 5000:
                                 break
                             offset += 5000
-            except (TimeoutError, aiohttp.ClientError, ET.ParseError) as err:
+            except (TimeoutError, aiohttp.ClientError, *_XML_PARSE_ERRORS) as err:
                 _LOGGER.debug("MoneyManager XML transactions failed: %s", err)
 
         return {

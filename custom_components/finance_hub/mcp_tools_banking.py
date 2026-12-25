@@ -154,7 +154,16 @@ def register_banking_tools(core: Any, hass: HomeAssistant) -> None:
         category="banking",
     )
     async def _upsert_account(args: dict[str, Any]) -> dict[str, Any]:
-        await hass.services.async_call(
-            DOMAIN, SERVICE_UPSERT_MANUAL_ACCOUNT, dict(args), blocking=True
+        allowed_keys = (
+            "account_id",
+            "name",
+            "balance",
+            "account_type",
+            "currency",
+            "iban",
         )
-        return {"ok": True, "account_id": args["account_id"]}
+        payload = {k: args[k] for k in allowed_keys if k in args}
+        await hass.services.async_call(
+            DOMAIN, SERVICE_UPSERT_MANUAL_ACCOUNT, payload, blocking=True
+        )
+        return {"ok": True, "account_id": payload.get("account_id")}

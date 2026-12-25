@@ -3,13 +3,19 @@
 from __future__ import annotations
 
 import logging
+import math
 import secrets
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from .mcp_core import McpServerCore, extract_token, verify_token
+from .mcp_core import (
+    FailedAuthRateLimiter,
+    McpServerCore,
+    extract_token,
+    verify_token,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -87,6 +93,8 @@ def make_ha_mcp_view(
     from aiohttp import web
     from homeassistant.components.http import HomeAssistantView
 
+    rate_limiter = FailedAuthRateLimiter()
+
     class HaMcpView(HomeAssistantView):
         """Opt-in MCP Streamable HTTP endpoint for a FaserF Home Assistant integration."""
 
@@ -106,16 +114,38 @@ def make_ha_mcp_view(
                     },
                     status=404,
                 )
+            client_key = str(getattr(request, "remote", None) or "unknown")
+            wait = rate_limiter.retry_after(client_key)
+            if wait > 0:
+                return None, web.json_response(
+                    {
+                        "error": "too_many_requests",
+                        "message": "Too many failed authentication attempts. Retry later.",
+                    },
+                    status=429,
+                    headers={"Retry-After": str(max(1, math.ceil(wait)))},
+                )
             provided = extract_token(request.headers, request.query)
             if not verify_token(provided, cfg.api_token):
+                backoff = rate_limiter.record_failure(client_key)
+                if backoff > 0:
+                    return None, web.json_response(
+                        {
+                            "error": "too_many_requests",
+                            "message": "Too many failed authentication attempts. Retry later.",
+                        },
+                        status=429,
+                        headers={"Retry-After": str(max(1, math.ceil(backoff)))},
+                    )
                 return None, web.json_response(
                     {
                         "error": "unauthorized",
-                        "message": "Invalid or missing MCP API token. Pass Authorization: Bearer <token> or ?token=<token>.",
+                        "message": "Invalid or missing MCP API token. Pass Authorization: Bearer <token>.",
                     },
                     status=401,
                     headers={"WWW-Authenticate": 'Bearer realm="mcp"'},
                 )
+            rate_limiter.record_success(client_key)
             return cfg, None
 
         async def post(self, request: web.Request) -> web.Response:

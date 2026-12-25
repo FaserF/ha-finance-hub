@@ -139,7 +139,14 @@ def sanitize_account_name(
     return cleaned
 
 
-def mask_sensitive_data(data: Any) -> Any:
+ISSUE_KEYS_TO_REDACT = frozenset({"phone", "account", "iban", "username", "email"})
+
+
+def mask_sensitive_data(
+    data: Any,
+    *,
+    extra_sensitive_keys: set[str] | frozenset[str] | None = None,
+) -> Any:
     """Recursively scrub sensitive credentials (PIN, passwords, keys, sessions, IBANs) from data structures."""
     sensitive_keys = {
         CONF_PIN,
@@ -155,8 +162,14 @@ def mask_sensitive_data(data: Any) -> Any:
         "session_token",
         "tr_session_token",
         "tr_refresh_token",
+        "tr_addon_token",
+        "addon_token",
+        "mcp_api_token",
+        "phone",
         "phone_number",
         "tr_phone_number",
+        "tr_device_id",
+        "device_id",
         "api_key",
         "api_secret",
         "api_key_id",
@@ -172,7 +185,11 @@ def mask_sensitive_data(data: Any) -> Any:
         "auth_code",
         "code",
         "private_key",
+        "private_key_pem",
         "eb_private_key",
+        "cookie",
+        "authorization",
+        "bearer",
         "session_id",
         "eb_session_id",
         "eb_app_id",
@@ -185,7 +202,12 @@ def mask_sensitive_data(data: Any) -> Any:
         "owner_name",
         "applicant_name",
         "purpose",
+        *(ISSUE_KEYS_TO_REDACT - {"iban"}),
     }
+    if extra_sensitive_keys:
+        sensitive_keys.update(
+            str(k).lower() for k in extra_sensitive_keys if str(k).lower() != "iban"
+        )
 
     if isinstance(data, dict):
         masked_dict = {}
@@ -204,12 +226,20 @@ def mask_sensitive_data(data: Any) -> Any:
             elif key_lower in ("iban", "accountnumber", "account_number"):
                 masked_dict[out_key] = mask_iban(str(value)) if value else value
             else:
-                masked_dict[out_key] = mask_sensitive_data(value)
+                masked_dict[out_key] = mask_sensitive_data(
+                    value, extra_sensitive_keys=extra_sensitive_keys
+                )
         return masked_dict
     elif isinstance(data, list):
-        return [mask_sensitive_data(item) for item in data]
+        return [
+            mask_sensitive_data(item, extra_sensitive_keys=extra_sensitive_keys)
+            for item in data
+        ]
     elif isinstance(data, tuple):
-        return tuple(mask_sensitive_data(item) for item in data)
+        return tuple(
+            mask_sensitive_data(item, extra_sensitive_keys=extra_sensitive_keys)
+            for item in data
+        )
     return data
 
 

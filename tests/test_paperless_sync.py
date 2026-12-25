@@ -38,7 +38,7 @@ def test_extract_and_detect_payment_methods() -> None:
         "created": "2026-12-10",
         "content": "Rechnungsnummer: INV-99881\nZahlungsart: PayPal\nGesamtbetrag: 49,95 EUR",
     }
-    meta = extract_invoice_metadata(doc, "https://docs.fabiseitz.de")
+    meta = extract_invoice_metadata(doc, "https://docs.example.com")
     assert meta is not None
     assert meta["amount"] == -49.95
     assert meta["payment_method"] == "paypal"
@@ -65,7 +65,7 @@ def test_reconcile_delayed_paypal_and_pending() -> None:
     invoices = [
         {
             "paperless_doc_id": 42,
-            "paperless_url": "https://docs.fabiseitz.de/documents/42/details",
+            "paperless_url": "https://docs.example.com/documents/42/details",
             "title": "Amazon Bestellung",
             "merchant": "Amazon EU",
             "amount": -49.95,
@@ -76,7 +76,7 @@ def test_reconcile_delayed_paypal_and_pending() -> None:
         },
         {
             "paperless_doc_id": 43,
-            "paperless_url": "https://docs.fabiseitz.de/documents/43/details",
+            "paperless_url": "https://docs.example.com/documents/43/details",
             "title": "Stadtwerke Strom",
             "merchant": "Stadtwerke",
             "amount": -120.00,
@@ -122,7 +122,7 @@ def test_custom_fields_lohnabrechnung_and_stale_pending_cleanup() -> None:
         ],
     }
     inv_meta = extract_invoice_metadata(
-        invoice_doc, "https://docs.fabiseitz.de", custom_fields=cf_map
+        invoice_doc, "https://docs.example.com", custom_fields=cf_map
     )
     assert inv_meta is not None
     assert inv_meta["amount"] == -0.88
@@ -145,7 +145,7 @@ def test_custom_fields_lohnabrechnung_and_stale_pending_cleanup() -> None:
         ],
     }
     sal_meta = extract_invoice_metadata(
-        salary_doc, "https://docs.fabiseitz.de", custom_fields=cf_map
+        salary_doc, "https://docs.example.com", custom_fields=cf_map
     )
     assert sal_meta is not None
     assert sal_meta["amount"] == 2800.00
@@ -164,7 +164,7 @@ def test_custom_fields_lohnabrechnung_and_stale_pending_cleanup() -> None:
     }
     assert (
         extract_invoice_metadata(
-            statement_doc, "https://docs.fabiseitz.de", custom_fields=cf_map
+            statement_doc, "https://docs.example.com", custom_fields=cf_map
         )
         is None
     )
@@ -239,7 +239,7 @@ def test_lookup_resolution_one_to_one_locking_and_orphan_cleanup() -> None:
     }
     assert (
         extract_invoice_metadata(
-            resolve_document_lookups(raw_tax, maps), "https://docs.fabiseitz.de"
+            resolve_document_lookups(raw_tax, maps), "https://docs.example.com"
         )
         is None
     )
@@ -335,7 +335,7 @@ def test_rejects_date_as_amount_and_amount_only_false_match() -> None:
         "created": "2025-11-25",
         "content": "Betrag wird abgebucht am 25.11.2025\nGesamtbetrag: 58,00 EUR",
     }
-    meta = extract_invoice_metadata(transdev, "https://docs.fabiseitz.de")
+    meta = extract_invoice_metadata(transdev, "https://docs.example.com")
     assert meta is not None
     assert meta["amount"] == -58.00
 
@@ -374,7 +374,7 @@ def test_rejects_date_as_amount_and_amount_only_false_match() -> None:
 def test_netcup_hyphenated_invoice_ref_extraction() -> None:
     netcup_doc = {
         "id": 223,
-        "title": "netcup Rechnung Domain fabiseitz.de",
+        "title": "netcup Rechnung Domain example.com",
         "correspondent_name": "netcup GmbH",
         "document_type_name": "Rechnung",
         "created": "2025-12-21",
@@ -385,7 +385,7 @@ def test_netcup_hyphenated_invoice_ref_extraction() -> None:
             "Rechnungsbetrag 1,57 EUR"
         ),
     }
-    meta = extract_invoice_metadata(netcup_doc, "https://docs.fabiseitz.de")
+    meta = extract_invoice_metadata(netcup_doc, "https://docs.example.com")
     assert meta is not None
     assert meta["merchant"] == "netcup GmbH"
     assert meta["amount"] == -1.57
