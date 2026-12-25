@@ -197,7 +197,7 @@ class EnableBankingClient:
         except (aiohttp.ClientError, TimeoutError) as err:
             raise UpdateFailedUnreachable(f"Enable Banking connection failed: {err}") from err
         except Exception as err:
-            raise UpdateFailed(f"Enable Banking error: {err}") from err
+            raise UpdateFailed(f"Enable Banking connection failed: {err}") from err
 
     async def async_get_aspsps(
         self, country: str | None = "DE"

@@ -152,6 +152,8 @@ async def async_reconcile_invoices_with_ai(
     updates: dict[str, list[dict[str, Any]]] = {}
     stale_pending: list[str] = []
     for inv in invoices:
+        if inv.get("paperless_doc_id") is None:
+            continue
         doc_id = int(inv["paperless_doc_id"])
         if doc_id in by_doc:
             continue
@@ -230,6 +232,8 @@ def reconcile_invoices_with_history(
     ]
 
     for inv in invoices:
+        if inv.get("paperless_doc_id") is None:
+            continue
         doc_id = int(inv["paperless_doc_id"])
         matched = find_matching_transaction(inv, existing, claimed_ids=claimed_tx_ids)
         if matched:

@@ -183,6 +183,7 @@ def register_extended_services(hass: HomeAssistant) -> None:
             is not None
         ]
         ai_entity_id = str(call.data.get("ai_entity_id") or entry_opts.get(CONF_AI_ENTITY_ID) or "").strip() or None
+        invoices = [inv for inv in invoices if isinstance(inv, dict) and inv.get("paperless_doc_id") is not None]
         stats = await async_reconcile_invoices_with_ai(
             hass,
             ai_entity_id,
