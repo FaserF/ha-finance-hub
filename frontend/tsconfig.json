@@ -2,6 +2,8 @@
   "extends": "@faserf/toolchain/tsconfig/lit.json",
   "include": [
     "dashboard/src/**/*.ts",
-    "panel/src/**/*.ts", "types.ts"
+    "panel/src/**/*.ts",
+    "pwa/src/**/*.ts",
+    "types.ts"
   ]
 }

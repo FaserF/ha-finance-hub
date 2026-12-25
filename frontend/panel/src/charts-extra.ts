@@ -190,7 +190,7 @@ export function renderTwrorChart(
         <span class="pill" style="font-size:0.68rem;">${isMarket ? tr(lang, "market_backfill_note") : tr(lang, "live_snaps_note")}</span>
       </div>
       ${svg`
-        <svg class="chart touch-chart" style="height:142px" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"
+        <svg class="chart touch-chart" role="img" aria-label=${tr(lang, "positions_twror")} style="height:142px" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"
           @pointerdown=${(e: PointerEvent) => { (e.currentTarget as Element).setPointerCapture?.(e.pointerId); handleMove(e); }}
           @pointermove=${handleMove}
           @pointerup=${() => onHover && onHover(null)}

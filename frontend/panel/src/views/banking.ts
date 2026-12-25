@@ -53,7 +53,9 @@ export function renderBankingView(ctx: PanelViewContext): TemplateResult {
                 const val = Number(pos.market_value ?? pos.value ?? 0);
                 const pnlPct = Number(pos.profit_loss_percent ?? pos.gain_pct ?? 0);
                 return html`
-                  <div class="row-item clickable-row" @click=${() => ctx.openSecurityDetail(pos)}>
+                  <div class="row-item clickable-row" role="button" tabindex="0" @click=${() => ctx.openSecurityDetail(pos)} @keydown=${(e: KeyboardEvent) => {
+                    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ctx.openSecurityDetail(pos); }
+                  }}>
                     <span style="display:flex;align-items:center;gap:9px;min-width:0;">
                       ${ctx.renderLogo(pos.display_name || pos.name || pos.isin, pos.logo_url)}
                       <span style="min-width:0;">
@@ -101,7 +103,9 @@ export function renderBankingView(ctx: PanelViewContext): TemplateResult {
   const zeroAll = [...zeroCash, ...zeroDepots];
 
   const renderCashRow = (a: (typeof cashAccs)[number]) => html`
-    <div class="row-item clickable-row" @click=${() => ctx.setState({ _bankingAcc: a })}>
+    <div class="row-item clickable-row" role="button" tabindex="0" @click=${() => ctx.setState({ _bankingAcc: a })} @keydown=${(e: KeyboardEvent) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ctx.setState({ _bankingAcc: a }); }
+    }}>
       <span style="display:flex;align-items:center;gap:10px;min-width:0;">
         ${ctx.renderBankBadge(a.broker || a.name)}
         <span style="min-width:0;">
@@ -117,7 +121,9 @@ export function renderBankingView(ctx: PanelViewContext): TemplateResult {
   `;
 
   const renderDepotRow = (d: (typeof depots)[number]) => html`
-    <div class="row-item clickable-row" @click=${() => ctx.setState({ _bankingAcc: d })}>
+    <div class="row-item clickable-row" role="button" tabindex="0" @click=${() => ctx.setState({ _bankingAcc: d })} @keydown=${(e: KeyboardEvent) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ctx.setState({ _bankingAcc: d }); }
+    }}>
       <span style="display:flex;align-items:center;gap:10px;min-width:0;">
         ${ctx.renderBankBadge(d.broker || d.name)}
         <span style="min-width:0;">

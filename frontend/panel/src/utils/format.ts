@@ -48,17 +48,17 @@ export interface BankBrand {
 
 export function getBankBrand(rawName?: string | null): BankBrand {
   const low = String(rawName || "").toLowerCase();
-  if (low.includes("ing")) return { initials: "ING", bg: "#ff6200", fg: "#ffffff" };
+  if (low.includes("ing")) return { initials: "ING", bg: "#ff6200", fg: "#111111" };
   if (low.includes("trade republic")) return { initials: "TR", bg: "#18181b", fg: "#ffffff" };
-  if (low.includes("revolut")) return { initials: "R", bg: "#0075eb", fg: "#ffffff" };
+  if (low.includes("revolut")) return { initials: "R", bg: "#0066cc", fg: "#ffffff" };
   if (low.includes("paypal")) return { initials: "PP", bg: "#0070ba", fg: "#ffffff" };
-  if (low.includes("trading 212") || low.includes("trading212")) return { initials: "T212", bg: "#00a7e1", fg: "#ffffff" };
+  if (low.includes("trading 212") || low.includes("trading212")) return { initials: "T212", bg: "#006d94", fg: "#ffffff" };
   if (low.includes("finanzfluss")) return { initials: "FF", bg: "#2563eb", fg: "#ffffff" };
-  if (low.includes("alpaca")) return { initials: "AL", bg: "#d97706", fg: "#ffffff" };
+  if (low.includes("alpaca")) return { initials: "AL", bg: "#b45309", fg: "#ffffff" };
   if (low.includes("dkb")) return { initials: "DKB", bg: "#0069b4", fg: "#ffffff" };
   if (low.includes("c24")) return { initials: "C24", bg: "#0055ff", fg: "#ffffff" };
-  if (low.includes("n26")) return { initials: "N26", bg: "#36a18b", fg: "#ffffff" };
-  if (low.includes("sparkasse")) return { initials: "S", bg: "#ee0000", fg: "#ffffff" };
+  if (low.includes("n26")) return { initials: "N26", bg: "#1f7a68", fg: "#ffffff" };
+  if (low.includes("sparkasse")) return { initials: "S", bg: "#c40000", fg: "#ffffff" };
   if (low.includes("scalable")) return { initials: "SC", bg: "#0f172a", fg: "#f8fafc" };
   const parts = String(rawName || "?").trim().split(/\s+/).filter(Boolean);
   const initials = (parts.slice(0, 2).map((w) => w[0] || "").join("") || "?").toUpperCase();

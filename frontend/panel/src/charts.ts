@@ -171,7 +171,7 @@ export function renderNetWorthChart(
           : ""}
       </div>
       ${svg`
-        <svg class="chart touch-chart" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"
+        <svg class="chart touch-chart" role="img" aria-label=${tr(lang, "total_net_worth")} viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"
           @pointerdown=${(e: PointerEvent) => { (e.currentTarget as Element).setPointerCapture?.(e.pointerId); handleMove(e); }}
           @pointermove=${handleMove}
           @pointerup=${() => onHover(null)}
@@ -245,7 +245,7 @@ export function renderDonutChart(
   return html`
     <div class="donut-layout">
       ${svg`
-        <svg width="154" height="154" viewBox="0 0 158 158" style="flex-shrink:0;touch-action:manipulation;cursor:${onSelect ? "pointer" : "default"};"
+        <svg role="img" aria-label=${`${centerLabel}: ${centerValue}`} width="154" height="154" viewBox="0 0 158 158" style="flex-shrink:0;touch-action:manipulation;cursor:${onSelect ? "pointer" : "default"};"
           @click=${() => onSelect && onSelect(null)}>
           <circle cx="79" cy="79" r="${r}" fill="none" stroke="var(--surface-2)" stroke-width="18" />
           ${positive.map((seg, idx) => {

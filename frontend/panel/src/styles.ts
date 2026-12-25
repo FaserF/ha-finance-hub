@@ -170,9 +170,9 @@ export const panelStyles = [
     display: inline-flex; align-items: center; gap: 4px; font-size: 0.73rem; font-weight: 600;
     padding: 3px 9px; border-radius: 999px; background: var(--surface-2); color: var(--primary-text-color);
   }
-  .pill.pos { background: rgba(16, 185, 129, 0.14); color: var(--pos); }
-  .pill.neg { background: rgba(239, 68, 68, 0.14); color: var(--neg); }
-  .pill.warn { background: rgba(245, 158, 11, 0.14); color: var(--warn); }
+  .pill.pos { background: var(--faserf-ok-soft, rgba(16, 185, 129, 0.14)); color: var(--pos); }
+  .pill.neg { background: var(--faserf-err-soft, rgba(239, 68, 68, 0.14)); color: var(--neg); }
+  .pill.warn { background: var(--faserf-warn-soft, rgba(245, 158, 11, 0.14)); color: var(--warn); }
   .pill.accent { background: color-mix(in srgb, var(--accent) 16%, transparent); color: color-mix(in srgb, var(--accent) 80%, var(--primary-text-color)); }
   .pos { color: var(--pos); }
   .neg { color: var(--neg); }
@@ -247,7 +247,7 @@ export const panelStyles = [
   .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 8px; margin-top: 10px; }
   .form-stack { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
   .banner { padding: 10px 14px; border-radius: 10px; margin-bottom: 12px; font-size: 0.84rem; border: 1px solid var(--border); background: var(--surface-2); }
-  .banner.ok { border-color: rgba(16, 185, 129, 0.4); background: rgba(16, 185, 129, 0.1); color: var(--pos); }
+  .banner.ok { border-color: color-mix(in srgb, var(--pos) 40%, transparent); background: var(--faserf-ok-soft, rgba(16, 185, 129, 0.1)); color: var(--pos); }
   .empty { color: var(--muted); font-size: 0.84rem; padding: 12px 0; }
 
   .filter-bar {
@@ -259,9 +259,9 @@ export const panelStyles = [
   .filter-label { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
   .info-btn {
     display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
-    width: 17px; height: 17px; min-width: 17px; min-height: 17px; padding: 0; margin-left: 3px;
+    width: 24px; height: 24px; min-width: 24px; min-height: 24px; padding: 0; margin-left: 3px;
     border-radius: 50%; border: 1px solid var(--border); background: var(--surface-2);
-    color: var(--muted); font-size: 0.65rem; font-weight: 700; line-height: 1; text-transform: lowercase; cursor: help;
+    color: var(--muted); font-size: 0.68rem; font-weight: 700; line-height: 1; text-transform: lowercase; cursor: help;
   }
   .info-pop {
     margin-top: 6px; padding: 7px 10px; border-radius: 8px; background: var(--surface-2);
@@ -304,6 +304,11 @@ export const panelStyles = [
   .ha-desktop-action { display: none !important; }
   @media (min-width: 640px) {
     .ha-desktop-action { display: inline-flex !important; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ha-seg-btn, .ha-briefing-item, .ha-disclosure > summary::after, button, .bar-fill {
+      transition: none !important;
+    }
   }
 `,
 ];

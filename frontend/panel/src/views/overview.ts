@@ -233,7 +233,9 @@ export function renderOverviewView(ctx: PanelViewContext): TemplateResult {
 
     ${avail
       ? html`
-          <div style="margin-bottom:14px;cursor:pointer;" @click=${() => ctx.setTab("cashflow")}>
+          <div role="button" tabindex="0" style="margin-bottom:14px;cursor:pointer;" @click=${() => ctx.setTab("cashflow")} @keydown=${(e: KeyboardEvent) => {
+            if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ctx.setTab("cashflow"); }
+          }}>
             ${renderSafeToSpendGauge({
               label: tr(lang, "avail_income"),
               availableText: fmtEur(avail.available_to_month_end, 2, locale),
@@ -313,7 +315,15 @@ export function renderOverviewView(ctx: PanelViewContext): TemplateResult {
               ([name, val]) => html`
                 <div
                   class="row-item clickable-row"
+                  role="button"
+                  tabindex="0"
                   @click=${() => ctx.setState({ _globalBank: ctx.globalBank === name ? "" : name })}
+                  @keydown=${(e: KeyboardEvent) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      ctx.setState({ _globalBank: ctx.globalBank === name ? "" : name });
+                    }
+                  }}
                 >
                   <span style="display:flex;align-items:center;gap:10px;min-width:0;">
                     ${ctx.renderBankBadge(name)}

@@ -18,15 +18,15 @@ import { renderAssetLogo, renderBankBadgeEl } from "./panel-modals";
 import { fmtEur } from "./utils/format";
 import type { MoreSubTab, PanelViewContext, TabId } from "./views/types";
 
-export const BRAND_ICON = svg`<svg width="18" height="18" viewBox="0 0 32 32" fill="none"><polygon points="16,2 29,16 16,30 3,16" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="2.2"/><polyline points="10,20 14,15 17,18 22,11" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+export const BRAND_ICON = svg`<svg width="18" height="18" viewBox="0 0 32 32" fill="none" aria-hidden="true"><polygon points="16,2 29,16 16,30 3,16" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="2.2"/><polyline points="10,20 14,15 17,18 22,11" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 export function getPanelTabs(lang: Lang): Array<HaNavItem<TabId>> {
   return [
-    { id: "overview", label: tr(lang, "nav_overview"), shortLabel: tr(lang, "nav_overview"), icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>` },
-    { id: "banking", label: tr(lang, "nav_banking"), shortLabel: tr(lang, "nav_banking"), icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M20 4H4c-1.11 0-1.99.89-1.99 2L2 18c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V6c0-1.11-.89-2-2-2zm0 14H4v-6h16v6zm0-10H4V6h16v2z"/></svg>` },
-    { id: "portfolio", label: tr(lang, "nav_portfolio"), shortLabel: tr(lang, "nav_portfolio"), icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M11 2v20c-5.07-.5-9-4.79-9-10s3.93-9.5 9-10zm2.03 0v8.99H22c-.47-4.74-4.24-8.52-8.97-8.99zm0 11.01V22c4.74-.47 8.5-4.25 8.97-8.99h-8.97z"/></svg>` },
-    { id: "cashflow", label: tr(lang, "nav_cashflow"), shortLabel: tr(lang, "nav_cashflow"), icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M16 6l2.29 2.29-4.88 4.88-4-4L2 16.59 3.41 18l6-6 4 4 6.3-6.29L22 12V6z"/></svg>` },
-    { id: "moneymanager", label: tr(lang, "nav_moneymanager"), shortLabel: tr(lang, "nav_moneymanager"), icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z"/></svg>` },
+    { id: "overview", label: tr(lang, "nav_overview"), shortLabel: tr(lang, "nav_overview"), icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>` },
+    { id: "banking", label: tr(lang, "nav_banking"), shortLabel: tr(lang, "nav_banking"), icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20 4H4c-1.11 0-1.99.89-1.99 2L2 18c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V6c0-1.11-.89-2-2-2zm0 14H4v-6h16v6zm0-10H4V6h16v2z"/></svg>` },
+    { id: "portfolio", label: tr(lang, "nav_portfolio"), shortLabel: tr(lang, "nav_portfolio"), icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11 2v20c-5.07-.5-9-4.79-9-10s3.93-9.5 9-10zm2.03 0v8.99H22c-.47-4.74-4.24-8.52-8.97-8.99zm0 11.01V22c4.74-.47 8.5-4.25 8.97-8.99h-8.97z"/></svg>` },
+    { id: "cashflow", label: tr(lang, "nav_cashflow"), shortLabel: tr(lang, "nav_cashflow"), icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 6l2.29 2.29-4.88 4.88-4-4L2 16.59 3.41 18l6-6 4 4 6.3-6.29L22 12V6z"/></svg>` },
+    { id: "moneymanager", label: tr(lang, "nav_moneymanager"), shortLabel: tr(lang, "nav_moneymanager"), icon: svg`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z"/></svg>` },
   ];
 }
 
@@ -49,18 +49,18 @@ export function renderPanelHeaderActions(host: any, lang: Lang, activeFilters: n
       host._privacyHidden ? tr(lang, "show_balances") : tr(lang, "hide_balances"),
     )}
     <button type="button" class="ha-icon-btn" title=${tr(lang, "quick_search")} aria-label=${tr(lang, "quick_search")} @click=${() => { host._cmdOpen = true; host._cmdQuery = ""; }}>
-      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
     </button>
     <button type="button" class="ha-icon-btn ha-desktop-action ${host._filterOpen ? "active" : ""}" title=${tr(lang, "filter")} aria-label=${tr(lang, "filter")} @click=${() => (host._filterOpen = !host._filterOpen)}>
-      <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor"><path d="M10 18h4v-2h-4v2zM3 6v2h18V6H3zm3 7h12v-2H6v2z"/></svg>
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 18h4v-2h-4v2zM3 6v2h18V6H3zm3 7h12v-2H6v2z"/></svg>
       ${activeFilters > 0 ? html`<span class="ha-badge-dot"></span>` : nothing}
     </button>
     <button type="button" class="ha-icon-btn ha-desktop-action" ?disabled=${host._busy} title=${tr(lang, "refresh_data")} aria-label=${tr(lang, "refresh_data")} @click=${() => void host._load()}>
-      <svg class=${host._busy ? "ha-spin" : ""} width="19" height="19" viewBox="0 0 24 24" fill="currentColor"><path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
+      <svg class=${host._busy ? "ha-spin" : ""} width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
     </button>
     <div style="position:relative;display:inline-flex;">
       <button type="button" class="ha-icon-btn" title=${tr(lang, "nav_more")} aria-label=${tr(lang, "nav_more")} @click=${() => (host._moreMenuOpen = !host._moreMenuOpen)}>
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
         ${activeFilters > 0 ? html`<span class="ha-badge-dot"></span>` : nothing}
       </button>
       ${host._moreMenuOpen

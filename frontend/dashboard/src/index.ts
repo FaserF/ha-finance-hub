@@ -7,13 +7,13 @@ const fmtEur = (n: number): string =>
 
 const sharedCardCss = css`
   :host {
-    --fh-accent: var(--accent, var(--primary-color));
-    --fh-pos: var(--ok, var(--success-color));
-    --fh-neg: var(--err, var(--error-color));
-    --fh-warn: var(--warn, var(--warning-color));
-    --fh-cyan: var(--info, var(--accent));
-    --fh-muted: var(--muted, var(--secondary-text-color));
-    --fh-border: var(--border, var(--divider-color));
+    --fh-accent: var(--faserf-accent, var(--accent, var(--primary-color)));
+    --fh-pos: var(--faserf-ok, var(--ok, var(--success-color)));
+    --fh-neg: var(--faserf-err, var(--err, var(--error-color)));
+    --fh-warn: var(--faserf-warn, var(--warn, var(--warning-color)));
+    --fh-cyan: var(--faserf-info, var(--info, var(--accent)));
+    --fh-muted: var(--faserf-text-muted, var(--muted, var(--secondary-text-color)));
+    --fh-border: var(--faserf-border, var(--border, var(--divider-color)));
   }
   ha-card { padding: 16px; display: block; border-radius: 16px; }
   .hdr { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -35,9 +35,9 @@ const sharedCardCss = css`
   .nw-bar { display: flex; height: 6px; border-radius: 999px; overflow: hidden; background: var(--secondary-background-color); margin-bottom: 10px; }
 `;
 
-const prismIcon = () => svg`<svg width="18" height="18" viewBox="0 0 32 32" fill="none">
+const prismIcon = () => svg`<svg width="18" height="18" viewBox="0 0 32 32" fill="none" aria-hidden="true">
   <defs><linearGradient id="fhCardPrism" x1="4" y1="4" x2="28" y2="28" gradientUnits="userSpaceOnUse">
-    <stop offset="0%" stop-color="var(--accent, var(--primary-color))"/><stop offset="50%" stop-color="var(--info, var(--accent))"/><stop offset="100%" stop-color="var(--ok, var(--success-color))"/>
+    <stop offset="0%" stop-color="var(--faserf-accent, var(--primary-color))"/><stop offset="50%" stop-color="var(--faserf-info, var(--accent))"/><stop offset="100%" stop-color="var(--faserf-ok, var(--success-color))"/>
   </linearGradient></defs>
   <polygon points="16,2 29,16 16,30 3,16" fill="url(#fhCardPrism)" fill-opacity="0.25" stroke="url(#fhCardPrism)" stroke-width="2.2"/>
   <polyline points="10,20 14,15 17,18 22,11" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>

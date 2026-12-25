@@ -142,7 +142,10 @@ export function renderMoneyManagerView(ctx: PanelViewContext): TemplateResult {
                   ${items.map((tx) => {
                     const amt = Number(tx.amount || 0);
                     return html`
-                      <div class="row-item clickable-row" @click=${() => ctx.openAddBooking(tx)}>
+                      <div class="row-item clickable-row" role="button" tabindex="0" @click=${() => ctx.openAddBooking(tx)} @keydown=${(e: KeyboardEvent) => {
+                        if (e.target !== e.currentTarget && (e.target as HTMLElement)?.closest?.("button")) return;
+                        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ctx.openAddBooking(tx); }
+                      }}>
                         <span style="min-width:0;">
                           <div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${tx.display_name || tx.applicant_name || tx.category || "—"}</div>
                           <div class="sub">${tx.category || "Other"} · ${tx.payment_method || tx.source || "—"}</div>

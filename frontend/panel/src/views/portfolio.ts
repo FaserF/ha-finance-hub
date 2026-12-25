@@ -89,7 +89,9 @@ export function renderPortfolioView(ctx: PanelViewContext): TemplateResult {
     const pct = pnlPctOf(pos);
     const eur = ctx.moversRange === "1D" ? Number(pos.daily_pnl ?? 0) : pnlOf(pos);
     return html`
-      <div class="row-item clickable-row" @click=${() => ctx.openSecurityDetail(pos)}>
+      <div class="row-item clickable-row" role="button" tabindex="0" @click=${() => ctx.openSecurityDetail(pos)} @keydown=${(e: KeyboardEvent) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ctx.openSecurityDetail(pos); }
+      }}>
         <span style="display:flex;align-items:center;gap:9px;min-width:0;">
           ${ctx.renderLogo(pos.display_name || pos.name || pos.isin, pos.logo_url)}
           <span style="min-width:0;">
@@ -238,7 +240,9 @@ export function renderPortfolioView(ctx: PanelViewContext): TemplateResult {
               const pnl = pnlOf(pos);
               const pct = Number(pos.profit_loss_percent ?? pos.gain_pct ?? 0);
               return html`
-                <tr class="clickable-row" @click=${() => ctx.openSecurityDetail(pos)}>
+                <tr class="clickable-row" role="button" tabindex="0" @click=${() => ctx.openSecurityDetail(pos)} @keydown=${(e: KeyboardEvent) => {
+                  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ctx.openSecurityDetail(pos); }
+                }}>
                   <td>
                     <div style="display:flex;align-items:center;gap:8px;">
                       ${ctx.renderLogo(pos.display_name || pos.name || pos.isin, pos.logo_url)}
@@ -263,7 +267,9 @@ export function renderPortfolioView(ctx: PanelViewContext): TemplateResult {
           const val = valOf(pos);
           const pct = Number(pos.profit_loss_percent ?? pos.gain_pct ?? 0);
           return html`
-            <div class="ha-mobile-row clickable-row" @click=${() => ctx.openSecurityDetail(pos)}>
+            <div class="ha-mobile-row clickable-row" role="button" tabindex="0" @click=${() => ctx.openSecurityDetail(pos)} @keydown=${(e: KeyboardEvent) => {
+              if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ctx.openSecurityDetail(pos); }
+            }}>
               <div style="display:flex;align-items:center;gap:9px;min-width:0;flex:1;">
                 ${ctx.renderLogo(pos.display_name || pos.name || pos.isin, pos.logo_url)}
                 <div style="min-width:0;">

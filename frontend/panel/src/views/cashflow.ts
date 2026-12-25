@@ -76,7 +76,9 @@ export function renderCashflowView(ctx: PanelViewContext): TemplateResult {
   const dayKeys = Object.keys(byDay).sort((x, y) => y.localeCompare(x));
 
   const renderSubRow = (s: (typeof subs)[number]) => html`
-    <div class="row-item clickable-row" @click=${() => ctx.setState({ _txSearch: String(s.name || s.merchant || "") })}>
+    <div class="row-item clickable-row" role="button" tabindex="0" @click=${() => ctx.setState({ _txSearch: String(s.name || s.merchant || "") })} @keydown=${(e: KeyboardEvent) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ctx.setState({ _txSearch: String(s.name || s.merchant || "") }); }
+    }}>
       <span style="min-width:0;">
         <div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${s.name || s.merchant}</div>
         <div class="sub">
@@ -197,7 +199,9 @@ export function renderCashflowView(ctx: PanelViewContext): TemplateResult {
           ${catEntries.map(([cat, val], i) => {
             const pct = catTotal > 0 ? (val / catTotal) * 100 : 0;
             return html`
-              <div class="row-item clickable-row" @click=${() => ctx.setState({ _txSearch: cat })}>
+              <div class="row-item clickable-row" role="button" tabindex="0" @click=${() => ctx.setState({ _txSearch: cat })} @keydown=${(e: KeyboardEvent) => {
+                if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ctx.setState({ _txSearch: cat }); }
+              }}>
                 <span style="display:flex;align-items:center;gap:8px;min-width:0;">
                   <span class="dot" style="background:${palette[Math.min(i, palette.length - 1)]};margin-right:0;"></span>
                   <span style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${cat}</span>
@@ -303,7 +307,9 @@ export function renderCashflowView(ctx: PanelViewContext): TemplateResult {
                   <span class="faserf-num privacy-val"><span class="pos">+${fmtEur(dInc, 2, locale)}</span> · <span class="neg">-${fmtEur(dExp, 2, locale)}</span></span>
                 </div>
                 ${items.map((t) => html`
-                  <div class="row-item clickable-row" @click=${() => t.id && ctx.openAddBooking(t)}>
+                  <div class="row-item clickable-row" role="button" tabindex="0" @click=${() => t.id && ctx.openAddBooking(t)} @keydown=${(e: KeyboardEvent) => {
+                    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if (t.id) ctx.openAddBooking(t); }
+                  }}>
                     <span style="min-width:0;">
                       <div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${t.display_name || t.applicant_name || t.purpose || "—"}</div>
                       <div class="sub"><span class="pill">${t.category || tr(lang, "other")}</span> ${t.purpose ? String(t.purpose).slice(0, 56) : ""}</div>
