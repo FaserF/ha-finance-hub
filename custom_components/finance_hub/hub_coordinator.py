@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import UTC, datetime
 from typing import Any
@@ -108,6 +109,8 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.xray_engine = FinTSXRayEngine(hass)
         self.macro_client = MacroDataClient(hass)
         self._mariadb_hydrated = False
+        self._recompute_lock = asyncio.Lock()
+        self._recompute_pending = False
 
     def _get_bank_coordinators(self) -> list[tuple[str, Any]]:
         """Return all active per-bank FinTSDataUpdateCoordinator instances."""
@@ -202,6 +205,21 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def async_recompute(self) -> dict[str, Any]:
         """Aggregate all FinTS entries, external brokers, and stored history."""
+        if self._recompute_lock.locked():
+            self._recompute_pending = True
+            async with self._recompute_lock:
+                return self.data or {}
+        async with self._recompute_lock:
+            try:
+                while True:
+                    self._recompute_pending = False
+                    result = await self._async_recompute_once()
+                    if not self._recompute_pending:
+                        return result
+            finally:
+                self._recompute_pending = False
+
+    async def _async_recompute_once(self) -> dict[str, Any]:
         await self.history_store.async_load()
         options = self._get_hub_options()
         mariadb_on = bool(options.get(CONF_MARIADB_ENABLED, False))
@@ -229,10 +247,11 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if isinstance(loaded, dict):
                 hydrate_store_from_db(self.history_store.data, loaded)
 
-        cache_mgr = ProviderCacheManager(self.history_store.data)
+        store_data = self.history_store.data
+        cache_mgr = ProviderCacheManager(store_data)
         repair_corrupted_snapshots(
-            self.history_store.data.setdefault("snapshots", {}),
-            store_data=self.history_store.data,
+            store_data.setdefault("snapshots", {}),
+            store_data=store_data,
         )
         bank_coords = self._get_bank_coordinators()
         excluded_ids: set[str] = set(options.get("excluded_fints_entries") or [])
@@ -294,11 +313,9 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             fints_accounts=merged_accounts,
             fints_holdings_accounts=merged_holdings,
             external_data=external_data,
-            manual_accounts=self.history_store.data.get("manual_accounts", {}),
-            asset_overrides=self.history_store.data.get("asset_overrides", {}),
-            interest_rate_overrides=self.history_store.data.get(
-                "interest_rate_overrides", {}
-            ),
+            manual_accounts=store_data.get("manual_accounts", {}),
+            asset_overrides=store_data.get("asset_overrides", {}),
+            interest_rate_overrides=store_data.get("interest_rate_overrides", {}),
             inflation_rate=inflation_rate,
             ecb_deposit_rate=ecb_deposit_rate,
             security_name_map=xray_names,
@@ -332,9 +349,7 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             deduplicate_transactions,
             self.history_store.get_all_transactions() + mm_transactions,
         )
-        exclusions_list: list[dict[str, Any]] = list(
-            self.history_store.data.get("exclusions") or []
-        )
+        exclusions_list: list[dict[str, Any]] = list(store_data.get("exclusions") or [])
         excluded_tx_ids = {
             str(e.get("item_id"))
             for e in exclusions_list
@@ -367,14 +382,12 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ),
             excluded_tx_ids=excluded_tx_ids,
             excluded_accounts=excluded_accounts,
-            recurring_rules=list(self.history_store.data.get("recurring_rules") or []),
+            recurring_rules=list(store_data.get("recurring_rules") or []),
         )
         analytics["multi_year_summary"] = compute_multi_year_summary(
             all_txs, own_ibans, own_names
         )
-        analytics["recurring_rules"] = list(
-            self.history_store.data.get("recurring_rules") or []
-        )
+        analytics["recurring_rules"] = list(store_data.get("recurring_rules") or [])
 
         has_ff = any(
             getattr(c, "connection_type", None) == CONNECTION_TYPE_FINANZFLUSS
@@ -451,14 +464,11 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             snapshots=snapshots_365d,
             safe_to_spend_config=self.history_store.data.get("safe_to_spend_config"),
         )
-        await self.xray_engine._ensure_loaded()
         plus_payload["breakdown"] = compute_portfolio_breakdown(
             portfolio.get("all_positions", []),
             self.xray_engine._cache,
         )
-        plus_payload["position_tags"] = dict(
-            self.history_store.data.get("position_tags") or {}
-        )
+        plus_payload["position_tags"] = dict(store_data.get("position_tags") or {})
 
         payload = {
             "portfolio": portfolio,
@@ -466,10 +476,8 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "analytics": analytics,
             "xray": xray_payload,
             "plus": plus_payload,
-            "safe_to_spend_config": dict(
-                self.history_store.data.get("safe_to_spend_config") or {}
-            ),
-            "manual_accounts": dict(self.history_store.data.get("manual_accounts", {})),
+            "safe_to_spend_config": dict(store_data.get("safe_to_spend_config") or {}),
+            "manual_accounts": dict(store_data.get("manual_accounts", {})),
             "snapshots_30d": self.history_store.get_recent_snapshots(30),
             "inflation_source": inflation_source,
             "macro": macro_data,
@@ -478,10 +486,8 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "own_names": sorted(own_names),
             "degraded_providers": cache_mgr.degraded_providers,
             "provider_health": cache_mgr.provider_health,
-            "quarantine_queue": dict(
-                self.history_store.data.get("quarantine_queue") or {}
-            ),
-            "exclusions": list(self.history_store.data.get("exclusions") or []),
+            "quarantine_queue": dict(store_data.get("quarantine_queue") or {}),
+            "exclusions": list(store_data.get("exclusions") or []),
         }
         self.async_set_updated_data(payload)
         return payload

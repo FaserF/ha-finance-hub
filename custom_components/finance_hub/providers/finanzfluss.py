@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import logging
 from datetime import timedelta
@@ -26,7 +27,7 @@ from homeassistant.helpers.update_coordinator import (
 try:
     from homeassistant.helpers.update_coordinator import UpdateFailedUnreachable  # type: ignore[attr-defined]
 except ImportError:
-    UpdateFailedUnreachable = UpdateFailed  # type: ignore[misc,assignment]
+    UpdateFailedUnreachable = UpdateFailed
 
 from ..const import DOMAIN
 from ..helpers import get_bank_device_info
@@ -100,21 +101,27 @@ class FinanzflussClient:
         ) as resp:
             if resp.status in (401, 403):
                 raise FinanzflussAuthError(f"Finanzfluss auth expired ({resp.status})")
+            if resp.status == 429 or resp.status >= 500:
+                raise UpdateFailed(f"Finanzfluss HTTP {resp.status} on {path}")
             if resp.status >= 400:
                 return None
             return await resp.json()
 
     async def fetch_all(self, ff_tok: str, wapi_tok: str) -> dict[str, Any]:
-        acc_raw = await self._get("/v4/accounts", ff_tok, wapi_tok)
-        inv_raw = await self._get("/v3/investments/breakdown", ff_tok, wapi_tok)
-        cf_raw = await self._get(
-            "/v1/cashFlowAnalytics/summary?granularity=month", ff_tok, wapi_tok
+        acc_raw, inv_raw, cf_raw, ex_raw, perf_raw, wealth_raw = await asyncio.gather(
+            self._get("/v4/accounts", ff_tok, wapi_tok),
+            self._get("/v3/investments/breakdown", ff_tok, wapi_tok),
+            self._get(
+                "/v1/cashFlowAnalytics/summary?granularity=month", ff_tok, wapi_tok
+            ),
+            self._get("/v3/exemptionOrders", ff_tok, wapi_tok),
+            self._get("/v3/investments/performance?timeframe=max", ff_tok, wapi_tok),
+            self._get("/v1/wealth/history", ff_tok, wapi_tok),
         )
-        ex_raw = await self._get("/v3/exemptionOrders", ff_tok, wapi_tok)
-        perf_raw = await self._get(
-            "/v3/investments/performance?timeframe=max", ff_tok, wapi_tok
-        )
-        wealth_raw = await self._get("/v1/wealth/history", ff_tok, wapi_tok)
+        if acc_raw is None or inv_raw is None:
+            raise UpdateFailed(
+                "Finanzfluss required endpoint (/v4/accounts or /v3/investments/breakdown) returned empty response"
+            )
 
         history_points: list[dict[str, Any]] = []
         for raw_hist in (wealth_raw, perf_raw):
@@ -319,6 +326,16 @@ class FinanzflussCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if isinstance(cached, dict) and cached:
             self.data = cached
 
+    def _stale_fallback(self) -> dict[str, Any] | None:
+        if (
+            self.config_entry.options.get("keep_cached_on_unavailable", True)
+            and self.data
+        ):
+            cached = dict(self.data)
+            cached["stale"] = True
+            return cached
+        return None
+
     async def _async_update_data(self) -> dict[str, Any]:
         saved = await self._token_store.async_load()
         ff_tok = str(
@@ -373,38 +390,31 @@ class FinanzflussCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     data["stale"] = False
                     await self._data_store.async_save(data)
                     return data
+                except (TimeoutError, aiohttp.ClientError) as net_err:
+                    if (stale := self._stale_fallback()) is not None:
+                        return stale
+                    raise UpdateFailedUnreachable(
+                        f"Finanzfluss unreachable during refresh: {type(net_err).__name__}: {net_err}"
+                    ) from net_err
+                except UpdateFailed:
+                    if (stale := self._stale_fallback()) is not None:
+                        return stale
+                    raise
                 except FinanzflussAuthError as _exc:
-                    logging.getLogger(__name__).debug(
-                        "Ignored exception in finanzfluss.py: %s", _exc
-                    )
+                    _LOGGER.debug("Finanzfluss token refresh rejected: %s", _exc)
             self.config_entry.async_start_reauth(self.hass)
-            if (
-                self.config_entry.options.get("keep_cached_on_unavailable", True)
-                and self.data
-            ):
-                cached = dict(self.data)
-                cached["stale"] = True
-                return cached
+            if (stale := self._stale_fallback()) is not None:
+                return stale
             raise ConfigEntryAuthFailed(str(err)) from err
         except (TimeoutError, aiohttp.ClientError) as err:
-            if (
-                self.config_entry.options.get("keep_cached_on_unavailable", True)
-                and self.data
-            ):
-                cached = dict(self.data)
-                cached["stale"] = True
-                return cached
+            if (stale := self._stale_fallback()) is not None:
+                return stale
             raise UpdateFailedUnreachable(
                 f"Finanzfluss unreachable: {type(err).__name__}: {err}"
             ) from err
         except UpdateFailed:
-            if (
-                self.config_entry.options.get("keep_cached_on_unavailable", True)
-                and self.data
-            ):
-                cached = dict(self.data)
-                cached["stale"] = True
-                return cached
+            if (stale := self._stale_fallback()) is not None:
+                return stale
             raise
 
 

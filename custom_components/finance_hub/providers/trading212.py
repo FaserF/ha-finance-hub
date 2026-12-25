@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import logging
 from datetime import timedelta
@@ -26,7 +27,7 @@ from homeassistant.helpers.update_coordinator import (
 try:
     from homeassistant.helpers.update_coordinator import UpdateFailedUnreachable  # type: ignore[attr-defined]
 except ImportError:
-    UpdateFailedUnreachable = UpdateFailed  # type: ignore[misc,assignment]
+    UpdateFailedUnreachable = UpdateFailed
 
 from ..const import DOMAIN
 from ..helpers import get_bank_device_info
@@ -65,8 +66,6 @@ class Trading212Client:
     async def _request(
         self, method: str, path: str, *, json_body: dict[str, Any] | None = None
     ) -> Any:
-        import asyncio
-
         url = f"{self._base}{path}"
         last_exc: Exception | None = None
         for attempt in range(2):
@@ -102,10 +101,12 @@ class Trading212Client:
 
     async def fetch_all(self) -> dict[str, Any]:
         """Fetch cash, summary, positions, pies & open orders."""
-        cash_raw = await self._request("GET", "/api/v0/equity/account/cash")
-        pos_raw = await self._request("GET", "/api/v0/equity/portfolio")
-        orders_raw = await self._request("GET", "/api/v0/equity/orders")
-        pies_raw = await self._request("GET", "/api/v0/equity/pies")
+        cash_raw, pos_raw, orders_raw, pies_raw = await asyncio.gather(
+            self._request("GET", "/api/v0/equity/account/cash"),
+            self._request("GET", "/api/v0/equity/portfolio"),
+            self._request("GET", "/api/v0/equity/orders"),
+            self._request("GET", "/api/v0/equity/pies"),
+        )
 
         cash = cash_raw if isinstance(cash_raw, dict) else {}
         positions = pos_raw if isinstance(pos_raw, list) else []
@@ -267,7 +268,8 @@ class Trading212Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         try:
             data = await self.client.fetch_all()
             data["stale"] = False
-            await self._store.async_save(data)
+            if data != self.data:
+                await self._store.async_save(data)
             return data
         except Trading212AuthError as err:
             self.config_entry.async_start_reauth(self.hass)

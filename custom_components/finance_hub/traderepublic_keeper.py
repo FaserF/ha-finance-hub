@@ -73,7 +73,9 @@ class TradeRepublicWSKeeper:
         self._ws_task: asyncio.Task[None] | None = None
         self._unsub_stop: Callable[[], None] | None = None
         self._rotate_lock = asyncio.Lock()
-        self._auth_rejected: bool = False
+        self._auth_rejected_flag: bool = False
+        self._auth_reset_event: asyncio.Event = asyncio.Event()
+        self._auth_reset_event.set()
         self.last_ok: bool = False
         self.ws_connected: bool = False
         from .mariadb_kv import HubStore
@@ -103,6 +105,18 @@ class TradeRepublicWSKeeper:
     def addon_url(self) -> str:
         """Return configured companion add-on URL, if any."""
         return self._addon_url
+
+    @property
+    def _auth_rejected(self) -> bool:
+        return self._auth_rejected_flag
+
+    @_auth_rejected.setter
+    def _auth_rejected(self, value: bool) -> None:
+        self._auth_rejected_flag = bool(value)
+        if self._auth_rejected_flag:
+            self._auth_reset_event.clear()
+        else:
+            self._auth_reset_event.set()
 
     def clear_auth_rejected(self) -> None:
         """Reset auth circuit breaker after successful re-authentication."""
@@ -295,7 +309,10 @@ class TradeRepublicWSKeeper:
         while True:
             if self._auth_rejected or not self._token:
                 self.ws_connected = False
-                await asyncio.sleep(30)
+                if self._auth_rejected:
+                    await self._auth_reset_event.wait()
+                else:
+                    await asyncio.sleep(30)
                 continue
             active_token = self._token
             headers = {
@@ -344,7 +361,7 @@ class TradeRepublicWSKeeper:
                 raise
             except Exception as err:  # noqa: BLE001
                 self.ws_connected = False
-                if getattr(err, "status", None) == 401 or "401" in str(err):
+                if getattr(err, "status", None) == 401:
                     self._auth_rejected = True
                     _LOGGER.warning(
                         "Trade Republic WS keepalive rejected (HTTP 401); pausing reconnect until re-authenticated."

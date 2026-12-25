@@ -187,7 +187,8 @@ class AlpacaCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         try:
             data = await self.client.fetch_all()
             data["stale"] = False
-            await self._store.async_save(data)
+            if data != self.data:
+                await self._store.async_save(data)
             return data
         except AlpacaAuthError as err:
             self.config_entry.async_start_reauth(self.hass)

@@ -132,10 +132,21 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             eb_data = coord.data
             if not isinstance(eb_data, dict):
                 continue
-            accounts = eb_data.get("accounts") or []
+            raw_accounts = eb_data.get("accounts")
+            accounts = (
+                list(raw_accounts.values())
+                if isinstance(raw_accounts, dict)
+                else (raw_accounts if isinstance(raw_accounts, list) else [])
+            )
+            total_balance = eb_data.get("total_balance")
             cash = float(
-                eb_data.get("total_balance")
-                or sum(float(a.get("balance") or 0.0) for a in accounts)
+                total_balance
+                if total_balance is not None
+                else sum(
+                    float(a.get("balance") or 0.0)
+                    for a in accounts
+                    if isinstance(a, dict)
+                )
             )
             cached = dict(self.data) if isinstance(self.data, dict) else {}
             depot = float(cached.get("total_depot") or 0.0)
