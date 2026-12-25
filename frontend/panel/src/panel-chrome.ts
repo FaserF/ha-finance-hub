@@ -59,18 +59,18 @@ export function renderPanelHeaderActions(host: any, lang: Lang, activeFilters: n
       <svg class=${host._busy ? "ha-spin" : ""} width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
     </button>
     <div style="position:relative;display:inline-flex;">
-      <button type="button" class="ha-icon-btn" title=${tr(lang, "nav_more")} aria-label=${tr(lang, "nav_more")} @click=${() => (host._moreMenuOpen = !host._moreMenuOpen)}>
+      <button type="button" class="ha-icon-btn" title=${tr(lang, "nav_more")} aria-label=${tr(lang, "nav_more")} aria-haspopup="menu" aria-expanded=${host._moreMenuOpen ? "true" : "false"} @click=${() => (host._moreMenuOpen = !host._moreMenuOpen)}>
         <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
         ${activeFilters > 0 ? html`<span class="ha-badge-dot"></span>` : nothing}
       </button>
       ${host._moreMenuOpen
         ? html`
-            <div class="ha-overflow-menu">
-              <button type="button" class="ha-overflow-item" @click=${() => { host._filterOpen = !host._filterOpen; host._moreMenuOpen = false; }}><span>${tr(lang, "filter")}</span><strong>${activeFilters || ""}</strong></button>
-              <button type="button" class="ha-overflow-item" @click=${() => { void host._load(); host._moreMenuOpen = false; }}><span>${tr(lang, "refresh_data")}</span><span>↻</span></button>
-              <button type="button" class="ha-overflow-item" @click=${() => { host._langOverride = lang === "de" ? "en" : "de"; host._saveDefaults(); host._moreMenuOpen = false; }}><span>${tr(lang, "lang_auto_tip")}</span><strong>${lang.toUpperCase()}</strong></button>
-              <button type="button" class="ha-overflow-item" @click=${() => { host._pwaModalOpen = true; host._moreMenuOpen = false; }}><span>${tr(lang, "pwa_shortcut")}</span><span>↗</span></button>
-              <button type="button" class="ha-overflow-item" @click=${() => host._setTab("more", "settings")}><span>${tr(lang, "more_settings")}</span><span>›</span></button>
+            <div class="ha-overflow-menu" role="menu">
+              <button type="button" role="menuitem" class="ha-overflow-item" @click=${() => { host._filterOpen = !host._filterOpen; host._moreMenuOpen = false; }}><span>${tr(lang, "filter")}</span><strong>${activeFilters || ""}</strong></button>
+              <button type="button" role="menuitem" class="ha-overflow-item" @click=${() => { void host._load(); host._moreMenuOpen = false; }}><span>${tr(lang, "refresh_data")}</span><span>↻</span></button>
+              <button type="button" role="menuitem" class="ha-overflow-item" @click=${() => { host._langOverride = lang === "de" ? "en" : "de"; host._saveDefaults(); host._moreMenuOpen = false; }}><span>${tr(lang, "lang_auto_tip")}</span><strong>${lang.toUpperCase()}</strong></button>
+              <button type="button" role="menuitem" class="ha-overflow-item" @click=${() => { host._pwaModalOpen = true; host._moreMenuOpen = false; }}><span>${tr(lang, "pwa_shortcut")}</span><span>↗</span></button>
+              <button type="button" role="menuitem" class="ha-overflow-item" @click=${() => host._setTab("more", "settings")}><span>${tr(lang, "more_settings")}</span><span>›</span></button>
             </div>
           `
         : nothing}
@@ -105,11 +105,11 @@ export function renderPanelFilterBar(host: any, lang: Lang, activeFilters: numbe
   return html`
     <div class="filter-bar">
       <div class="filter-group">
-        <select .value=${host._globalBank} @change=${(e: Event) => (host._globalBank = (e.target as HTMLSelectElement).value)}>
+        <select aria-label=${tr(lang, "all_banks")} .value=${host._globalBank} @change=${(e: Event) => (host._globalBank = (e.target as HTMLSelectElement).value)}>
           <option value="">${tr(lang, "all_banks")}</option>
           ${host._allBanks().map((b: string) => html`<option value=${b}>${b}</option>`)}
         </select>
-        <select .value=${host._globalClass} @change=${(e: Event) => (host._globalClass = (e.target as HTMLSelectElement).value)}>
+        <select aria-label=${tr(lang, "all_classes")} .value=${host._globalClass} @change=${(e: Event) => (host._globalClass = (e.target as HTMLSelectElement).value)}>
           <option value="">${tr(lang, "all_classes")}</option>
           <option value="etf">ETFs</option>
           <option value="stock">${tr(lang, "stocks_lbl")}</option>

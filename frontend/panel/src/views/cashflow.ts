@@ -242,14 +242,24 @@ export function renderCashflowView(ctx: PanelViewContext): TemplateResult {
             })
           : html`<div class="empty">${tr(lang, "no_budgets")}</div>`}
         <div class="form-grid">
-          <input placeholder="Kategorie" .value=${ctx.budgetCat} @input=${(e: Event) => ctx.setState({ _budgetCat: (e.target as HTMLInputElement).value })} />
-          <input type="number" placeholder="Limit €" .value=${ctx.budgetLimit} @input=${(e: Event) => ctx.setState({ _budgetLimit: (e.target as HTMLInputElement).value })} />
+          <input aria-label=${tr(lang, "category_rule_pattern")} placeholder=${lang === "de" ? "Kategorie" : "Category"} .value=${ctx.budgetCat} @input=${(e: Event) => ctx.setState({ _budgetCat: (e.target as HTMLInputElement).value })} />
+          <input type="number" aria-label="Limit €" placeholder="Limit €" .value=${ctx.budgetLimit} @input=${(e: Event) => ctx.setState({ _budgetLimit: (e.target as HTMLInputElement).value })} />
           <button type="button" class="primary sm" ?disabled=${ctx.busy || !ctx.budgetCat || !ctx.budgetLimit}
             @click=${async () => {
               if (await ctx.callAction({ type: "finance_hub/set_budget", category: ctx.budgetCat, monthly_limit: Number(ctx.budgetLimit) }, tr(lang, "save_budget"))) {
                 ctx.setState({ _budgetCat: "", _budgetLimit: "" });
               }
             }}>${tr(lang, "save_budget")}</button>
+        </div>
+        <div class="form-grid" style="margin-top:8px;">
+          <input aria-label=${tr(lang, "category_rule_pattern")} placeholder=${tr(lang, "category_rule_pattern")} .value=${ctx.rulePat} @input=${(e: Event) => ctx.setState({ _rulePat: (e.target as HTMLInputElement).value })} />
+          <input aria-label=${lang === "de" ? "Zielkategorie" : "Target category"} placeholder=${lang === "de" ? "Zielkategorie" : "Target category"} .value=${ctx.ruleCat} @input=${(e: Event) => ctx.setState({ _ruleCat: (e.target as HTMLInputElement).value })} />
+          <button type="button" class="sm" ?disabled=${ctx.busy || !ctx.rulePat || !ctx.ruleCat}
+            @click=${async () => {
+              if (await ctx.callAction({ type: "finance_hub/set_category_rule", pattern: ctx.rulePat, category: ctx.ruleCat }, tr(lang, "category_rule_add"))) {
+                ctx.setState({ _rulePat: "", _ruleCat: "" });
+              }
+            }}>${tr(lang, "category_rule_add")}</button>
         </div>
       </div>
     </div>
@@ -307,14 +317,18 @@ export function renderCashflowView(ctx: PanelViewContext): TemplateResult {
                   <span class="faserf-num privacy-val"><span class="pos">+${fmtEur(dInc, 2, locale)}</span> · <span class="neg">-${fmtEur(dExp, 2, locale)}</span></span>
                 </div>
                 ${items.map((t) => html`
-                  <div class="row-item clickable-row" role="button" tabindex="0" @click=${() => t.id && ctx.openAddBooking(t)} @keydown=${(e: KeyboardEvent) => {
-                    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if (t.id) ctx.openAddBooking(t); }
-                  }}>
-                    <span style="min-width:0;">
+                  <div class="row-item">
+                    <span class="clickable-row" style="min-width:0;flex:1;" role="button" tabindex="0" @click=${() => t.id && ctx.openAddBooking(t)} @keydown=${(e: KeyboardEvent) => {
+                      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if (t.id) ctx.openAddBooking(t); }
+                    }}>
                       <div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${t.display_name || t.applicant_name || t.purpose || "—"}</div>
                       <div class="sub"><span class="pill">${t.category || tr(lang, "other")}</span> ${t.purpose ? String(t.purpose).slice(0, 56) : ""}</div>
                     </span>
-                    <span class="row-amount ${Number(t.amount || 0) >= 0 ? "pos" : "neg"} privacy-val"><strong>${fmtEur(t.amount, 2, locale)}</strong></span>
+                    <span style="display:flex;align-items:center;gap:6px;">
+                      ${t.id ? html`<button type="button" class="sm" aria-label=${tr(lang, "mark_reviewed")} title=${tr(lang, "mark_reviewed")}
+                        @click=${() => void ctx.callAction({ type: "finance_hub/mark_tx_reviewed", tx_id: t.id, reviewed: !(snap.reviewed_tx_ids ?? []).includes(t.id!) }, tr(lang, "reviewed"))}>${(snap.reviewed_tx_ids ?? []).includes(t.id) ? "✓" : "○"}</button>` : nothing}
+                      <span class="row-amount ${Number(t.amount || 0) >= 0 ? "pos" : "neg"} privacy-val"><strong>${fmtEur(t.amount, 2, locale)}</strong></span>
+                    </span>
                   </div>
                 `)}
               </div>

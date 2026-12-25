@@ -223,34 +223,43 @@ export function renderPortfolioView(ctx: PanelViewContext): TemplateResult {
         <table>
           <thead>
             <tr>
-              <th @click=${() => toggleSort("name")}>${tr(lang, "security")}</th>
+              <th aria-sort=${ctx.sortKey === "name" ? (ctx.sortAsc ? "ascending" : "descending") : "none"}><button type="button" class="sm" @click=${() => toggleSort("name")}>${tr(lang, "security")}${ctx.sortKey === "name" ? (ctx.sortAsc ? " ↑" : " ↓") : ""}</button></th>
               <th>${tr(lang, "broker")}</th>
               <th>${tr(lang, "asset_class")}</th>
               <th class="num">${tr(lang, "qty")}</th>
-              <th class="num" @click=${() => toggleSort("value")}>${tr(lang, "value")}</th>
+              <th class="num" aria-sort=${ctx.sortKey === "value" ? (ctx.sortAsc ? "ascending" : "descending") : "none"}><button type="button" class="sm" @click=${() => toggleSort("value")}>${tr(lang, "value")}${ctx.sortKey === "value" ? (ctx.sortAsc ? " ↑" : " ↓") : ""}</button></th>
               <th class="num">${tr(lang, "weight")}</th>
-              <th class="num" @click=${() => toggleSort("pnl")}>PnL €</th>
-              <th class="num" @click=${() => toggleSort("pnl_pct")}>PnL %</th>
+              <th class="num" aria-sort=${ctx.sortKey === "pnl" ? (ctx.sortAsc ? "ascending" : "descending") : "none"}><button type="button" class="sm" @click=${() => toggleSort("pnl")}>PnL €${ctx.sortKey === "pnl" ? (ctx.sortAsc ? " ↑" : " ↓") : ""}</button></th>
+              <th class="num" aria-sort=${ctx.sortKey === "pnl_pct" ? (ctx.sortAsc ? "ascending" : "descending") : "none"}><button type="button" class="sm" @click=${() => toggleSort("pnl_pct")}>PnL %${ctx.sortKey === "pnl_pct" ? (ctx.sortAsc ? " ↑" : " ↓") : ""}</button></th>
             </tr>
           </thead>
           <tbody>
-            ${filtered.map((pos) => {
+            ${filtered.length === 0
+              ? html`<tr><td colspan="8"><div class="empty">${tr(lang, "no_matching_positions")}</div></td></tr>`
+              : filtered.map((pos) => {
               const val = valOf(pos);
               const w = totalDepot > 0 ? (val / totalDepot) * 100 : 0;
               const pnl = pnlOf(pos);
               const pct = Number(pos.profit_loss_percent ?? pos.gain_pct ?? 0);
               return html`
-                <tr class="clickable-row" role="button" tabindex="0" @click=${() => ctx.openSecurityDetail(pos)} @keydown=${(e: KeyboardEvent) => {
-                  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ctx.openSecurityDetail(pos); }
-                }}>
+                <tr class="clickable-row" @click=${() => ctx.openSecurityDetail(pos)}>
                   <td>
-                    <div style="display:flex;align-items:center;gap:8px;">
+                    <button type="button" style="display:flex;align-items:center;gap:8px;background:transparent;border:none;color:inherit;text-align:left;cursor:pointer;padding:0;font:inherit;">
                       ${ctx.renderLogo(pos.display_name || pos.name || pos.isin, pos.logo_url)}
                       <div><strong>${pos.display_name || pos.name || pos.isin}</strong><div class="sub">${pos.isin || pos.ticker || ""}</div></div>
-                    </div>
+                    </button>
                   </td>
                   <td><span class="pill">${pos.broker || "—"}</span></td>
-                  <td>${String(pos.asset_class || "—").toUpperCase()}</td>
+                  <td>
+                    <select aria-label=${tr(lang, "asset_override")} style="font-size:0.75rem;padding:2px 4px;"
+                      @click=${(e: Event) => e.stopPropagation()}
+                      @change=${(e: Event) => {
+                        const id = pos.isin || pos.ticker || pos.name;
+                        if (id) void ctx.callAction({ type: "finance_hub/set_asset_override", identifier: id, asset_class: (e.target as HTMLSelectElement).value }, tr(lang, "asset_override"));
+                      }}>
+                      ${["etf", "stock", "crypto", "bond", "cash"].map((c) => html`<option value=${c} ?selected=${String(pos.asset_class || "").toLowerCase() === c}>${c.toUpperCase()}</option>`)}
+                    </select>
+                  </td>
                   <td class="num">${pos.quantity != null ? Number(pos.quantity).toFixed(2) : "—"}</td>
                   <td class="num privacy-val"><strong>${fmtEur(val, 2, locale)}</strong></td>
                   <td class="num">${w.toFixed(1)}%</td>

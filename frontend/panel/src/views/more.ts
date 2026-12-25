@@ -129,11 +129,27 @@ function renderGoalsSection(ctx: PanelViewContext): TemplateResult {
         ${goals.length
           ? goals.map((g) => html`
               <div class="bar-row">
-                <div class="bar-head"><span><strong>${g.name}</strong></span><span class="privacy-val">${fmtEur(g.current_amount, 0, locale)} / ${fmtEur(g.target_amount, 0, locale)} (${g.progress_pct}%)</span></div>
+                <div class="bar-head">
+                  <span><strong>${g.name}</strong></span>
+                  <span style="display:flex;align-items:center;gap:6px;">
+                    <span class="privacy-val">${fmtEur(g.current_amount, 0, locale)} / ${fmtEur(g.target_amount, 0, locale)} (${g.progress_pct}%)</span>
+                    ${g.id ? html`<button type="button" class="sm" aria-label=${tr(lang, "delete")} @click=${() => void ctx.callAction({ type: "finance_hub/delete_goal", goal_id: g.id }, tr(lang, "delete"))}>✕</button>` : nothing}
+                  </span>
+                </div>
                 <div class="bar-track"><div class="bar-fill" style="width:${g.progress_pct}%"></div></div>
               </div>
             `)
-          : html`<div class="empty">${tr(lang, "no_goals")}</div>`}
+          : html`<div class="empty">${tr(lang, "no_goals_yet")}</div>`}
+        <div class="form-grid" style="margin-top:10px;">
+          <input aria-label=${tr(lang, "goal_name")} placeholder=${tr(lang, "goal_name")} .value=${ctx.goalName} @input=${(e: Event) => ctx.setState({ _goalName: (e.target as HTMLInputElement).value })} />
+          <input type="number" aria-label=${tr(lang, "goal_target")} placeholder=${tr(lang, "goal_target")} .value=${ctx.goalTarget} @input=${(e: Event) => ctx.setState({ _goalTarget: (e.target as HTMLInputElement).value })} />
+          <button type="button" class="primary sm" ?disabled=${ctx.busy || !ctx.goalName || !ctx.goalTarget}
+            @click=${async () => {
+              if (await ctx.callAction({ type: "finance_hub/set_goal", name: ctx.goalName, target_amount: Number(ctx.goalTarget), current_amount: 0 }, tr(lang, "goal_add"))) {
+                ctx.setState({ _goalName: "", _goalTarget: "" });
+              }
+            }}>${tr(lang, "goal_add")}</button>
+        </div>
       </div>
 
       <div class="card">
@@ -211,9 +227,11 @@ function renderConnectionsSection(ctx: PanelViewContext): TemplateResult {
           <div class="card" style="${trNeedsReauth ? "border-color:color-mix(in srgb, var(--warn) 45%, var(--border));" : ""}">
             <div class="card-head">
               <h3 class="card-title">${tr(lang, "tr_reauth_title")}</h3>
-              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
                 <span class="pill ${ctx.trAddonDetected ?? trStatus?.addon_detected ? "pos" : "warn"}">${ctx.trAddonDetected ?? trStatus?.addon_detected ? tr(lang, "tr_addon_ok") : tr(lang, "tr_addon_missing")}</span>
                 <span class="pill ${trStatus?.keep_alive_ok ? "pos" : "warn"}">${trStatus?.keep_alive_ok ? tr(lang, "status_online") : tr(lang, "status_reauth")}</span>
+                <button type="button" class="sm" @click=${() => void ctx.callAction({ type: "finance_hub/tr_addon_status" }, tr(lang, "addon_status"))}>${tr(lang, "addon_status")}</button>
+                <button type="button" class="sm" @click=${() => void ctx.callAction({ type: "finance_hub/test_mariadb" }, tr(lang, "test_mariadb"))}>${tr(lang, "test_mariadb")}</button>
               </div>
             </div>
             <p class="sub" style="margin:0 0 10px;">${tr(lang, "tr_reauth_hint")}</p>
