@@ -173,3 +173,18 @@ def register_banking_tools(core: Any, hass: HomeAssistant) -> None:
             DOMAIN, SERVICE_UPSERT_MANUAL_ACCOUNT, payload, blocking=True
         )
         return {"ok": True, "account_id": payload.get("account_id")}
+
+    @core.tool(
+        "finance_get_mail_documents",
+        "List recent invoices and orders discovered via Mail Hub (empty if mail_hub is unavailable).",
+        read_only=True,
+        category="banking",
+    )
+    async def _mail_documents(_args: dict[str, Any]) -> dict[str, Any]:
+        hub = hass.data.get(DOMAIN, {}).get("_hub_coordinator")
+        docs = (
+            list((hub.data or {}).get("mail_hub_documents") or [])
+            if hub is not None
+            else []
+        )
+        return {"count": len(docs), "documents": docs}

@@ -63,6 +63,7 @@ from .hub_coordinator_helpers import (
 )
 from .local_db import async_load_history_from_local_db
 from .macro_client import MacroDataClient
+from .mail_hub_source import async_fetch_mail_hub_documents
 from .mariadb_sync import async_load_history_from_mariadb
 from .moneymanager_sync import (
     compute_multi_year_summary,
@@ -470,6 +471,7 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         plus_payload["position_tags"] = dict(store_data.get("position_tags") or {})
 
+        mail_hub_documents = await async_fetch_mail_hub_documents(self.hass)
         payload = {
             "portfolio": portfolio,
             "portfolio_history": yahoo_history,
@@ -482,6 +484,7 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "inflation_source": inflation_source,
             "macro": macro_data,
             "transactions": all_txs,
+            "mail_hub_documents": mail_hub_documents,
             "own_ibans": sorted(own_ibans),
             "own_names": sorted(own_names),
             "degraded_providers": cache_mgr.degraded_providers,

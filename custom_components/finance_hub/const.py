@@ -195,3 +195,6 @@ CONF_MCP_ENABLED = "mcp_enabled"
 CONF_MCP_API_TOKEN = "mcp_api_token"
 CONF_MCP_READ_ONLY = "mcp_read_only"
 CONF_MCP_ALLOW_TRADING = "mcp_allow_trading"
+
+# Optional Mail Hub invoice/order email data source
+CONF_MAIL_HUB_ENABLED = "mail_hub_enabled"
