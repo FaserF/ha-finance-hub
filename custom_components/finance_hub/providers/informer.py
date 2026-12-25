@@ -50,6 +50,26 @@ def _deref_nuxt(
     return val
 
 
+def _extract_breakdown_map(raw: Any) -> dict[str, float]:
+    out: dict[str, float] = {}
+    if isinstance(raw, list):
+        for entry in raw[:25]:
+            if isinstance(entry, dict) and entry.get("name"):
+                val = entry.get("weight") or entry.get("share") or entry.get("percentage") or entry.get("value")
+                try:
+                    if val is not None:
+                        out[str(entry["name"])] = round(float(val), 2)
+                except (TypeError, ValueError):
+                    continue
+    elif isinstance(raw, dict):
+        for k, v in list(raw.items())[:25]:
+            try:
+                out[str(k)] = round(float(v), 2)
+            except (TypeError, ValueError):
+                continue
+    return out
+
+
 def parse_informer_html(html: str, url: str) -> dict[str, Any] | None:
     """Parse Finanzfluss Informer Nuxt SSR HTML into structured security metadata."""
     if not html:
@@ -90,9 +110,9 @@ def parse_informer_html(html: str, url: str) -> dict[str, Any] | None:
                 for item in arr:
                     if isinstance(item, dict):
                         for k, v in item.items():
-                            if k.startswith(
-                                "hippoverse-top-10-holdings-"
-                            ) and isinstance(v, int):
+                            if not isinstance(v, int):
+                                continue
+                            if k.startswith("hippoverse-top-10-holdings-"):
                                 resolved = _deref_nuxt(arr, v)
                                 if isinstance(resolved, list):
                                     for h in resolved[:10]:
@@ -100,16 +120,17 @@ def parse_informer_html(html: str, url: str) -> dict[str, Any] | None:
                                             top_holdings.append(
                                                 {
                                                     "name": str(h["name"]),
-                                                    "weight_pct": round(
-                                                        float(
-                                                            h.get("weight")
-                                                            or h.get("share")
-                                                            or 0.0
-                                                        ),
-                                                        2,
-                                                    ),
+                                                    "weight_pct": round(float(h.get("weight") or h.get("share") or 0.0), 2),
                                                 }
                                             )
+                            elif "countr" in k.lower() and not countries:
+                                countries = _extract_breakdown_map(_deref_nuxt(arr, v))
+                            elif "sector" in k.lower() and not sectors:
+                                sectors = _extract_breakdown_map(_deref_nuxt(arr, v))
+                            elif "region" in k.lower() and not regions:
+                                regions = _extract_breakdown_map(_deref_nuxt(arr, v))
+                            elif "currenc" in k.lower() and not currencies:
+                                currencies = _extract_breakdown_map(_deref_nuxt(arr, v))
         except (ValueError, TypeError) as err:
             _LOGGER.debug("Finanzfluss Nuxt parse failed for %s: %s", url, err)
 
@@ -194,26 +215,48 @@ async def async_resolve_informer(
         except aiohttp.ClientError as err:
             _LOGGER.debug("Informer fetch failed for %s: %s", url, err)
 
-    # Keyword search fallback across Finanzfluss Informer links
+    # Attempt live search scrape on Finanzfluss Informer ETF/stock search pages
     results: list[dict[str, Any]] = []
-    slug = re.sub(r"[^a-z0-9]+", "-", q.lower()).strip("-")
+    seen_urls: set[str] = set()
+    link_re = re.compile(r'href="(/informer/(?:etf|aktien|krypto)/[a-z0-9\-]+/?)"[^>]*>([^<]{3,80})', re.I)
     for kind, label in (("etf", "ETF"), ("aktien", "Aktie"), ("krypto", "Krypto")):
         search_url = f"{INFORMER_BASE}/{kind}/?q={quote(q)}"
-        results.append(
-            {
-                "name": f"{q} ({label} Suche auf Finanzfluss)",
-                "asset_type": kind,
-                "url": search_url if not slug else f"{INFORMER_BASE}/{kind}/",
-                "search_url": search_url,
-            }
-        )
-    if slug:
-        results.insert(
-            0,
-            {
-                "name": f"{q} (Krypto-Profil)",
-                "asset_type": "crypto",
-                "url": f"{INFORMER_BASE}/krypto/{slug}/",
-            },
-        )
-    return {"results": results, "detail": None}
+        try:
+            async with session.get(
+                search_url,
+                headers={"User-Agent": _USER_AGENT},
+                timeout=aiohttp.ClientTimeout(total=8),
+            ) as resp:
+                if resp.status == 200:
+                    page_html = await resp.text()
+                    for path, title in link_re.findall(page_html)[:6]:
+                        full_url = f"https://www.finanzfluss.de{path}"
+                        if full_url in seen_urls:
+                            continue
+                        seen_urls.add(full_url)
+                        clean_title = re.sub(r"\s+", " ", title).strip()
+                        isin_m = re.search(r"/([A-Z]{2}[A-Z0-9]{9}[0-9])/?$", path.upper())
+                        results.append(
+                            {
+                                "name": clean_title,
+                                "isin": isin_m.group(1) if isin_m else "",
+                                "asset_type": "stock" if kind == "aktien" else ("crypto" if kind == "krypto" else "etf"),
+                                "url": full_url,
+                                "search_url": search_url,
+                            }
+                        )
+        except aiohttp.ClientError as err:
+            _LOGGER.debug("Informer search failed for %s: %s", search_url, err)
+        if not results:
+            results.append(
+                {
+                    "name": f"{q} ({label} Suche auf Finanzfluss)",
+                    "asset_type": "stock" if kind == "aktien" else ("crypto" if kind == "krypto" else "etf"),
+                    "url": search_url,
+                    "search_url": search_url,
+                }
+            )
+    slug = re.sub(r"[^a-z0-9]+", "-", q.lower()).strip("-")
+    if slug and not any(r.get("asset_type") == "crypto" and slug in str(r.get("url") or "") for r in results):
+        results.append({"name": f"{q} (Krypto-Profil)", "asset_type": "crypto", "url": f"{INFORMER_BASE}/krypto/{slug}/"})
+    return {"results": results[:12], "detail": None}

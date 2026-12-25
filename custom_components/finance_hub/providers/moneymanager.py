@@ -27,13 +27,14 @@ from .moneymanager_helpers import (
     safe_float,
 )
 
+_LOGGER = logging.getLogger(__name__)
 _DEFUSED_ET: Any = None
 _DEFUSED_EXC: type[BaseException] = ValueError
 try:
     from defusedxml import ElementTree as _defused_et
     from defusedxml.common import DefusedXmlException as _defused_exc
-except ImportError:
-    pass
+except ImportError as _exc:
+    _LOGGER.debug("defusedxml not installed; using stdlib ElementTree with DTD/ENTITY guard: %s", _exc)
 else:
     _DEFUSED_ET = _defused_et
     _DEFUSED_EXC = _defused_exc

@@ -17,6 +17,13 @@ from homeassistant.helpers.update_coordinator import (
     UpdateFailed,
 )
 
+try:
+    from homeassistant.helpers.update_coordinator import (  # type: ignore[attr-defined]
+        UpdateFailedUnreachable,
+    )
+except ImportError:
+    UpdateFailedUnreachable = UpdateFailed
+
 from .const import (
     CONF_PIN,
     CONF_SCAN_INTERVAL,
@@ -306,7 +313,7 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         cached = dict(self.data)
                         cached["stale"] = True
                         return cached
-                    raise UpdateFailed(
+                    raise UpdateFailedUnreachable(
                         f"Trade Republic refresh temporarily unavailable: {str(conn_err) or type(conn_err).__name__}"
                     ) from conn_err
                 except InvalidAuthError as rot_err:
@@ -381,7 +388,7 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         )
                         if self.data:
                             return self.data
-                        raise UpdateFailed(
+                        raise UpdateFailedUnreachable(
                             f"Trade Republic refresh temporarily unavailable: {conn_err}"
                         ) from conn_err
                     except InvalidAuthError:
@@ -432,7 +439,7 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self._backoff_until = datetime.now(UTC) + timedelta(minutes=wait_min)
                 if self.data:
                     return self.data
-                raise UpdateFailed(
+                raise UpdateFailedUnreachable(
                     f"Error communicating with Trade Republic: {err}"
                 ) from err
             finally:

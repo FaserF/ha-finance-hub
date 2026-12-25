@@ -111,8 +111,8 @@ def register_extended_services(hass: HomeAssistant) -> None:
         from .paperless_sync import (
             async_fetch_lookup_maps,
             async_fetch_paperless_documents,
+            async_reconcile_invoices_with_ai,
             extract_invoice_metadata,
-            reconcile_invoices_with_history,
             resolve_document_lookups,
         )
 
@@ -182,7 +182,10 @@ def register_extended_services(hass: HomeAssistant) -> None:
             )
             is not None
         ]
-        stats = reconcile_invoices_with_history(
+        ai_entity_id = str(call.data.get("ai_entity_id") or entry_opts.get(CONF_AI_ENTITY_ID) or "").strip() or None
+        stats = await async_reconcile_invoices_with_ai(
+            hass,
+            ai_entity_id,
             invoices,
             hub.history_store,
             dry_run=dry_run,
@@ -190,7 +193,6 @@ def register_extended_services(hass: HomeAssistant) -> None:
         )
         if reset_links:
             stats["reset_removed"] = reset_removed
-        _ = CONF_AI_ENTITY_ID
         if (stats.pop("needs_save", False) or reset_removed > 0) and not dry_run:
             await hub.history_store.async_save()
             hub.async_update_listeners()

@@ -135,12 +135,12 @@ def generate_logo(width=4096, height=1024):
     # Draw "FinTS" in Navy / Cyan gradient or Deep White/Navy
     # Main title
     title_y = int(height * 0.18)
-    draw.text((text_x, title_y), "FinTS", fill=(255, 255, 255, 255), font=font_bold)
+    draw.text((text_x, title_y), "Finance Hub", fill=(255, 255, 255, 255), font=font_bold)
 
-    # Subtitle "BANKING" in accented Cyan
+    # Subtitle in accented Cyan
     sub_y = int(height * 0.62)
     draw.text(
-        (text_x + 8, sub_y), "ONLINE BANKING", fill=(56, 189, 248, 255), font=font_sub
+        (text_x + 8, sub_y), "BANKING & PORTFOLIO", fill=(56, 189, 248, 255), font=font_sub
     )
 
     return img
@@ -148,13 +148,13 @@ def generate_logo(width=4096, height=1024):
 
 def main():
     root = Path(__file__).resolve().parent.parent
-    brand_comp_dir = root / "custom_components" / "fints" / "brand"
+    brand_comp_dir = root / "custom_components" / "finance_hub" / "brand"
     brand_root_dir = root / "brand"
 
     brand_comp_dir.mkdir(parents=True, exist_ok=True)
     brand_root_dir.mkdir(parents=True, exist_ok=True)
 
-    print("Generating FinTS branding assets...")
+    print("Generating Finance & Banking Hub branding assets...")
 
     # Master high-res
     icon_master = generate_icon(2048)

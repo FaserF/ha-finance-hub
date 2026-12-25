@@ -245,3 +245,80 @@ def register_market_and_trading_tools(
         )
         await coord.async_request_refresh()
         return {"ok": True, "cancelled": str(args["order_id"])}
+
+    @core.tool(
+        "finance_alpaca_place_order",
+        "[REAL MONEY TRADE] Place an Alpaca order (requires mcp_allow_trading=true and confirm_live=true for live).",
+        {
+            "type": "object",
+            "properties": {
+                "symbol": {"type": "string"},
+                "side": {"type": "string", "enum": ["buy", "sell"]},
+                "order_type": {"type": "string", "enum": ["market", "limit", "stop", "stop_limit"], "default": "market"},
+                "time_in_force": {"type": "string", "enum": ["day", "gtc", "ioc", "fok"], "default": "day"},
+                "qty": {"type": "number"},
+                "notional": {"type": "number"},
+                "limit_price": {"type": "number"},
+                "stop_price": {"type": "number"},
+                "confirm_live": {"type": "boolean", "default": False},
+                "entry_id": {"type": "string"},
+            },
+            "required": ["symbol", "side"],
+        },
+        read_only=False,
+        category="alpaca",
+    )
+    async def _alpaca_place(args: dict[str, Any]) -> dict[str, Any]:
+        _require_trading()
+        allowed = ("entry_id", "symbol", "side", "order_type", "time_in_force", "qty", "notional", "limit_price", "stop_price", "confirm_live")
+        payload = {k: args[k] for k in allowed if k in args}
+        payload.setdefault("order_type", "market")
+        payload.setdefault("time_in_force", "day")
+        await hass.services.async_call(DOMAIN, "alpaca_place_order", payload, blocking=True)
+        return {"ok": True, "symbol": payload.get("symbol"), "side": payload.get("side")}
+
+    @core.tool(
+        "finance_alpaca_cancel_order",
+        "[REAL MONEY TRADE] Cancel an open Alpaca order (requires mcp_allow_trading=true and confirm_live=true for live).",
+        {
+            "type": "object",
+            "properties": {
+                "order_id": {"type": "string"},
+                "confirm_live": {"type": "boolean", "default": False},
+                "entry_id": {"type": "string"},
+            },
+            "required": ["order_id"],
+        },
+        read_only=False,
+        category="alpaca",
+    )
+    async def _alpaca_cancel(args: dict[str, Any]) -> dict[str, Any]:
+        _require_trading()
+        allowed = ("entry_id", "order_id", "confirm_live")
+        payload = {k: args[k] for k in allowed if k in args}
+        await hass.services.async_call(DOMAIN, "alpaca_cancel_order", payload, blocking=True)
+        return {"ok": True, "cancelled": str(args["order_id"])}
+
+    @core.tool(
+        "finance_alpaca_close_position",
+        "[REAL MONEY TRADE] Close an open Alpaca position (requires mcp_allow_trading=true and confirm_live=true for live).",
+        {
+            "type": "object",
+            "properties": {
+                "symbol": {"type": "string"},
+                "qty": {"type": "number"},
+                "percentage": {"type": "number"},
+                "confirm_live": {"type": "boolean", "default": False},
+                "entry_id": {"type": "string"},
+            },
+            "required": ["symbol"],
+        },
+        read_only=False,
+        category="alpaca",
+    )
+    async def _alpaca_close(args: dict[str, Any]) -> dict[str, Any]:
+        _require_trading()
+        allowed = ("entry_id", "symbol", "qty", "percentage", "confirm_live")
+        payload = {k: args[k] for k in allowed if k in args}
+        await hass.services.async_call(DOMAIN, "alpaca_close_position", payload, blocking=True)
+        return {"ok": True, "closed": str(args["symbol"])}

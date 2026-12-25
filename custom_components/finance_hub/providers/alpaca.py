@@ -24,6 +24,13 @@ from homeassistant.helpers.update_coordinator import (
     UpdateFailed,
 )
 
+try:
+    from homeassistant.helpers.update_coordinator import (  # type: ignore[attr-defined]
+        UpdateFailedUnreachable,
+    )
+except ImportError:
+    UpdateFailedUnreachable = UpdateFailed
+
 from ..const import DOMAIN
 from ..helpers import get_bank_device_info
 
@@ -211,7 +218,7 @@ class AlpacaCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 return cached
             if isinstance(err, UpdateFailed):
                 raise
-            raise UpdateFailed(f"Error communicating with Alpaca: {err}") from err
+            raise UpdateFailedUnreachable(f"Error communicating with Alpaca: {err}") from err
 
 
 ALPACA_SENSOR_SPECS: tuple[

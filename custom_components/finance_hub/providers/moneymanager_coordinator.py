@@ -12,6 +12,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
+from ..const import CONF_MIGRATED_FROM
 from .moneymanager_helpers import (
     CONNECTION_TYPE_MONEYMANAGER,
     DEFAULT_MM_HOST,
@@ -75,7 +76,7 @@ class MoneyManagerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Load cached MoneyManager snapshot from persistent storage (or legacy store)."""
         stored = await self._store.async_load()
         if not isinstance(stored, dict):
-            legacy_id = str(self.entry.data.get("migrated_from_traderepublic") or "")
+            legacy_id = str(self.entry.data.get(CONF_MIGRATED_FROM) or "")
             if legacy_id:
                 legacy_store = Store[dict[str, Any]](
                     self.hass, 1, f"moneymanager.storage_{legacy_id}"

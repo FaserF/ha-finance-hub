@@ -128,6 +128,61 @@ def _apply_enrichment(target: dict[str, Any], inv: dict[str, Any]) -> None:
             target[key] = inv[key]
 
 
+async def async_reconcile_invoices_with_ai(
+    hass: Any,
+    ai_entity_id: str | None,
+    invoices: list[dict[str, Any]],
+    history_store: Any,
+    *,
+    dry_run: bool = False,
+    pending_max_age_days: int = 90,
+) -> dict[str, Any]:
+    """Reconcile Paperless invoices with optional AI fallback for unmatched close candidates."""
+    stats = reconcile_invoices_with_history(
+        invoices, history_store, dry_run=dry_run, pending_max_age_days=pending_max_age_days
+    )
+    if not ai_entity_id or hass is None:
+        return stats
+    from .ai_insights import async_ai_match_document
+
+    existing = history_store.get_all_transactions()
+    by_doc = {int(t["paperless_doc_id"]): t for t in existing if t.get("paperless_doc_id") is not None and t.get("source") != "paperless_pending"}
+    claimed_ids = {str(t.get("id") or "") for t in by_doc.values()}
+    ai_matched = 0
+    updates: dict[str, list[dict[str, Any]]] = {}
+    stale_pending: list[str] = []
+    for inv in invoices:
+        doc_id = int(inv["paperless_doc_id"])
+        if doc_id in by_doc:
+            continue
+        inv_amt = float(inv.get("amount") or 0.0)
+        candidates = [
+            tx for tx in existing
+            if str(tx.get("id") or "") not in claimed_ids
+            and str(tx.get("source") or "") != "paperless_pending"
+            and abs(float(tx.get("amount") or 0.0) - inv_amt) <= max(2.0, abs(inv_amt) * 0.05)
+        ]
+        if not candidates:
+            continue
+        picked = await async_ai_match_document(hass, ai_entity_id, inv, candidates[:8])
+        if picked:
+            claimed_ids.add(str(picked.get("id") or ""))
+            enriched = dict(picked)
+            _apply_enrichment(enriched, inv)
+            updates.setdefault(str(enriched.get("account_id") or "paperless:matched"), []).append(enriched)
+            stale_pending.append(f"paperless_{doc_id}")
+            ai_matched += 1
+    if not dry_run and updates:
+        if hasattr(history_store, "remove_transactions") and stale_pending:
+            history_store.remove_transactions(stale_pending)
+        for acct, txs in updates.items():
+            history_store.upsert_transactions(acct, txs, source="paperless")
+        stats["needs_save"] = True
+    stats["ai_matched"] = ai_matched
+    stats["matched"] = int(stats.get("matched") or 0) + ai_matched
+    return stats
+
+
 def reconcile_invoices_with_history(
     invoices: list[dict[str, Any]],
     history_store: Any,

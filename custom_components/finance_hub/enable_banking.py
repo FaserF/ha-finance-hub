@@ -14,6 +14,13 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
+try:
+    from homeassistant.helpers.update_coordinator import (  # type: ignore[attr-defined]
+        UpdateFailedUnreachable,
+    )
+except ImportError:
+    UpdateFailedUnreachable = UpdateFailed
+
 from .const import DEFAULT_FETCH_TRANSACTIONS, DEFAULT_TRANSACTION_DAYS
 
 _LOGGER = logging.getLogger(__name__)
@@ -187,8 +194,10 @@ class EnableBankingClient:
                 return raw
         except (ConfigEntryAuthFailed, UpdateFailed):
             raise
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise UpdateFailedUnreachable(f"Enable Banking connection failed: {err}") from err
         except Exception as err:
-            raise UpdateFailed(f"Enable Banking connection failed: {err}") from err
+            raise UpdateFailed(f"Enable Banking error: {err}") from err
 
     async def async_get_aspsps(
         self, country: str | None = "DE"

@@ -14,7 +14,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from ..const import (
     CONF_CONNECTION_TYPE,
-    CONF_TR_MIGRATED_FROM,
+    CONF_MIGRATED_FROM,
     CONF_TR_PHONE_NUMBER,
     CONF_TR_REFRESH_TOKEN,
     CONF_TR_SESSION_TOKEN,
@@ -44,9 +44,9 @@ async def async_migrate_legacy_integrations(hass: HomeAssistant) -> int:
         e.unique_id for e in hass.config_entries.async_entries(DOMAIN) if e.unique_id
     }
     existing_legacy_ids = {
-        str(e.data.get(CONF_TR_MIGRATED_FROM) or "")
+        str(e.data.get(CONF_MIGRATED_FROM) or "")
         for e in hass.config_entries.async_entries(DOMAIN)
-        if e.data.get(CONF_TR_MIGRATED_FROM)
+        if e.data.get(CONF_MIGRATED_FROM)
     }
 
     migrated = 0
@@ -95,7 +95,7 @@ async def async_migrate_legacy_integrations(hass: HomeAssistant) -> int:
                 for k, v in old.data.items()
                 if not str(k).startswith("REDACTED_SECRET_")
             }
-            new_data[CONF_TR_MIGRATED_FROM] = old.entry_id
+            new_data[CONF_MIGRATED_FROM] = old.entry_id
             uid = old.unique_id or f"{leg_domain}_{old.entry_id}"
             title = old.title or leg_domain
 

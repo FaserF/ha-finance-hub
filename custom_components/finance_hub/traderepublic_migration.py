@@ -15,10 +15,10 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import (
     CONF_CONNECTION_TYPE,
+    CONF_MIGRATED_FROM,
     CONF_PIN,
     CONF_SCAN_INTERVAL,
     CONF_TR_INTEREST_RATE,
-    CONF_TR_MIGRATED_FROM,
     CONF_TR_PHONE_NUMBER,
     CONF_TR_REFRESH_TOKEN,
     CONF_TR_SESSION_TOKEN,
@@ -128,7 +128,7 @@ async def async_migrate_legacy_traderepublic(hass: HomeAssistant) -> int:
                     tr_entry.data.get(CONF_TR_INTEREST_RATE, DEFAULT_TR_INTEREST_RATE),
                 )
             ),
-            CONF_TR_MIGRATED_FROM: tr_entry.entry_id,
+            CONF_MIGRATED_FROM: tr_entry.entry_id,
         }
 
         await hass.config_entries.flow.async_init(
