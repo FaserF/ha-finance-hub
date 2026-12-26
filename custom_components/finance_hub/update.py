@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from faserf_ha_templates.self_update_base import async_setup_self_update
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+
+from .self_update_base import async_setup_self_update
 
 
 async def async_setup_entry(
