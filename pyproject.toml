@@ -1,6 +1,6 @@
 [project]
 name = "ha-finance-hub"
-version = "2.2.5"
+version = "2.2.6"
 description = "Unified Home Assistant Finance & Banking Hub integration."
 authors = [
     {name = "FaserF", email = "github@fabiseitz.de"}
