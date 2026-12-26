@@ -1,3 +1,9 @@
-import { defineHaPwaConfig } from "@faserf/toolchain/vite/ha-panel";
+import { defineHaPanelConfig } from "@faserf/toolchain/vite/ha-panel";
 
-export default defineHaPwaConfig({ domain: "finance_hub" });
+export default defineHaPanelConfig({
+  domain: "finance_hub",
+  kind: "panel",
+  entry: "pwa/src/main.ts",
+  outDir: "../custom_components/finance_hub/static/pwa",
+  fileName: "finance-hub-pwa.js",
+});
