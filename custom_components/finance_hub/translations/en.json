@@ -6,12 +6,18 @@
         "description": "{start_banner}\n\nType your **IBAN**, **8-digit BLZ**, or **bank/payment/broker name** (e.g. `DE89 5001 0517...`, `PayPal`, `Klarna`, `ING`, `Trade Republic`, `Trading 212`, `Alpaca`, `Finanzfluss`, `Sparkasse`, `Revolut`) — or pick from the top list.\n- **Auto-Fill:** IBAN & BLZ automatically resolve your bank name, FinTS HTTPS server URL, and login hint.\n\nDocumentation: [Supported Banks & Setup]({docs_url})",
         "data": {
           "bank_selection": "Search IBAN, BLZ, Bank, or Broker"
+        },
+        "data_description": {
+          "bank_selection": "Search IBAN, BLZ, Bank, or Broker"
         }
       },
       "tr_hint": {
         "title": "Trade Republic Connection Method",
         "description": "Choose how to connect **Trade Republic**:\n\n- **Companion Add-on (Default / Recommended):** Persistent 24/7 WebSocket & Chromium session keeper, QR login, survives HA restarts, and handles AWS WAF challenges. *Con:* Extra add-on container (~250 MB RAM).\n- **Direct REST / App Push (Fallback):** No add-on needed, quick setup. *Con:* Trade Republic frequently rejects `tr_refresh` with HTTP 401 after short periods.\n- **PSD2 (Enable Banking):** Official Open Banking OAuth2. *Con:* Cash account balance & transactions only (no depot/positions).",
         "data": {
+          "tr_method": "Connection Method"
+        },
+        "data_description": {
           "tr_method": "Connection Method"
         }
       },
@@ -49,12 +55,28 @@
               "product_id": "FinTS Product ID (leave default)"
             }
           }
+        },
+        "data_description": {
+          "bank_code": "Bank Code / BLZ (8 digits, e.g. 50010517)",
+          "login": "Online Banking Login / Username",
+          "pin": "Online Banking PIN / Password",
+          "server": "FinTS Server URL (HTTPS required)",
+          "customer_id": "Customer ID / Kunden-ID (optional)",
+          "product_id": "FinTS Product ID (leave default)"
         }
       },
       "eb_credentials": {
         "title": "PSD2 / Enable Banking Setup",
         "description": "Supports **PayPal**, **Klarna**, Revolut, N26, C24, Wise, bunq & 2,500+ European institutions via PSD2.\n\n1. Sign up at [Enable Banking Control Panel]({cp_url}), create a **Production** API application with Redirect URL `enablebanking.com`, and download the `APP_ID.pem` key file.\n2. Upload the `.pem` file below — the Application ID is auto-detected from the filename (and existing keys are reused automatically for additional banks).\n\nStep-by-step guide: [Open Banking (PSD2) Setup Guide]({guide_url}).",
         "data": {
+          "reuse_existing_key": "Reuse existing Enable Banking certificate (recommended)",
+          "eb_key_file": "Upload separate Enable Banking Private Key (.pem, optional)",
+          "eb_app_id": "Application ID (auto-filled from filename / existing entry)",
+          "eb_private_key": "Or paste RSA Private Key (PEM) manually",
+          "eb_country": "Country Code (e.g. DE, AT, NL, BE, FR, GB, ES)",
+          "eb_redirect_url": "Redirect URL (leave default unless customized)"
+        },
+        "data_description": {
           "reuse_existing_key": "Reuse existing Enable Banking certificate (recommended)",
           "eb_key_file": "Upload separate Enable Banking Private Key (.pem, optional)",
           "eb_app_id": "Application ID (auto-filled from filename / existing entry)",
@@ -69,12 +91,19 @@
         "data": {
           "eb_aspsp_name": "Bank / Institution",
           "eb_psu_type": "Account Type (Personal / Business)"
+        },
+        "data_description": {
+          "eb_aspsp_name": "Bank / Institution",
+          "eb_psu_type": "Account Type (Personal / Business)"
         }
       },
       "eb_authorize": {
         "title": "Authorize Bank Access ({aspsp})",
         "description": "1. Click **[Open {aspsp} Authorization]({auth_url})** and approve access.\n2. Copy the full redirect callback URL (containing `?code=...`) or the `code` value and paste it below.\n*(Leave empty and submit to generate a fresh link if expired.)*",
         "data": {
+          "auth_code": "Authorization Code or Full Callback URL"
+        },
+        "data_description": {
           "auth_code": "Authorization Code or Full Callback URL"
         }
       },
@@ -83,12 +112,23 @@
         "description": "The online banking credentials for user {login} at bank {bank_code} have expired or failed. Please enter the new PIN.",
         "data": {
           "pin": "New PIN / Password"
+        },
+        "data_description": {
+          "pin": "New PIN / Password"
         }
       },
       "reconfigure": {
         "title": "Reconfigure FinTS Banking",
         "description": "Update your bank credentials or FinTS server URL. Leave PIN empty to keep the current PIN.",
         "data": {
+          "bank_code": "Bank Code (BLZ)",
+          "login": "Login / Username",
+          "pin": "PIN / Online Banking Password (optional)",
+          "server": "FinTS Server URL",
+          "customer_id": "Customer ID (Optional)",
+          "product_id": "FinTS Product ID (Optional)"
+        },
+        "data_description": {
           "bank_code": "Bank Code (BLZ)",
           "login": "Login / Username",
           "pin": "PIN / Online Banking Password (optional)",
@@ -105,12 +145,24 @@
           "pin": "PIN (4-6 digits)",
           "session_token": "Session Token (optional fallback)",
           "refresh_token": "Refresh Token (optional fallback)"
+        },
+        "data_description": {
+          "phone_number": "Phone Number (e.g. +491701234567)",
+          "pin": "PIN (4-6 digits)",
+          "session_token": "Session Token (optional fallback)",
+          "refresh_token": "Refresh Token (optional fallback)"
         }
       },
       "reauth_confirm_tr_native": {
         "title": "Re-authenticate Trade Republic",
         "description": "Your Trade Republic session expired. Approve a fresh **App Push** login with your PIN, or paste a `tr_session` cookie.",
         "data": {
+          "phone_number": "Phone Number",
+          "pin": "PIN (4-6 digits)",
+          "session_token": "Session Token (optional fallback)",
+          "refresh_token": "Refresh Token (optional fallback)"
+        },
+        "data_description": {
           "phone_number": "Phone Number",
           "pin": "PIN (4-6 digits)",
           "session_token": "Session Token (optional fallback)",
@@ -122,6 +174,9 @@
         "description": "📱 **App approval requested!**\n\n1. Open the **Trade Republic app** on your phone.\n2. Tap **Confirm / Approve** on the login prompt.\n3. Click **Submit** below (no code needed).",
         "data": {
           "code": "Verification code (optional — leave blank for App Push)"
+        },
+        "data_description": {
+          "code": "MFA Code"
         }
       },
       "tr_mfa": {
@@ -138,6 +193,10 @@
           "api_key": "API Key",
           "api_secret": "API Secret",
           "environment": "Environment"
+        },
+        "data_description": {
+          "api_key": "API Key",
+          "api_secret": "API Secret"
         }
       },
       "alpaca": {
@@ -171,6 +230,9 @@
           "privacy_accepted": "I understand and accept this data processing",
           "sentinel_issues_opt_in": "Optional: Share redacted error & diagnostic reports via HA Sentinel",
           "sentinel_analytics_opt_in": "Optional: Share anonymous usage counters via HA Sentinel"
+        },
+        "data_description": {
+          "sentinel_issues_opt_in": "Enable sentinel issues opt-in"
         }
       }
     },

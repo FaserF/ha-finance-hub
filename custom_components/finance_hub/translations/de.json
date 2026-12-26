@@ -6,12 +6,18 @@
         "description": "{start_banner}\n\nGib deine **IBAN**, **8-stellige BLZ** oder einen **Bank-/Zahlungsdienst-/Broker-Namen** ein (z. B. `DE89 5001 0517...`, `PayPal`, `Klarna`, `ING`, `Trade Republic`, `Trading 212`, `Alpaca`, `Finanzfluss`, `Sparkasse`, `Revolut`) — oder wähle oben direkt aus.\n- **Auto-Fill:** IBAN & BLZ füllen Bankname, FinTS-HTTPS-Server-URL und Anmelde-Tipp automatisch aus.\n\nDokumentation: [Unterstützte Banken & Einrichtung]({docs_url})",
         "data": {
           "bank_selection": "IBAN, BLZ, Bank oder Broker suchen"
+        },
+        "data_description": {
+          "bank_selection": "IBAN, BLZ, Bank oder Broker suchen"
         }
       },
       "tr_hint": {
         "title": "Trade Republic Verbindungsmethode",
         "description": "Wähle, wie **Trade Republic** verbunden werden soll:\n\n- **Companion Add-on (Standard / Empfohlen):** Dauerhafter 24/7-WebSocket & Chromium Session Keeper, QR-Code-Login, überlebt HA-Neustarts und löst AWS-WAF-Checks. *Nachteil:* Zusätzlicher Add-on-Container (~250 MB RAM).\n- **Direkte REST-/App-Push-API (Fallback):** Kein Add-on nötig, schneller Einstieg. *Nachteil:* Trade Republic lehnt `tr_refresh` oft kurzzeitig mit HTTP 401 ab (regelmäßiges Nach-Anmelden nötig).\n- **PSD2 (Enable Banking):** Offizielles Open Banking. *Nachteil:* Nur Verrechnungskonto & Umsätze, kein Depot/Positionen.",
         "data": {
+          "tr_method": "Verbindungsmethode"
+        },
+        "data_description": {
           "tr_method": "Verbindungsmethode"
         }
       },
@@ -49,6 +55,14 @@
               "product_id": "FinTS Produkt-ID (Standard belassen)"
             }
           }
+        },
+        "data_description": {
+          "bank_code": "Bank-Code / BLZ (8 Ziffern, z. B. 50010517)",
+          "login": "Online-Banking-Anmeldung / Benutzername",
+          "pin": "Online-Banking-PIN / Passwort",
+          "server": "FinTS-Server-URL (HTTPS erforderlich)",
+          "customer_id": "Kunden-ID (optional)",
+          "product_id": "FinTS-Produkts-ID (Standard belassen)"
         }
       },
       "eb_credentials": {
@@ -61,6 +75,14 @@
           "eb_private_key": "Oder RSA Private Key (PEM) manuell einfügen",
           "eb_country": "Ländercode (z. B. DE, AT, NL, BE, FR, GB, ES)",
           "eb_redirect_url": "Redirect-URL (Standard beibehalten sofern nicht angepasst)"
+        },
+        "data_description": {
+          "reuse_existing_key": "Bestehende Enable-Banking-Zertifikat wiederverwenden (empfohlen)",
+          "eb_key_file": "Separates Enable-Banking-Privatschlüssel (.pem, optional) hochladen",
+          "eb_app_id": "Anwendungs-ID (aus Dateinamen / bestehender Eintrag automatisch)",
+          "eb_private_key": "Oder RSA-Privatschlüssel (PEM) manuell einfügen",
+          "eb_country": "Ländercode (z. B. DE, AT, NL, BE, FR, GB, ES)",
+          "eb_redirect_url": "Redirect-URL (Standard beibehalten sofern nicht individuell angepasst)"
         }
       },
       "eb_select_bank": {
@@ -69,6 +91,10 @@
         "data": {
           "eb_aspsp_name": "Bank / Institut",
           "eb_psu_type": "Kontotyp (Privat / Geschäft)"
+        },
+        "data_description": {
+          "eb_aspsp_name": "Bank / Institution",
+          "eb_psu_type": "Kontonart (Privat / Geschäft)"
         }
       },
       "eb_authorize": {
@@ -76,12 +102,18 @@
         "description": "1. Auf **[Zugriff für {aspsp} freigeben]({auth_url})** klicken und bestätigen.\n2. Die vollständige Weiterleitungs-URL (mit `?code=...`) oder den `code`-Wert kopieren und unten einfügen.\n*(Leer absenden, um bei Ablauf einen neuen Link zu erzeugen.)*",
         "data": {
           "auth_code": "Autorisierungscode oder vollständige Callback-URL"
+        },
+        "data_description": {
+          "auth_code": "Autorisierungs-Code oder vollständiger Callback-URL"
         }
       },
       "reauth_confirm": {
         "title": "FinTS-Zugangsdaten erneuern",
         "description": "Die Zugangsdaten für Benutzer {login} bei der Bank {bank_code} sind abgelaufen oder ungültig. Bitte geben Sie Ihre neue PIN ein.",
         "data": {
+          "pin": "Neue PIN / Passwort"
+        },
+        "data_description": {
           "pin": "Neue PIN / Passwort"
         }
       },
@@ -95,6 +127,14 @@
           "server": "FinTS-Server-URL (HTTPS)",
           "customer_id": "Kundennummer (optional)",
           "product_id": "FinTS Produkt-ID (optional)"
+        },
+        "data_description": {
+          "bank_code": "Bank-Code (BLZ)",
+          "login": "Login / Benutzername",
+          "pin": "PIN / Online-Banking-Passwort (optional)",
+          "server": "FinTS-Server-URL",
+          "customer_id": "Kunden-ID (Optional)",
+          "product_id": "FinTS-Produkts-ID (Optional)"
         }
       },
       "tr_native": {
@@ -105,6 +145,12 @@
           "pin": "PIN (4-6 Ziffern)",
           "session_token": "Session Token (optionaler Fallback)",
           "refresh_token": "Refresh Token (optionaler Fallback)"
+        },
+        "data_description": {
+          "phone_number": "Telefonnummer (z. B. +491701234567)",
+          "pin": "PIN (4-6 Ziffern)",
+          "session_token": "Sitzungstoken (optionaler Fallback)",
+          "refresh_token": "Refresh-Token (optionaler Fallback)"
         }
       },
       "reauth_confirm_tr_native": {
@@ -115,6 +161,12 @@
           "pin": "PIN (4-6 Ziffern)",
           "session_token": "Session Token (optionaler Fallback)",
           "refresh_token": "Refresh Token (optionaler Fallback)"
+        },
+        "data_description": {
+          "phone_number": "Telefonnummer",
+          "pin": "PIN (4-6 Ziffern)",
+          "session_token": "Sitzungstoken (optionaler Fallback)",
+          "refresh_token": "Refresh-Token (optionaler Fallback)"
         }
       },
       "tr_mfa_push": {
@@ -122,6 +174,9 @@
         "description": "📱 **App-Freigabe angefordert!**\n\n1. Öffne die **Trade Republic App** auf deinem Smartphone.\n2. Tippe auf **Bestätigen / Freigeben**.\n3. Klicke unten auf **Absenden** (kein Code nötig).",
         "data": {
           "code": "Bestätigungscode (optional — bei App-Push leer lassen)"
+        },
+        "data_description": {
+          "code": "MFA-Code"
         }
       },
       "tr_mfa": {
@@ -138,6 +193,10 @@
           "api_key": "API-Key",
           "api_secret": "API-Secret",
           "environment": "Umgebung"
+        },
+        "data_description": {
+          "api_key": "API-Schlüssel",
+          "api_secret": "API-Geheimschlüssel"
         }
       },
       "alpaca": {
@@ -171,6 +230,9 @@
           "privacy_accepted": "Ich habe die Datenverarbeitung verstanden und akzeptiere sie",
           "sentinel_issues_opt_in": "Optional: Geschwärzte Fehler- & Diagnoseberichte über HA Sentinel teilen",
           "sentinel_analytics_opt_in": "Optional: Anonyme Nutzungszähler über HA Sentinel teilen"
+        },
+        "data_description": {
+          "sentinel_issues_opt_in": "Sentinel-Probleme aktivieren"
         }
       }
     },
