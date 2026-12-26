@@ -31,5 +31,5 @@
     "faserf-ha-templates@https://github.com/FaserF/repo-template/releases/download/v10.2.0/faserf_ha_templates-10.2.0-py3-none-any.whl",
     "faserf-update-core@https://github.com/FaserF/repo-template/releases/download/v10.2.0/faserf_update_core-10.2.0-py3-none-any.whl"
   ],
-  "version": "2.2.7"
+  "version": "2.2.8-dev0"
 }
