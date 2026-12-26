@@ -139,7 +139,20 @@ def sanitize_account_name(
     return cleaned
 
 
-ISSUE_KEYS_TO_REDACT = frozenset({"phone", "account", "iban", "username", "email"})
+ISSUE_KEYS_TO_REDACT = frozenset(
+    {
+        "phone",
+        "account",
+        "iban",
+        "username",
+        "email",
+        "owner_name",
+        "applicant_name",
+        "token",
+        "secret",
+        "password",
+    }
+)
 
 
 def mask_sensitive_data(
@@ -384,7 +397,12 @@ def get_account_device_info(
     via_device_id: str | None = None,
 ) -> ChildDeviceInfo | DeviceInfo:
     """Return DeviceInfo or ChildDeviceInfo for a specific bank account."""
-    masked = mask_iban(iban)
+    bank_label = (
+        sanitize_connection_title(str(getattr(entry, "title", "") or ""))
+        if entry is not None
+        else ""
+    )
+    clean_name = sanitize_account_name("", bank_name=bank_label, iban=iban)
     if via_device_id is not None:
         return ChildDeviceInfo(
             identifiers={
@@ -393,11 +411,10 @@ def get_account_device_info(
                     f"{(entry.entry_id if entry is not None else bank_code or 'hub')}_{iban}",
                 )
             },
-            name=masked,
+            name=clean_name,
             parent_device_id=via_device_id,
         )
     manufacturer = bic or f"BLZ {bank_code}" if bank_code else "FinTS Banking"
-    bank_label = str(getattr(entry, "title", "") or "") if entry is not None else ""
     return DeviceInfo(
         identifiers={
             (
@@ -405,7 +422,7 @@ def get_account_device_info(
                 f"{(entry.entry_id if entry is not None else bank_code or 'hub')}_{iban}",
             )
         },
-        name=masked,
+        name=clean_name,
         manufacturer=manufacturer,
         model="Bank Account",
         configuration_url=build_finance_hub_url(tab="banking", bank=bank_label or None),

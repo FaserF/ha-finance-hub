@@ -44,6 +44,8 @@ from .helpers import (
     get_bank_device_id,
     get_bank_device_info,
     mask_iban,
+    sanitize_account_name,
+    sanitize_connection_title,
 )
 
 
@@ -221,6 +223,9 @@ class FinTSAccountBalanceSensor(
     _attr_device_class = SensorDeviceClass.MONETARY
     _attr_state_class = SensorStateClass.TOTAL
     _attr_icon = "mdi:cash-multiple"
+    _unrecorded_attributes = frozenset(
+        {ATTR_OWNER_NAME, ATTR_IBAN, ATTR_ACCOUNT, ATTR_ACCOUNT_NUMBER}
+    )
 
     def __init__(
         self,
@@ -241,7 +246,8 @@ class FinTSAccountBalanceSensor(
             else {}
         )
         iban = account.get("iban", account_key)
-        masked = mask_iban(iban)
+        bank_title = sanitize_connection_title(str(getattr(entry, "title", "") or ""))
+        masked = sanitize_account_name("", bank_name=bank_title, iban=iban)
         via_id = (
             get_bank_device_id(coordinator.hass, entry, version)
             if coordinator.hass is not None
@@ -324,7 +330,6 @@ class FinTSAccountBalanceSensor(
             ATTR_SUBACCOUNT: acc.get("subaccount"),
             ATTR_BANK_CODE: acc.get("blz"),
             ATTR_PRODUCT_NAME: acc.get("product_name"),
-            ATTR_OWNER_NAME: acc.get("owner_name"),
             ATTR_CURRENCY: acc.get("currency"),
             ATTR_BALANCE_DATE: acc.get("balance_date"),
             ATTR_STATUS: acc.get("status"),
@@ -369,7 +374,7 @@ class FinTSHoldingsAccountSensor(
             self._attr_name = custom_name
         else:
             prod = account.get("product_name") or "Depot"
-            self._attr_name = f"{prod} {mask_iban(acc_num)}"
+            self._attr_name = sanitize_account_name(prod, category="depot", iban=acc_num)
 
         via_id = (
             get_bank_device_id(coordinator.hass, entry, version)
@@ -425,7 +430,6 @@ class FinTSHoldingsAccountSensor(
             ATTR_ACCOUNT: mask_iban(depot.get("account_number") or self.depot_key),
             ATTR_ACCOUNT_TYPE: "holdings",
             ATTR_BANK: bank_name,
-            ATTR_OWNER_NAME: depot.get("owner_name"),
             ATTR_PRODUCT_NAME: depot.get("product_name"),
             ATTR_HOLDINGS_COUNT: len(holdings),
             ATTR_HOLDINGS: holdings,

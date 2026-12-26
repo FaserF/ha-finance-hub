@@ -336,7 +336,7 @@ class TradeRepublicFlowMixin:
         if refresh_token:
             data_out[CONF_TR_REFRESH_TOKEN] = refresh_token
         return self.async_create_entry(
-            title=f"Trade Republic ({self._tr_phone})",
+            title="Trade Republic",
             data=data_out,
         )
 

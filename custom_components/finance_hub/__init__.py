@@ -34,6 +34,7 @@ from .const import (
 )
 from .coordinator import FinTSDataUpdateCoordinator
 from .frontend import async_setup_frontend
+from .helpers import sanitize_connection_title
 from .hub_coordinator import (
     HUB_COORDINATOR_KEY,
     HUB_ENTITIES_ADDED_KEY,
@@ -48,6 +49,7 @@ from .marketplace_setup import (
     _iter_marketplace_repos,
     async_ensure_marketplace_repo,
 )
+from .pii_migration import async_sanitize_entry_and_registry
 from .providers import (
     CONNECTION_TYPE_ALPACA,
     CONNECTION_TYPE_FINANZFLUSS,
@@ -138,6 +140,9 @@ def _async_cleanup_legacy_entities_and_devices(
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up FinTS / PSD2 Banking or standalone Wealth & Portfolio Hub."""
     domain_data = hass.data.setdefault(DOMAIN, {})
+    _ctype = str(entry.data.get(CONF_CONNECTION_TYPE) or "")
+    _clean_title = sanitize_connection_title(entry.title or _ctype or "Finance Hub", _ctype)
+    await async_sanitize_entry_and_registry(hass, entry, _clean_title)
     if HUB_COORDINATOR_KEY not in domain_data:
         domain_data[HUB_COORDINATOR_KEY] = FinTSPortfolioHubCoordinator(hass)
     hub_coord: FinTSPortfolioHubCoordinator = domain_data[HUB_COORDINATOR_KEY]
@@ -219,11 +224,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         domain_data[entry.entry_id] = alp_coord
     elif ctype == CONNECTION_TYPE_FINANZFLUSS:
         if "finanzfluss" not in (entry.title or "").lower():
-            email = str(entry.data.get("email") or entry.title or "")
-            if email:
-                hass.config_entries.async_update_entry(
-                    entry, title=f"Finanzfluss ({email})"
-                )
+            hass.config_entries.async_update_entry(entry, title="Finanzfluss")
         ff_coord = FinanzflussCoordinator(hass, entry)
         await ff_coord.async_load_cache()
         entry.async_create_background_task(

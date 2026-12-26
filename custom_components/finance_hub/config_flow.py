@@ -53,7 +53,7 @@ from .fints_banks import (
     extract_blz_from_iban,
     get_bank_login_hint,
 )
-from .helpers import mask_login
+from .helpers import mask_login, sanitize_connection_title
 from .options_flow import FinTSOptionsFlowHandler  # noqa: F401
 from .providers import (
     CONNECTION_TYPE_ALPACA,
@@ -298,7 +298,7 @@ class FinTSConfigFlow(
                 else:
                     label = self._fints_preset_name or f"FinTS {bank_code}"
                     return await self.async_finish_with_privacy(
-                        title=f"{label} ({mask_login(login)})",
+                        title=sanitize_connection_title(label),
                         data={
                             CONF_CONNECTION_TYPE: CONNECTION_TYPE_FINTS,
                             CONF_BANK_CODE: bank_code,
@@ -354,7 +354,7 @@ class FinTSConfigFlow(
             await self.async_set_unique_id(f"tr_{phone}")
             self._abort_if_unique_id_configured()
             return await self.async_finish_with_privacy(
-                title=f"Trade Republic ({phone})",
+                title="Trade Republic",
                 data=dict(import_data),
             )
         entry_data = parse_fints_import_fields(import_data)
@@ -404,7 +404,7 @@ class FinTSConfigFlow(
             )
 
         return await self.async_finish_with_privacy(
-            title=f"FinTS {bank_code} ({mask_login(login)})",
+            title=sanitize_connection_title(f"FinTS {bank_code}"),
             data=entry_data,
             inline_accepted=True,
         )

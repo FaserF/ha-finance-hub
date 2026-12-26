@@ -36,6 +36,7 @@ from .enable_banking_helpers import (
     build_aspsp_select_schema,
     build_eb_credentials_schema,
 )
+from .helpers import sanitize_connection_title
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -423,7 +424,7 @@ class EnableBankingFlowMixin(config_entries.ConfigFlow if TYPE_CHECKING else obj
                 await self.async_set_unique_id(uid)
                 self._abort_if_unique_id_configured()
                 return self.async_create_entry(
-                    title=f"{data[CONF_EB_ASPSP_NAME]} (PSD2)",
+                    title=sanitize_connection_title(str(data[CONF_EB_ASPSP_NAME])),
                     data=data,
                 )
 

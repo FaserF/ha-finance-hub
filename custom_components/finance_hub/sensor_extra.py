@@ -64,6 +64,7 @@ class FinTSLastTransactionSensor(
 
     _attr_device_class = SensorDeviceClass.MONETARY
     _attr_icon = "mdi:swap-horizontal"
+    _unrecorded_attributes = frozenset({ATTR_APPLICANT_NAME, ATTR_PURPOSE, ATTR_IBAN})
 
     def __init__(
         self,
@@ -155,7 +156,6 @@ class FinTSLastTransactionSensor(
             ATTR_IBAN: mask_iban(self._account_data.get("iban", self.account_key)),
             ATTR_DATE: tx.get("date") or "None",
             ATTR_PURPOSE: tx.get("purpose") or "None",
-            ATTR_APPLICANT_NAME: tx.get("applicant_name") or "None",
         }
 
 

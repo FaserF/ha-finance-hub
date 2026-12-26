@@ -28,6 +28,9 @@ async def async_get_config_entry_diagnostics(
 
     return {
         "integration_version": get_integration_version(hass),
+        "entry_title": mask_sensitive_data(
+            {"title": entry.title}, extra_sensitive_keys=ISSUE_KEYS_TO_REDACT | {"title"}
+        )["title"],
         "entry_data": mask_sensitive_data(
             dict(entry.data), extra_sensitive_keys=ISSUE_KEYS_TO_REDACT
         ),
