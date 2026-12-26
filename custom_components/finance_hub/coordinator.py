@@ -263,7 +263,9 @@ class FinTSDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         try:
             new_data = await self.client.async_fetch_all_data()
         except ConfigEntryAuthFailed:
-            self._create_auth_repair_issue()
+            # HA Core raises config_entry_reauth_finance_hub automatically for ConfigEntryAuthFailed;
+            # delete any stale custom auth_renewal_required issue to avoid duplicate repairs.
+            self._clear_auth_repair_issue()
             raise
         except UpdateFailed as err:
             if (

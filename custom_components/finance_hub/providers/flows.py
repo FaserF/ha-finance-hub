@@ -82,6 +82,9 @@ class ProvidersFlowMixin:
                     "poll_interval": 60,
                 }
                 if self._reauth_entry is not None:
+                    from ..config_flow_fints import clear_auth_repair_issues
+
+                    clear_auth_repair_issues(self.hass, self._reauth_entry.entry_id)
                     self.hass.config_entries.async_update_entry(
                         self._reauth_entry, data={**self._reauth_entry.data, **data_out}
                     )
@@ -147,6 +150,9 @@ class ProvidersFlowMixin:
                     "update_interval": 60,
                 }
                 if self._reauth_entry is not None:
+                    from ..config_flow_fints import clear_auth_repair_issues
+
+                    clear_auth_repair_issues(self.hass, self._reauth_entry.entry_id)
                     self.hass.config_entries.async_update_entry(
                         self._reauth_entry, data={**self._reauth_entry.data, **data_out}
                     )
@@ -213,6 +219,9 @@ class ProvidersFlowMixin:
                     "scan_interval": 86400,
                 }
                 if self._reauth_entry is not None:
+                    from ..config_flow_fints import clear_auth_repair_issues
+
+                    clear_auth_repair_issues(self.hass, self._reauth_entry.entry_id)
                     self.hass.config_entries.async_update_entry(
                         self._reauth_entry, data={**self._reauth_entry.data, **data_out}
                     )
@@ -294,6 +303,9 @@ class ProvidersFlowMixin:
                         "use_ssl": use_ssl,
                     }
                     if self._reauth_entry is not None:
+                        from ..config_flow_fints import clear_auth_repair_issues
+
+                        clear_auth_repair_issues(self.hass, self._reauth_entry.entry_id)
                         self.hass.config_entries.async_update_entry(
                             self._reauth_entry,
                             data={**self._reauth_entry.data, **data_out},

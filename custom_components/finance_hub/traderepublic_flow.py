@@ -315,6 +315,9 @@ class TradeRepublicFlowMixin:
                         CONF_TR_DEVICE_ID: device_id,
                     }
                 )
+            from .config_flow_fints import clear_auth_repair_issues
+
+            clear_auth_repair_issues(self.hass, self._reauth_entry.entry_id)
             await self.hass.config_entries.async_reload(self._reauth_entry.entry_id)
             return self.async_abort(reason="reauth_successful")
 

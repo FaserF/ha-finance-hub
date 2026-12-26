@@ -404,6 +404,13 @@ class EnableBankingFlowMixin(config_entries.ConfigFlow if TYPE_CHECKING else obj
                     CONF_EB_VALID_UNTIL: client.valid_until,
                 }
                 if self._reauth_entry is not None:
+                    from .config_flow_fints import clear_auth_repair_issues
+
+                    clear_auth_repair_issues(
+                        self.hass,
+                        self._reauth_entry.entry_id,
+                        include_psd2_expiring=True,
+                    )
                     self.hass.config_entries.async_update_entry(
                         self._reauth_entry, data=data
                     )

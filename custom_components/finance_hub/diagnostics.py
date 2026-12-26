@@ -22,6 +22,10 @@ async def async_get_config_entry_diagnostics(
 
     coordinator_data = coordinator.data if coordinator else None
 
+    last_update = getattr(coordinator, "last_update", None) or getattr(
+        coordinator, "_last_success", None
+    )
+
     return {
         "integration_version": get_integration_version(hass),
         "entry_data": mask_sensitive_data(
@@ -36,8 +40,8 @@ async def async_get_config_entry_diagnostics(
         if coordinator_data
         else None,
         "last_update": (
-            coordinator.last_update.isoformat()
-            if coordinator and coordinator.last_update
+            last_update.isoformat()
+            if last_update is not None and hasattr(last_update, "isoformat")
             else None
         ),
         "last_update_success": coordinator.last_update_success

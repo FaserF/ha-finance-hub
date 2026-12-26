@@ -74,6 +74,7 @@ class TradeRepublicWSKeeper:
         self._unsub_stop: Callable[[], None] | None = None
         self._rotate_lock = asyncio.Lock()
         self._auth_rejected_flag: bool = False
+        self._reauth_triggered: bool = False
         self._auth_reset_event: asyncio.Event = asyncio.Event()
         self._auth_reset_event.set()
         self.last_ok: bool = False
@@ -121,6 +122,21 @@ class TradeRepublicWSKeeper:
     def clear_auth_rejected(self) -> None:
         """Reset auth circuit breaker after successful re-authentication."""
         self._auth_rejected = False
+        self._reauth_triggered = False
+
+    def _notify_reauth_once(self) -> None:
+        """Trigger native HA reauth once and clear stale custom repair issues."""
+        if self._reauth_triggered or self._entry is None:
+            return
+        self._reauth_triggered = True
+        from homeassistant.helpers import issue_registry as ir
+
+        with contextlib.suppress(Exception):
+            ir.async_delete_issue(
+                self._hass, DOMAIN, f"auth_renewal_required_{self._entry.entry_id}"
+            )
+        if hasattr(self._entry, "async_start_reauth"):
+            self._entry.async_start_reauth(self._hass)
 
     def update_tokens(
         self,
@@ -362,10 +378,30 @@ class TradeRepublicWSKeeper:
             except Exception as err:  # noqa: BLE001
                 self.ws_connected = False
                 if getattr(err, "status", None) == 401:
-                    self._auth_rejected = True
-                    _LOGGER.warning(
-                        "Trade Republic WS keepalive rejected (HTTP 401); pausing reconnect until re-authenticated."
-                    )
+                    if self._refresh_token or self._addon_url:
+                        try:
+                            if await self.async_rotate_now(force=True):
+                                backoff = 5.0
+                                continue
+                        except CannotConnectError as rot_conn_err:
+                            _LOGGER.debug(
+                                "TR WS keepalive 401 refresh transiently failed: %s",
+                                rot_conn_err,
+                            )
+                            await asyncio.sleep(backoff + random.uniform(0.5, 3.5))
+                            backoff = min(backoff * 2, 120.0)
+                            continue
+                        except InvalidAuthError as rot_auth_err:
+                            _LOGGER.debug(
+                                "TR WS keepalive 401 refresh rejected: %s",
+                                rot_auth_err,
+                            )
+                    if not self._auth_rejected:
+                        self._auth_rejected = True
+                        _LOGGER.warning(
+                            "Trade Republic WS keepalive rejected (HTTP 401); pausing reconnect until re-authenticated. Open Settings → Devices & Services → Finance & Banking Hub to re-authenticate."
+                        )
+                        self._notify_reauth_once()
                     continue
                 _LOGGER.debug("Trade Republic WS keepalive reconnecting: %s", err)
             else:
@@ -401,9 +437,10 @@ class TradeRepublicWSKeeper:
                 if not self._auth_rejected:
                     self._auth_rejected = True
                     _LOGGER.warning(
-                        "Trade Republic session refresh rejected (%s); pausing background refresh until re-authenticated.",
+                        "Trade Republic session refresh rejected (%s); pausing background refresh until re-authenticated. Open Settings → Devices & Services → Finance & Banking Hub to re-authenticate.",
                         err,
                     )
+                    self._notify_reauth_once()
                 return
             except CannotConnectError as err:
                 self.last_ok = False

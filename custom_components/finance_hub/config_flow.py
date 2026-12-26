@@ -21,9 +21,11 @@ from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from .client import FinTSClient
 from .config_flow_fints import (
+    FinTSReconfigureFlowMixin,
     build_bank_selection_schema,
     build_fints_setup_schema,
     build_user_bank_catalog,
+    clear_auth_repair_issues,
     parse_fints_import_fields,
 )
 from .const import (
@@ -74,6 +76,7 @@ _LOGGER = logging.getLogger(__name__)
 
 
 class FinTSConfigFlow(
+    FinTSReconfigureFlowMixin,
     ProvidersFlowMixin,
     TradeRepublicFlowMixin,
     EnableBankingFlowMixin,
@@ -413,6 +416,8 @@ class FinTSConfigFlow(
         self._reauth_entry = self.hass.config_entries.async_get_entry(
             self.context["entry_id"]
         )
+        if self._reauth_entry is not None:
+            clear_auth_repair_issues(self.hass, self._reauth_entry.entry_id)
         if (
             self._reauth_entry is not None
             and self._reauth_entry.data.get(CONF_CONNECTION_TYPE)
@@ -441,22 +446,15 @@ class FinTSConfigFlow(
         """Confirm reauthentication with updated PIN."""
         errors: dict[str, str] = {}
         assert self._reauth_entry is not None
-
         if user_input is not None:
             new_pin = str(user_input[CONF_PIN]).strip()
-            data = dict(self._reauth_entry.data)
-            data[CONF_PIN] = new_pin
-
+            data = {**self._reauth_entry.data, CONF_PIN: new_pin}
             client = FinTSClient(
-                hass=self.hass,
-                bank_code=data[CONF_BANK_CODE],
-                login=data[CONF_LOGIN],
-                pin=new_pin,
-                server=data[CONF_SERVER],
+                hass=self.hass, bank_code=data[CONF_BANK_CODE], login=data[CONF_LOGIN],
+                pin=new_pin, server=data[CONF_SERVER],
                 customer_id=data.get(CONF_CUSTOMER_ID),
                 product_id=data.get(CONF_PRODUCT_ID, DEFAULT_PRODUCT_ID),
             )
-
             try:
                 await client.async_connect_and_test()
             except ConfigEntryAuthFailed:
@@ -467,23 +465,13 @@ class FinTSConfigFlow(
                 _LOGGER.exception("Unexpected error during FinTS reauthentication")
                 errors["base"] = "unknown"
             else:
-                self.hass.config_entries.async_update_entry(
-                    self._reauth_entry, data=data
-                )
+                clear_auth_repair_issues(self.hass, self._reauth_entry.entry_id)
+                self.hass.config_entries.async_update_entry(self._reauth_entry, data=data)
                 await self.hass.config_entries.async_reload(self._reauth_entry.entry_id)
                 return self.async_abort(reason="reauth_successful")
-
-        schema = vol.Schema(
-            {
-                vol.Required(CONF_PIN): TextSelector(
-                    TextSelectorConfig(type=TextSelectorType.PASSWORD)
-                ),
-            }
-        )
-
         return self.async_show_form(
             step_id="reauth_confirm",
-            data_schema=schema,
+            data_schema=vol.Schema({vol.Required(CONF_PIN): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))}),
             errors=errors,
             description_placeholders={
                 CONF_LOGIN: self._reauth_entry.data.get(CONF_LOGIN, ""),

@@ -53,12 +53,13 @@ def _make_coord(
     coord.store.async_save = AsyncMock()
     coord._try_psd2_fallback = MagicMock(return_value=None)  # type: ignore[method-assign]
     coord._create_tr_reauth_repair_issue = MagicMock()  # type: ignore[method-assign]
+    coord._clear_tr_reauth_repair_issue = MagicMock()  # type: ignore[method-assign]
     return coord
 
 
 @pytest.mark.asyncio
 async def test_tr_coordinator_pauses_retries_after_401_with_cache(caplog) -> None:
-    """Expired token logs WARNING once, marks keeper rejected, and returns stale cache."""
+    """Expired token logs WARNING once, marks keeper rejected, clears stale repair, and returns stale cache."""
     hass = MagicMock()
     keeper = MagicMock()
     keeper.session_token = "expired_jwt"
@@ -88,6 +89,8 @@ async def test_tr_coordinator_pauses_retries_after_401_with_cache(caplog) -> Non
     assert keeper._auth_rejected is True
     assert fake_client.connect.await_count == 1
     entry.async_start_reauth.assert_called_once()
+    coord._create_tr_reauth_repair_issue.assert_not_called()
+    coord._clear_tr_reauth_repair_issue.assert_called_once()
     warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
     assert len(warnings) == 1
 

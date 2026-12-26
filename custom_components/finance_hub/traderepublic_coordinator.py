@@ -337,6 +337,7 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self._has_fetched_live = True
                 self._reauth_notified = False
                 self._failed_token = None
+                self._clear_tr_reauth_repair_issue()
                 addon_data["last_success"] = self._last_success.isoformat()
                 await self.store.async_save(addon_data)
                 return addon_data
@@ -423,6 +424,7 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                             self._has_fetched_live = True
                             self._reauth_notified = False
                             self._failed_token = None
+                            self._clear_tr_reauth_repair_issue()
                             data["last_success"] = self._last_success.isoformat()
                             await self.store.async_save(data)
                             return data
@@ -449,7 +451,8 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self, err: Exception, session_token: str | None
     ) -> dict[str, Any]:
         """Pause retries on expired/rejected TR auth, log once, and fall back or raise."""
-        self._create_tr_reauth_repair_issue()
+        # Clear any stale custom repair issue so HA's native reauth repair is not duplicated.
+        self._clear_tr_reauth_repair_issue()
         self._failed_token = session_token
         already_notified = getattr(self, "_reauth_notified", False)
         if not already_notified:
