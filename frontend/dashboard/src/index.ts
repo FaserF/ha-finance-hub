@@ -1,7 +1,6 @@
 import { css, html, nothing } from "lit";
 import {
   HaDashboardCardBase,
-  fmtCompactCurrency,
   fmtCurrency,
   fmtPercent,
   haUiTokens,
@@ -19,7 +18,9 @@ function isDe(hass?: DashboardHassLike): boolean {
 function fmtMoney(n: number | null, hass?: DashboardHassLike, compact = false): string {
   if (n === null) return "—";
   const locale = resolveLocale(hass);
-  return compact ? fmtCompactCurrency(n, "EUR", { locale }) : fmtCurrency(n, "EUR", { locale, maximumFractionDigits: 0 });
+  return compact
+    ? fmtCurrency(n, "EUR", { locale, notation: "compact", maximumFractionDigits: 1 })
+    : fmtCurrency(n, "EUR", { locale, maximumFractionDigits: 0 });
 }
 
 const cardStyles = [
