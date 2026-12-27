@@ -5,10 +5,15 @@ from __future__ import annotations
 import logging
 
 from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry
-from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, Platform
+from homeassistant.const import (
+    EVENT_HOMEASSISTANT_STARTED,
+    EVENT_HOMEASSISTANT_STOP,
+    Platform,
+)
 from homeassistant.core import Event, HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.helpers.update_coordinator import UpdateFailed
@@ -104,6 +109,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up FinTS / PSD2 Banking or standalone Wealth & Portfolio Hub."""
     domain_data = hass.data.setdefault(DOMAIN, {})
+    ir.async_delete_issue(hass, DOMAIN, f"restart_required_{DOMAIN}")
     _ctype = str(entry.data.get(CONF_CONNECTION_TYPE) or "")
     _clean_title = sanitize_connection_title(
         entry.title or _ctype or "Finance Hub", _ctype
@@ -217,27 +223,53 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     async def _async_refresh_external_brokers(_event_or_now: Event | object) -> None:
+        if hass.is_stopping:
+            return
         await hub_coord.async_recompute()
 
     if hass.is_running:
         entry.async_on_unload(
             async_call_later(hass, 30, _async_refresh_external_brokers)
         )
-    else:
-        fired = False
+    elif "_started_unsub" not in domain_data:
+        started_fired = False
 
         async def _on_started(event: Event) -> None:
-            nonlocal fired
-            fired = True
-            await _async_refresh_external_brokers(event)
+            nonlocal started_fired
+            started_fired = True
+            domain_data.pop("_started_unsub", None)
+            if hass.is_stopping:
+                return
+            task = hass.async_create_task(_async_refresh_external_brokers(event))
+            domain_data["_started_task"] = task
 
-        unsub = hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, _on_started)
+        domain_data["_started_unsub"] = hass.bus.async_listen_once(
+            EVENT_HOMEASSISTANT_STARTED, _on_started
+        )
 
-        def _cleanup_started_listener() -> None:
-            if not fired:
-                unsub()
+        def _on_stop(_event: Event) -> None:
+            domain_data.pop("_stop_unsub", None)
+            unsub_s = domain_data.pop("_started_unsub", None)
+            if callable(unsub_s) and not started_fired:
+                unsub_s()
+            started_task = domain_data.pop("_started_task", None)
+            if started_task is not None and not started_task.done():
+                started_task.cancel()
+            hub_coord.cancel_background_tasks()
 
-        entry.async_on_unload(_cleanup_started_listener)
+        if "_stop_unsub" not in domain_data:
+            domain_data["_stop_unsub"] = hass.bus.async_listen_once(
+                EVENT_HOMEASSISTANT_STOP, _on_stop
+            )
+    elif "_stop_unsub" not in domain_data:
+
+        def _on_stop_only(_event: Event) -> None:
+            domain_data.pop("_stop_unsub", None)
+            hub_coord.cancel_background_tasks()
+
+        domain_data["_stop_unsub"] = hass.bus.async_listen_once(
+            EVENT_HOMEASSISTANT_STOP, _on_stop_only
+        )
 
     entry.async_on_unload(entry.add_update_listener(async_update_listener))
 

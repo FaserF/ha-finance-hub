@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import logging
 import os
@@ -14,7 +15,21 @@ from .const import (
     DEFAULT_TR_ADDON_HOST,
     DEFAULT_TR_ADDON_PORT,
     TR_ADDON_CONTAINER_HOSTS,
+    TR_ADDON_SLUG_BASE,
 )
+
+try:
+    from faserf_ha_templates.addon_discovery import (  # type: ignore[import-not-found]
+        FASERF_STABLE_REPO_HASH,
+        async_find_supervisor_addons,
+        build_addon_candidate_hosts,
+    )
+except ImportError:
+    from .addon_discovery import (
+        FASERF_STABLE_REPO_HASH,
+        async_find_supervisor_addons,
+        build_addon_candidate_hosts,
+    )
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -122,18 +137,40 @@ def build_configured_addon_hosts(
     return hosts
 
 
+def suggest_default_addon_host() -> str:
+    """Return the best static default add-on host (stable Supervisor slug if running under HA OS)."""
+    if os.getenv("SUPERVISOR_TOKEN") or os.getenv("SUPERVISOR") or os.getenv("HASSIO"):
+        return f"{FASERF_STABLE_REPO_HASH}-traderepublic"
+    return DEFAULT_TR_ADDON_HOST
+
+
+async def async_detect_addon_hint(hass: Any | None) -> tuple[str, int, str]:
+    """Auto-detect installed/running TR companion add-on host, port, and state."""
+    port = DEFAULT_TR_ADDON_PORT
+    if hass is not None:
+        sup_addons = await async_find_supervisor_addons(hass, TR_ADDON_SLUG_BASE, port)
+        if sup_addons:
+            best = sup_addons[0]
+            return best.host, port, best.state
+        if os.getenv("SUPERVISOR_TOKEN") or os.getenv("SUPERVISOR") or os.getenv("HASSIO"):
+            return suggest_default_addon_host(), port, "not_installed"
+    return suggest_default_addon_host(), port, "unknown"
+
+
 class TradeRepublicAddonClient:
     """Auto-probing client for the Trade Republic Session Keeper companion add-on."""
 
     def __init__(
         self,
         *,
+        hass: Any | None = None,
         addon_url: str = "",
         addon_host: str = "",
         addon_port: int = DEFAULT_TR_ADDON_PORT,
         addon_token: str = "",
         session: aiohttp.ClientSession | None = None,
     ) -> None:
+        self._hass = hass
         self._addon_url = addon_url.strip().rstrip("/")
         self._addon_host = addon_host.strip()
         self._addon_port = int(addon_port or DEFAULT_TR_ADDON_PORT)
@@ -211,16 +248,19 @@ class TradeRepublicAddonClient:
             if url_port and preferred_port is None:
                 port = url_port
 
-        hosts: list[str] = []
-        for h in (
-            preferred_host,
-            self._addon_host,
-            DEFAULT_TR_ADDON_HOST,
-            *TR_ADDON_CONTAINER_HOSTS,
-        ):
+        extra: list[str] = []
+        for h in (preferred_host, self._addon_host):
             hs = (h or "").strip()
-            if hs and hs not in hosts:
-                hosts.append(hs)
+            if hs and hs not in ("localhost", "127.0.0.1", DEFAULT_TR_ADDON_HOST):
+                extra.append(hs)
+        hosts = build_addon_candidate_hosts(
+            TR_ADDON_SLUG_BASE,
+            extra_hosts=extra,
+            include_loopback=True,
+        )
+        for h in TR_ADDON_CONTAINER_HOSTS:
+            if h not in hosts:
+                hosts.append(h)
 
         ports = [port]
         if DEFAULT_TR_ADDON_PORT not in ports:
@@ -297,12 +337,33 @@ class TradeRepublicAddonClient:
         preferred_host: str = "",
         preferred_port: int | None = None,
     ) -> tuple[str | None, dict[str, Any] | None]:
-        """Find the first reachable companion add-on base URL and return its status payload."""
-        for base in self.get_candidate_urls(
+        """Find the first reachable companion add-on base URL (hassio first, parallel probe)."""
+        sup_urls: list[str] = []
+        if self._hass is not None:
+            sup_addons = await async_find_supervisor_addons(
+                self._hass, TR_ADDON_SLUG_BASE, self._addon_port
+            )
+            port = int(preferred_port or self._addon_port or DEFAULT_TR_ADDON_PORT)
+            for addon in sup_addons:
+                norm = _normalize_host(addon.host)
+                if norm and not _is_forbidden_ip_or_metadata(norm):
+                    self._allowed_hosts.add(norm)
+                if addon.state == "started":
+                    cand = f"http://{addon.host}:{port}"
+                    if cand not in sup_urls:
+                        sup_urls.append(cand)
+
+        base_urls = self.get_candidate_urls(
             preferred_url=preferred_url,
             preferred_host=preferred_host,
             preferred_port=preferred_port,
-        ):
+        )
+        candidates: list[str] = []
+        for u in (*sup_urls, *base_urls):
+            if u and u not in candidates and self._is_allowed_url(u):
+                candidates.append(u)
+
+        async def _probe_one(base: str) -> tuple[str, dict[str, Any] | None]:
             data = await self._get_json(f"{base}/api/health", timeout_seconds=2.5)
             if data is not None and data.get("status") == "online":
                 return base, data
@@ -311,6 +372,14 @@ class TradeRepublicAddonClient:
             )
             if status_data is not None and status_data.get("status") == "online":
                 return base, status_data
+            return base, None
+
+        if not candidates:
+            return None, None
+        results = await asyncio.gather(*(_probe_one(b) for b in candidates))
+        for base, payload in results:
+            if payload is not None:
+                return base, payload
         return None, None
 
     async def async_fetch_session(

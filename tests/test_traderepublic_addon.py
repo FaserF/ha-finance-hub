@@ -97,3 +97,117 @@ async def test_tr_hint_defaults_to_addon() -> None:
     key0 = schema_keys[0]
     default_val = key0.default() if hasattr(key0, "default") else key0
     assert default_val == TR_AUTH_MODE_ADDON or "tr_method" in str(schema_keys[0])
+
+
+def test_addon_candidate_urls_prioritize_local_edge_stable_over_loopback() -> None:
+    """Container hosts for local, edge, and stable precede loopback addresses."""
+    client = TradeRepublicAddonClient(addon_port=8095)
+    urls = client.get_candidate_urls()
+    assert urls.index("http://local-traderepublic:8095") < urls.index(
+        "http://edfe50eb-traderepublic:8095"
+    )
+    assert urls.index("http://edfe50eb-traderepublic:8095") < urls.index(
+        "http://605cee21-traderepublic:8095"
+    )
+    assert urls.index("http://605cee21-traderepublic:8095") < urls.index(
+        "http://127.0.0.1:8095"
+    )
+
+
+@pytest.mark.asyncio
+async def test_keeper_accepts_addon_host_and_port() -> None:
+    """TradeRepublicWSKeeper stores addon_host/addon_port cleanly without AttributeError."""
+    from custom_components.finance_hub.traderepublic_keeper import (
+        TradeRepublicWSKeeper,
+    )
+
+    keeper = TradeRepublicWSKeeper(
+        MagicMock(),
+        "+491234567890",
+        "1234",
+        "",
+        addon_host="605cee21-traderepublic",
+        addon_port=8095,
+    )
+    assert keeper._addon_host == "605cee21-traderepublic"
+    assert keeper._addon_port == 8095
+
+
+@pytest.mark.asyncio
+async def test_tr_addon_flow_resolves_discovered_host_and_pages_links() -> None:
+    """tr_addon flow replaces 127.0.0.1 with the discovered Supervisor host and uses Pages URLs."""
+    from custom_components.finance_hub.traderepublic_flow import TradeRepublicFlowMixin
+
+    class _DummyFlow(TradeRepublicFlowMixin):
+        def __init__(self) -> None:
+            self.hass = MagicMock()
+            self._reauth_entry = None
+            self.shown: dict = {}
+            self.finished: dict = {}
+
+        def async_show_form(self, **kwargs: object) -> dict:  # type: ignore[override]
+            self.shown = dict(kwargs)
+            return self.shown
+
+        async def _async_finish_tr_native(self, session_token: str, refresh_token: str = "", **kwargs: object) -> dict:  # type: ignore[override]
+            self.finished = {"session_token": session_token, "refresh_token": refresh_token, **kwargs}
+            return self.finished
+
+    flow = _DummyFlow()
+    with (
+        patch(
+            "custom_components.finance_hub.traderepublic_flow.async_detect_addon_hint",
+            AsyncMock(return_value=("605cee21-traderepublic", 8095, "not_installed")),
+        ),
+        patch.object(
+            TradeRepublicAddonClient,
+            "async_fetch_session",
+            AsyncMock(return_value=(None, None)),
+        ),
+    ):
+        res = await flow.async_step_tr_addon(None)
+        assert res["description_placeholders"]["addon_docs_url"] == (
+            "https://faserf.github.io/hassio-addons/store/traderepublic/"
+        )
+        assert flow._tr_addon_host == "605cee21-traderepublic"
+
+    with patch.object(
+        TradeRepublicAddonClient,
+        "async_fetch_session",
+        AsyncMock(
+            return_value=(
+                "http://edfe50eb-traderepublic:8095",
+                {
+                    "session_token": "tok",
+                    "refresh_token": "ref",
+                    "is_logged_in": True,
+                    "phone_number": "+491234567890",
+                },
+            )
+        ),
+    ):
+        done = await flow.async_step_tr_addon(
+            {"tr_addon_host": "127.0.0.1", "tr_addon_port": 8095}
+        )
+        assert done["addon_host"] == "edfe50eb-traderepublic"
+        assert done["addon_port"] == 8095
+        assert done["addon_url"] == "http://edfe50eb-traderepublic:8095"
+
+
+def test_translations_have_no_duplicate_data_descriptions() -> None:
+    """No config/options field repeats its label verbatim as data_description."""
+    import json
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent / "custom_components" / "finance_hub"
+    for rel in ("strings.json", "translations/en.json", "translations/de.json"):
+        data = json.loads((root / rel).read_text(encoding="utf-8"))
+        for sec in ("config", "options"):
+            for step_id, obj in data.get(sec, {}).get("step", {}).items():
+                dm = obj.get("data", {})
+                dd = obj.get("data_description", {})
+                for k, v in dm.items():
+                    if k in dd:
+                        assert v.strip().lower() != dd[k].strip().lower(), (
+                            f"{rel}: {sec}.step.{step_id}.{k} duplicates label"
+                        )

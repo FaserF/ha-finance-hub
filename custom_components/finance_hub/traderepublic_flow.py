@@ -35,11 +35,14 @@ from .const import (
     DEFAULT_TR_ADDON_PORT,
     DEFAULT_TR_INTEREST_RATE,
     DEFAULT_TR_SCAN_INTERVAL,
-    DOMAIN,
     TR_AUTH_MODE_ADDON,
     TR_AUTH_MODE_NATIVE,
 )
-from .traderepublic_addon import TradeRepublicAddonClient
+from .traderepublic_addon import (
+    TradeRepublicAddonClient,
+    _extract_host_port,
+    async_detect_addon_hint,
+)
 from .traderepublic_api import (
     CannotConnectError,
     InvalidAuthError,
@@ -51,6 +54,10 @@ from .traderepublic_auth import (
     async_web_login_verify,
     create_tr_http_session,
     generate_device_id,
+)
+from .traderepublic_flow_helpers import (
+    async_apply_tr_reauth_tokens,
+    seed_tr_reauth_attrs,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -133,7 +140,7 @@ class TradeRepublicFlowMixin:
                 }
             ),
             description_placeholders={
-                "compare_url": "https://github.com/FaserF/ha-finance-hub"
+                "compare_url": "https://faserf.github.io/ha-finance-hub/providers/"
             },
         )
 
@@ -142,25 +149,37 @@ class TradeRepublicFlowMixin:
     ) -> config_entries.ConfigFlowResult:
         """Auto-detect or manually connect to the Trade Republic Session Keeper add-on."""
         errors: dict[str, str] = {}
-        host = str(
+        raw_host = str(
             (user_input or {}).get(CONF_TR_ADDON_HOST)
-            or getattr(self, "_tr_addon_host", DEFAULT_TR_ADDON_HOST)
+            or getattr(self, "_tr_addon_host", "")
         ).strip()
-        port = int(
-            (user_input or {}).get(CONF_TR_ADDON_PORT)
-            or getattr(self, "_tr_addon_port", DEFAULT_TR_ADDON_PORT)
-        )
+        addon_state = "unknown"
+        if user_input is None and (not raw_host or raw_host == DEFAULT_TR_ADDON_HOST):
+            hint_host, hint_port, addon_state = await async_detect_addon_hint(self.hass)
+            host = hint_host
+            port = int(getattr(self, "_tr_addon_port", hint_port) or hint_port)
+        else:
+            host = raw_host or DEFAULT_TR_ADDON_HOST
+            port = int(
+                (user_input or {}).get(CONF_TR_ADDON_PORT)
+                or getattr(self, "_tr_addon_port", DEFAULT_TR_ADDON_PORT)
+            )
         self._tr_addon_host = host
         self._tr_addon_port = port
 
         async with TradeRepublicAddonClient(
-            addon_host=host, addon_port=port
+            hass=self.hass, addon_host=host, addon_port=port
         ) as addon_client:
             found_url, data = await addon_client.async_fetch_session(
                 preferred_host=host, preferred_port=port
             )
 
         if found_url:
+            found_host, found_port = _extract_host_port(found_url)
+            host = found_host or host
+            port = found_port or port
+            self._tr_addon_host = host
+            self._tr_addon_port = port
             self._tr_addon_url = found_url
             if data and data.get("session_token") and data.get("is_logged_in", True):
                 self._tr_phone = str(
@@ -193,8 +212,9 @@ class TradeRepublicFlowMixin:
             errors=errors,
             description_placeholders={
                 "addon_url": "https://my.home-assistant.io/redirect/supervisor_addon/?addon=605cee21_traderepublic&repository_url=https://github.com/FaserF/hassio-addons",
-                "addon_docs_url": "https://github.com/FaserF/hassio-addons/blob/master/traderepublic/DOCS.md",
+                "addon_docs_url": "https://faserf.github.io/hassio-addons/store/traderepublic/",
                 "addon_repo_url": "https://github.com/FaserF/hassio-addons/tree/master/traderepublic",
+                "addon_state": addon_state,
             },
         )
 
@@ -209,7 +229,7 @@ class TradeRepublicFlowMixin:
 
         if user_input is not None:
             async with TradeRepublicAddonClient(
-                addon_url=url, addon_host=host, addon_port=port
+                hass=self.hass, addon_url=url, addon_host=host, addon_port=port
             ) as addon_client:
                 found_url, data = await addon_client.async_fetch_session(
                     preferred_url=url
@@ -247,8 +267,7 @@ class TradeRepublicFlowMixin:
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.ConfigFlowResult:
         """Handle reauthentication for native Trade Republic entries."""
-        if self._reauth_entry is not None and not getattr(self, "_tr_phone", ""):
-            self._tr_phone = str(self._reauth_entry.data.get(CONF_TR_PHONE_NUMBER, ""))
+        seed_tr_reauth_attrs(self, self._reauth_entry)
         if user_input is None:
             return await self.async_step_tr_hint()
         return await self.async_step_tr_native(user_input)
@@ -294,38 +313,14 @@ class TradeRepublicFlowMixin:
                 new_data[CONF_PIN] = self._tr_pin
             if refresh_token:
                 new_data[CONF_TR_REFRESH_TOKEN] = refresh_token
-            self.hass.data.setdefault(DOMAIN, {}).setdefault(
-                "_ignore_next_reload", set()
-            ).add(self._reauth_entry.entry_id)
-            self.hass.config_entries.async_update_entry(
-                self._reauth_entry, data=new_data
+            await async_apply_tr_reauth_tokens(
+                self.hass,
+                self._reauth_entry,
+                new_data=new_data,
+                session_token=session_token,
+                refresh_token=refresh_token,
+                device_id=device_id,
             )
-            keeper = self.hass.data.get(DOMAIN, {}).get(
-                f"{self._reauth_entry.entry_id}_tr_keeper"
-            )
-            if keeper is not None:
-                keeper.clear_auth_rejected()
-                keeper.update_tokens(
-                    session_token, refresh_token or None, device_id=device_id
-                )
-                await keeper.async_save_tokens()
-            else:
-                from .mariadb_kv import HubStore
-
-                tok_store = HubStore(
-                    self.hass, 1, f"{DOMAIN}_tr_tokens_{self._reauth_entry.entry_id}"
-                )
-                await tok_store.async_save(
-                    {
-                        CONF_TR_SESSION_TOKEN: session_token,
-                        CONF_TR_REFRESH_TOKEN: refresh_token,
-                        CONF_TR_DEVICE_ID: device_id,
-                    }
-                )
-            from .config_flow_fints import clear_auth_repair_issues
-
-            clear_auth_repair_issues(self.hass, self._reauth_entry.entry_id)
-            await self.hass.config_entries.async_reload(self._reauth_entry.entry_id)
             return self.async_abort(reason="reauth_successful")
 
         await self.async_set_unique_id(f"tr_{self._tr_phone}")

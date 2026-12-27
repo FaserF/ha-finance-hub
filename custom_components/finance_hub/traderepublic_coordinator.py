@@ -213,6 +213,7 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return None
         try:
             async with TradeRepublicAddonClient(
+                hass=self.hass,
                 addon_url=addon_url,
                 addon_host=addon_host,
                 addon_port=addon_port,

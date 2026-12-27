@@ -8,22 +8,22 @@
           "bank_selection": "Search IBAN, BLZ, Bank, or Broker"
         },
         "data_description": {
-          "bank_selection": "Search IBAN, BLZ, Bank, or Broker"
+          "bank_selection": "Enter an IBAN, 8-digit BLZ, or search by bank/broker name to pre-fill settings."
         }
       },
       "tr_hint": {
         "title": "Trade Republic Connection Method",
-        "description": "Choose how to connect **Trade Republic**:\n\n- **Companion Add-on (Default / Recommended):** Persistent 24/7 WebSocket & Chromium session keeper, QR login, survives HA restarts, and handles AWS WAF challenges. *Con:* Extra add-on container (~250 MB RAM).\n- **Direct REST / App Push (Fallback):** No add-on needed, quick setup. *Con:* Trade Republic frequently rejects `tr_refresh` with HTTP 401 after short periods.\n- **PSD2 (Enable Banking):** Official Open Banking OAuth2. *Con:* Cash account balance & transactions only (no depot/positions).",
+        "description": "Choose how to connect **Trade Republic**:\n\n- **Companion Add-on (Recommended):** 24/7 WebSocket & token keeper with QR login, survives restarts and AWS WAF.\n- **Direct REST / Native (Fallback):** App Push 2FA or cookie without add-on (may hit HTTP 401).\n- **PSD2 (Enable Banking):** Cash account balance & transactions only.\n\nComparison & setup guide: [Providers Documentation]({compare_url})",
         "data": {
           "tr_method": "Connection Method"
         },
         "data_description": {
-          "tr_method": "Connection Method"
+          "tr_method": "Select the 24/7 companion add-on (recommended), direct REST fallback, or cash-only PSD2."
         }
       },
       "tr_addon": {
         "title": "Connect Trade Republic Companion Add-on",
-        "description": "The add-on is optional and auto-detected on the Docker network (port `8095`). Install via [My Home Assistant Add-on Store]({addon_url}) · [Documentation & Install Guide]({addon_docs_url}) · [GitHub Repository]({addon_repo_url}).",
+        "description": "The add-on is auto-detected on the Docker network across local, edge, and stable channels (port `8095`). Detected state: `{addon_state}`. Install via [My Home Assistant App Store]({addon_url}) · [Documentation & Install Guide]({addon_docs_url}) · [GitHub Repository]({addon_repo_url}).",
         "data": {
           "tr_addon_host": "Add-on Hostname / IP",
           "tr_addon_port": "Add-on Port (default: 8095)"
@@ -68,12 +68,12 @@
           }
         },
         "data_description": {
-          "bank_code": "Bank Code / BLZ (8 digits, e.g. 50010517)",
-          "login": "Online Banking Login / Username",
-          "pin": "Online Banking PIN / Password",
-          "server": "FinTS Server URL (HTTPS required)",
-          "customer_id": "Customer ID / Kunden-ID (optional)",
-          "product_id": "FinTS Product ID (leave default)"
+          "bank_code": "8-digit German bank routing code (BLZ), pre-filled when detected from your search.",
+          "login": "Your bank's online banking username, alias, or customer login ID.",
+          "pin": "Online banking PIN or password (stored securely in Home Assistant).",
+          "server": "HTTPS endpoint URL for the bank's FinTS 3.0 interface.",
+          "customer_id": "Optional Kunden-ID if it differs from your online banking login.",
+          "product_id": "FinTS product registration ID; leave default unless your bank requires a custom one."
         }
       },
       "eb_credentials": {
@@ -88,12 +88,12 @@
           "eb_redirect_url": "Redirect URL (leave default unless customized)"
         },
         "data_description": {
-          "reuse_existing_key": "Reuse existing Enable Banking certificate (recommended)",
-          "eb_key_file": "Upload separate Enable Banking Private Key (.pem, optional)",
-          "eb_app_id": "Application ID (auto-filled from filename / existing entry)",
-          "eb_private_key": "Or paste RSA Private Key (PEM) manually",
-          "eb_country": "Country Code (e.g. DE, AT, NL, BE, FR, GB, ES)",
-          "eb_redirect_url": "Redirect URL (leave default unless customized)"
+          "reuse_existing_key": "Reuse the RSA certificate already saved from an earlier Enable Banking setup.",
+          "eb_key_file": "Upload your unencrypted APP_ID.pem private key downloaded from the Control Panel.",
+          "eb_app_id": "Enable Banking Application UUID (automatically extracted from the .pem filename).",
+          "eb_private_key": "Manual fallback: paste the full PEM-encoded RSA private key content here.",
+          "eb_country": "Two-letter ISO country code where your bank account is held (e.g. DE, AT, NL).",
+          "eb_redirect_url": "OAuth callback URL configured in Enable Banking; keep default unless changed."
         }
       },
       "eb_select_bank": {
@@ -104,8 +104,8 @@
           "eb_psu_type": "Account Type (Personal / Business)"
         },
         "data_description": {
-          "eb_aspsp_name": "Bank / Institution",
-          "eb_psu_type": "Account Type (Personal / Business)"
+          "eb_aspsp_name": "Institution returned by Enable Banking for the selected country.",
+          "eb_psu_type": "Choose personal or business account access for PSD2 authorization."
         }
       },
       "eb_authorize": {
@@ -115,7 +115,7 @@
           "auth_code": "Authorization Code or Full Callback URL"
         },
         "data_description": {
-          "auth_code": "Authorization Code or Full Callback URL"
+          "auth_code": "Paste the authorization code or full callback URL containing ?code=..."
         }
       },
       "reauth_confirm": {
@@ -125,7 +125,7 @@
           "pin": "New PIN / Password"
         },
         "data_description": {
-          "pin": "New PIN / Password"
+          "pin": "Enter your current online banking PIN or password to restore bank access."
         }
       },
       "reconfigure": {
@@ -140,12 +140,12 @@
           "product_id": "FinTS Product ID (Optional)"
         },
         "data_description": {
-          "bank_code": "Bank Code (BLZ)",
-          "login": "Login / Username",
-          "pin": "PIN / Online Banking Password (optional)",
-          "server": "FinTS Server URL",
-          "customer_id": "Customer ID (Optional)",
-          "product_id": "FinTS Product ID (Optional)"
+          "bank_code": "8-digit German bank routing code (BLZ).",
+          "login": "Online banking login ID or username for this bank account.",
+          "pin": "Enter a new PIN to update it, or leave empty to keep the stored PIN.",
+          "server": "HTTPS URL of the bank's FinTS 3.0 endpoint.",
+          "customer_id": "Optional Kunden-ID if distinct from your login ID.",
+          "product_id": "Optional FinTS product ID override; leave empty or default unless instructed."
         }
       },
       "tr_native": {
@@ -158,10 +158,10 @@
           "refresh_token": "Refresh Token (optional fallback)"
         },
         "data_description": {
-          "phone_number": "Phone Number (e.g. +491701234567)",
-          "pin": "PIN (4-6 digits)",
-          "session_token": "Session Token (optional fallback)",
-          "refresh_token": "Refresh Token (optional fallback)"
+          "phone_number": "Mobile number linked to your Trade Republic account in international format (+49...).",
+          "pin": "4-to-6-digit Trade Republic login PIN (stored securely).",
+          "session_token": "Advanced fallback: paste an existing tr_session JWT cookie instead of PIN login.",
+          "refresh_token": "Optional tr_refresh JWT cookie used for automatic background token rotation."
         }
       },
       "reauth_confirm_tr_native": {
@@ -174,10 +174,10 @@
           "refresh_token": "Refresh Token (optional fallback)"
         },
         "data_description": {
-          "phone_number": "Phone Number",
-          "pin": "PIN (4-6 digits)",
-          "session_token": "Session Token (optional fallback)",
-          "refresh_token": "Refresh Token (optional fallback)"
+          "phone_number": "International mobile number linked to your Trade Republic account.",
+          "pin": "4-to-6-digit Trade Republic PIN to trigger a fresh App Push approval.",
+          "session_token": "Advanced fallback: paste a fresh tr_session JWT cookie.",
+          "refresh_token": "Optional tr_refresh JWT cookie for automatic background rotation."
         }
       },
       "tr_mfa_push": {
@@ -209,8 +209,8 @@
           "environment": "Environment"
         },
         "data_description": {
-          "api_key": "API Key",
-          "api_secret": "API Secret",
+          "api_key": "Public API key generated in your Trading 212 account settings.",
+          "api_secret": "Secret key paired with your Trading 212 API key (stored securely).",
           "environment": "Choose live or demo Trading 212 API environment."
         }
       },

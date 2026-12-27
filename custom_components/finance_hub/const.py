@@ -158,18 +158,25 @@ TR_AUTH_MODE_MANUAL = "manual"
 DEFAULT_TR_AUTH_MODE = TR_AUTH_MODE_ADDON
 DEFAULT_TR_ADDON_HOST = "127.0.0.1"
 DEFAULT_TR_ADDON_PORT = 8095
-TR_ADDON_SLUGS = (
-    "edfe50eb_traderepublic",
-    "605cee21_traderepublic",
-    "local_traderepublic",
-)
-TR_ADDON_CONTAINER_HOSTS = (
-    "edfe50eb-traderepublic",
-    "605cee21-traderepublic",
-    "edfe50eb_traderepublic",
-    "605cee21_traderepublic",
-    "localhost",
-    "127.0.0.1",
+try:
+    from faserf_ha_templates.addon_discovery import (  # type: ignore[import-not-found]
+        build_addon_candidate_hosts as _build_addon_candidate_hosts,
+    )
+    from faserf_ha_templates.addon_discovery import (  # type: ignore[import-not-found]
+        build_addon_slugs as _build_addon_slugs,
+    )
+except ImportError:
+    from .addon_discovery import (
+        build_addon_candidate_hosts as _build_addon_candidate_hosts,
+    )
+    from .addon_discovery import (
+        build_addon_slugs as _build_addon_slugs,
+    )
+
+TR_ADDON_SLUG_BASE = "traderepublic"
+TR_ADDON_SLUGS = _build_addon_slugs(TR_ADDON_SLUG_BASE)
+TR_ADDON_CONTAINER_HOSTS = tuple(
+    _build_addon_candidate_hosts(TR_ADDON_SLUG_BASE, include_loopback=True)
 )
 DEFAULT_TR_SCAN_INTERVAL = 900
 MIN_TR_SCAN_INTERVAL = 600

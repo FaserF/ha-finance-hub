@@ -46,7 +46,6 @@ from .const import (
     DEFAULT_PRODUCT_ID,
     DEFAULT_PSD2_SCAN_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
-    DEFAULT_TR_ADDON_HOST,
     DEFAULT_TR_ADDON_PORT,
     DEFAULT_TR_AUTH_MODE,
     DEFAULT_TR_KEEPALIVE_INTERVAL,
@@ -225,17 +224,19 @@ class FinTSOptionsFlowHandler(BaseOptionsFlow):
                         mode=SelectSelectorMode.DROPDOWN,
                     )
                 )
+                from .traderepublic_addon import suggest_default_addon_host
+
+                cfg_host = str(
+                    opts.get(
+                        CONF_TR_ADDON_HOST,
+                        self._config_entry.data.get(CONF_TR_ADDON_HOST, ""),
+                    )
+                    or ""
+                ).strip()
                 schema_dict[
                     vol.Optional(
                         CONF_TR_ADDON_HOST,
-                        default=str(
-                            opts.get(
-                                CONF_TR_ADDON_HOST,
-                                self._config_entry.data.get(
-                                    CONF_TR_ADDON_HOST, DEFAULT_TR_ADDON_HOST
-                                ),
-                            )
-                        ),
+                        default=cfg_host or suggest_default_addon_host(),
                     )
                 ] = str
                 schema_dict[

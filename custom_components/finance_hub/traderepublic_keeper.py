@@ -19,6 +19,7 @@ from .const import (
     CONF_TR_DEVICE_ID,
     CONF_TR_REFRESH_TOKEN,
     CONF_TR_SESSION_TOKEN,
+    DEFAULT_TR_ADDON_PORT,
     DOMAIN,
 )
 from .traderepublic_api import CannotConnectError, InvalidAuthError
@@ -57,6 +58,8 @@ class TradeRepublicWSKeeper:
         ws_keepalive: bool = True,
         addon_url: str = "",
         addon_token: str = "",
+        addon_host: str = "",
+        addon_port: int = DEFAULT_TR_ADDON_PORT,
     ) -> None:
         self._hass = hass
         self._entry = entry
@@ -69,6 +72,8 @@ class TradeRepublicWSKeeper:
         self._ws_keepalive = ws_keepalive
         self._addon_url = addon_url.strip().rstrip("/")
         self._addon_token = addon_token.strip()
+        self._addon_host = addon_host.strip()
+        self._addon_port = int(addon_port or DEFAULT_TR_ADDON_PORT)
         self._task: asyncio.Task[None] | None = None
         self._ws_task: asyncio.Task[None] | None = None
         self._unsub_stop: Callable[[], None] | None = None
@@ -220,6 +225,7 @@ class TradeRepublicWSKeeper:
 
         try:
             async with TradeRepublicAddonClient(
+                hass=self._hass,
                 addon_url=self._addon_url,
                 addon_token=self._addon_token,
                 addon_host=self._addon_host,

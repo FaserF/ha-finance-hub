@@ -146,7 +146,7 @@ class EnableBankingFlowMixin(config_entries.ConfigFlow if TYPE_CHECKING else obj
                             errors=errors,
                             description_placeholders={
                                 "cp_url": "https://enablebanking.com/cp/applications",
-                                "guide_url": "https://github.com/FaserF/ha-finance-hub#-open-banking-psd2--enable-banking-setup",
+                                "guide_url": "https://faserf.github.io/ha-finance-hub/providers/#banking",
                             },
                         )
                     self._eb_data = {
@@ -265,7 +265,7 @@ class EnableBankingFlowMixin(config_entries.ConfigFlow if TYPE_CHECKING else obj
             errors=errors,
             description_placeholders={
                 "cp_url": "https://enablebanking.com/cp/applications",
-                "guide_url": "https://github.com/FaserF/ha-finance-hub#-open-banking-psd2--enable-banking-setup",
+                "guide_url": "https://faserf.github.io/ha-finance-hub/providers/#banking",
             },
         )
 

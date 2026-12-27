@@ -15,6 +15,7 @@ from homeassistant.helpers.update_coordinator import UpdateFailed
 from .const import (
     CONF_CONNECTION_TYPE,
     CONF_TR_ADDON_HOST,
+    CONF_TR_ADDON_PORT,
     CONF_TR_ADDON_TOKEN,
     CONF_TR_ADDON_URL,
     CONF_TR_AUTH_MODE,
@@ -25,6 +26,7 @@ from .const import (
     CONF_TR_SESSION_TOKEN,
     CONF_TR_WS_KEEPALIVE,
     CONNECTION_TYPE_ENABLE_BANKING,
+    DEFAULT_TR_ADDON_PORT,
     DEFAULT_TR_AUTH_MODE,
     DEFAULT_TR_KEEPALIVE_INTERVAL,
     DEFAULT_TR_WS_KEEPALIVE,
@@ -169,6 +171,13 @@ async def async_setup_tr_native_coordinator(
         )
         or ""
     )
+    tr_addon_port = int(
+        entry.options.get(
+            CONF_TR_ADDON_PORT,
+            entry.data.get(CONF_TR_ADDON_PORT, DEFAULT_TR_ADDON_PORT),
+        )
+        or DEFAULT_TR_ADDON_PORT
+    )
     keeper = None
     if (
         tr_session
@@ -189,6 +198,8 @@ async def async_setup_tr_native_coordinator(
             ws_keepalive=tr_ws_keepalive,
             addon_url=tr_addon_url,
             addon_token=tr_addon_token,
+            addon_host=tr_addon_host,
+            addon_port=tr_addon_port,
         )
         await keeper.async_load_tokens()
         domain_data[f"{entry.entry_id}_tr_keeper"] = keeper

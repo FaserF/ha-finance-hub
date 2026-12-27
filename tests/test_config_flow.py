@@ -51,7 +51,7 @@ async def test_config_flow_user_success(mock_hass):
         assert result["step_id"] == "privacy"
         result = await flow.async_step_privacy({"privacy_accepted": True})
         assert result["type"] == "create_entry"
-        assert result["title"] == "FinTS 37050198 (te****er)"
+        assert result["title"] == "FinTS Bank"
         assert result["data"][CONF_BANK_CODE] == "37050198"
 
 
@@ -166,7 +166,7 @@ async def test_config_flow_import_success(mock_hass):
         assert result["step_id"] == "privacy"
         result = await flow.async_step_privacy({"privacy_accepted": True})
         assert result["type"] == "create_entry"
-        assert result["title"] == "FinTS 50010517 (in********23)"
+        assert result["title"] == "ING"
         assert result["data"][CONF_BANK_CODE] == "50010517"
         assert result["data"][CONF_LOGIN] == "ing_user_123"
         assert result["data"][CONF_SERVER] == "https://fints.ing.de/fints/"

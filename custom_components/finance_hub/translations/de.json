@@ -8,22 +8,22 @@
           "bank_selection": "IBAN, BLZ, Bank oder Broker suchen"
         },
         "data_description": {
-          "bank_selection": "IBAN, BLZ, Bank oder Broker suchen"
+          "bank_selection": "IBAN, 8-stellige BLZ oder Bank-/Brokername eingeben, um Einstellungen automatisch vorzubelegen."
         }
       },
       "tr_hint": {
         "title": "Trade Republic Verbindungsmethode",
-        "description": "Wähle, wie **Trade Republic** verbunden werden soll:\n\n- **Companion Add-on (Standard / Empfohlen):** Dauerhafter 24/7-WebSocket & Chromium Session Keeper, QR-Code-Login, überlebt HA-Neustarts und löst AWS-WAF-Checks. *Nachteil:* Zusätzlicher Add-on-Container (~250 MB RAM).\n- **Direkte REST-/App-Push-API (Fallback):** Kein Add-on nötig, schneller Einstieg. *Nachteil:* Trade Republic lehnt `tr_refresh` oft kurzzeitig mit HTTP 401 ab (regelmäßiges Nach-Anmelden nötig).\n- **PSD2 (Enable Banking):** Offizielles Open Banking. *Nachteil:* Nur Verrechnungskonto & Umsätze, kein Depot/Positionen.",
+        "description": "Wähle die Verbindungsart für **Trade Republic**:\n\n- **Companion-Add-on (Empfohlen):** 24/7 WebSocket- & Token-Keeper mit QR-Login, übersteht Neustarts und AWS WAF.\n- **Direkte REST-API / Nativ (Fallback):** App-Push-2FA oder Cookie ohne Add-on (kann HTTP 401 liefern).\n- **PSD2 (Enable Banking):** Nur Verrechnungskonto & Umsätze.\n\nVergleich & Anleitung: [Provider-Dokumentation]({compare_url})",
         "data": {
           "tr_method": "Verbindungsmethode"
         },
         "data_description": {
-          "tr_method": "Verbindungsmethode"
+          "tr_method": "Wähle das 24/7-Companion-Add-on (empfohlen), direkten REST-Fallback oder PSD2 (nur Cash)."
         }
       },
       "tr_addon": {
         "title": "Trade Republic Companion Add-on verbinden",
-        "description": "Das Add-on ist optional und wird automatisch im Docker-Netzwerk erkannt (Port `8095`). Installation: [My Home Assistant Add-on Store]({addon_url}) · [Dokumentation & Installationsanleitung]({addon_docs_url}) · [GitHub-Repository]({addon_repo_url}).",
+        "description": "Das Add-on wird automatisch im Docker-Netzwerk erkannt (local/edge/stable, Port `8095`). Status: `{addon_state}`. Installieren über [My Home Assistant App Store]({addon_url}) · [Dokumentation & Anleitung]({addon_docs_url}) · [GitHub Repository]({addon_repo_url}).",
         "data": {
           "tr_addon_host": "Add-on Hostname / IP",
           "tr_addon_port": "Add-on Port (Standard: 8095)"
@@ -71,7 +71,7 @@
           "bank_code": "Bank-Code / BLZ (8 Ziffern, z. B. 50010517)",
           "login": "Online-Banking-Anmeldung / Benutzername",
           "pin": "Online-Banking-PIN / Passwort",
-          "server": "FinTS-Server-URL (HTTPS erforderlich)",
+          "server": "HTTPS-Endpunkt-URL der FinTS-3.0-Schnittstelle deiner Bank.",
           "customer_id": "Kunden-ID (optional)",
           "product_id": "FinTS-Produkts-ID (Standard belassen)"
         }
@@ -92,7 +92,7 @@
           "eb_key_file": "Separates Enable-Banking-Privatschlüssel (.pem, optional) hochladen",
           "eb_app_id": "Anwendungs-ID (aus Dateinamen / bestehender Eintrag automatisch)",
           "eb_private_key": "Oder RSA-Privatschlüssel (PEM) manuell einfügen",
-          "eb_country": "Ländercode (z. B. DE, AT, NL, BE, FR, GB, ES)",
+          "eb_country": "Zweistelliger ISO-Ländercode des Landes, in dem das Bankkonto geführt wird (z. B. DE, AT, NL).",
           "eb_redirect_url": "Redirect-URL (Standard beibehalten sofern nicht individuell angepasst)"
         }
       },
@@ -125,7 +125,7 @@
           "pin": "Neue PIN / Passwort"
         },
         "data_description": {
-          "pin": "Neue PIN / Passwort"
+          "pin": "Aktuelle Online-Banking-PIN bzw. Passwort eingeben, um den Zugriff wiederherzustellen."
         }
       },
       "reconfigure": {
@@ -158,8 +158,8 @@
           "refresh_token": "Refresh Token (optionaler Fallback)"
         },
         "data_description": {
-          "phone_number": "Telefonnummer (z. B. +491701234567)",
-          "pin": "PIN (4-6 Ziffern)",
+          "phone_number": "Mit deinem Trade-Republic-Konto verknüpfte Mobilnummer im internationalen Format (+49...).",
+          "pin": "4- bis 6-stellige Trade-Republic-PIN (wird sicher gespeichert).",
           "session_token": "Sitzungstoken (optionaler Fallback)",
           "refresh_token": "Refresh-Token (optionaler Fallback)"
         }
@@ -174,8 +174,8 @@
           "refresh_token": "Refresh Token (optionaler Fallback)"
         },
         "data_description": {
-          "phone_number": "Telefonnummer",
-          "pin": "PIN (4-6 Ziffern)",
+          "phone_number": "Internationale Mobilnummer deines Trade-Republic-Kontos.",
+          "pin": "4- bis 6-stellige Trade-Republic-PIN für eine neue App-Push-Freigabe.",
           "session_token": "Sitzungstoken (optionaler Fallback)",
           "refresh_token": "Refresh-Token (optionaler Fallback)"
         }

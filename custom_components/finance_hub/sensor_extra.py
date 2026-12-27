@@ -209,6 +209,7 @@ class TradeRepublicNativeSensor(
     """Unified sensor for native Trade Republic accounts inside ha-fints."""
 
     _attr_has_entity_name = True
+    _unrecorded_attributes = frozenset({"positions"})
 
     def __init__(
         self,
