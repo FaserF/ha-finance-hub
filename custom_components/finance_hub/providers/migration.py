@@ -185,7 +185,8 @@ async def async_migrate_legacy_integrations(hass: HomeAssistant) -> int:
             )
 
     _cleanup_legacy_repairs(hass)
-    await _async_uninstall_legacy_addons(hass)
+    # NOTE: Auto-uninstall of legacy addons is disabled - companion add-on must remain optional
+    # await _async_uninstall_legacy_addons(hass)
     return migrated
 
 

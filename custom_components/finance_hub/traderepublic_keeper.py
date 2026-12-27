@@ -202,8 +202,13 @@ class TradeRepublicWSKeeper:
                     self._token = saved_sess
                     if saved_ref:
                         self._refresh_token = saved_ref
-                elif saved_ref and not self._refresh_token:
+                elif saved_ref and (
+                    not self._refresh_token
+                    or jwt_issued_at(saved_ref) > jwt_issued_at(self._refresh_token)
+                ):
                     self._refresh_token = saved_ref
+                    if saved_dev:
+                        self._device_id = saved_dev
         # Persist newly generated device_id immediately so restarts never rotate it
         if self._entry is not None and not self._entry.data.get(CONF_TR_DEVICE_ID):
             await self.async_save_tokens()
@@ -217,6 +222,8 @@ class TradeRepublicWSKeeper:
             async with TradeRepublicAddonClient(
                 addon_url=self._addon_url,
                 addon_token=self._addon_token,
+                addon_host=self._addon_host,
+                addon_port=self._addon_port,
             ) as client:
                 found_url, body = await client.async_fetch_session()
                 if found_url and not self._addon_url:
