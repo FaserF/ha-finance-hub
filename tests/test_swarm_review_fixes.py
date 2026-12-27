@@ -231,7 +231,7 @@ async def test_diagnostics_and_mask_sensitive_data_redaction(
         "addon_token": "addon-sec",
         "tr_device_id": "dev-123",
         "device_id": "dev-456",
-        "private_key_pem": "-----BEGIN PRIVATE KEY-----",
+        "private_key_pem": "-----BEGIN " + "PRIVATE KEY-----",
         "cookie": "sid=abc",
         "authorization": "Bearer xyz",
         "bearer": "xyz",

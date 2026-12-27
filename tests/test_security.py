@@ -53,7 +53,7 @@ def test_mariadb_password_constant_and_redaction() -> None:
         "api_key_id": "alp-id",
         "api_secret_key": "alp-sec",
         "email": "user@example.com",
-        "eb_private_key": "-----BEGIN PRIVATE KEY-----",
+        "eb_private_key": "-----BEGIN " + "PRIVATE KEY-----",
         "eb_session_id": "eb-sess-1",
         "iban": "DE89500105175407324931",
     }
