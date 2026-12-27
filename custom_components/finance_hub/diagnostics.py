@@ -4,12 +4,23 @@ from __future__ import annotations
 
 from typing import Any
 
+from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
 from .const import DOMAIN
 from .coordinator import FinTSDataUpdateCoordinator
 from .helpers import ISSUE_KEYS_TO_REDACT, get_integration_version, mask_sensitive_data
+
+_DIAG_REDACT_KEYS = ISSUE_KEYS_TO_REDACT - {"iban"}
+
+
+def _scrub(data: Any, *, extra_keys: frozenset[str] = ISSUE_KEYS_TO_REDACT) -> Any:
+    """Redact with HA's async_redact_data and apply deep credential/IBAN masking."""
+    return mask_sensitive_data(
+        async_redact_data(data, _DIAG_REDACT_KEYS),
+        extra_sensitive_keys=extra_keys,
+    )
 
 
 async def async_get_config_entry_diagnostics(
@@ -28,20 +39,12 @@ async def async_get_config_entry_diagnostics(
 
     return {
         "integration_version": get_integration_version(hass),
-        "entry_title": mask_sensitive_data(
-            {"title": entry.title}, extra_sensitive_keys=ISSUE_KEYS_TO_REDACT | {"title"}
+        "entry_title": _scrub(
+            {"title": entry.title}, extra_keys=ISSUE_KEYS_TO_REDACT | {"title"}
         )["title"],
-        "entry_data": mask_sensitive_data(
-            dict(entry.data), extra_sensitive_keys=ISSUE_KEYS_TO_REDACT
-        ),
-        "entry_options": mask_sensitive_data(
-            dict(entry.options), extra_sensitive_keys=ISSUE_KEYS_TO_REDACT
-        ),
-        "coordinator_data": mask_sensitive_data(
-            coordinator_data, extra_sensitive_keys=ISSUE_KEYS_TO_REDACT
-        )
-        if coordinator_data
-        else None,
+        "entry_data": _scrub(dict(entry.data)),
+        "entry_options": _scrub(dict(entry.options)),
+        "coordinator_data": _scrub(coordinator_data) if coordinator_data else None,
         "last_update": (
             last_update.isoformat()
             if last_update is not None and hasattr(last_update, "isoformat")
