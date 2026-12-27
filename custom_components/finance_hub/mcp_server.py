@@ -11,13 +11,9 @@ try:
         HaMcpConfig,
         async_register_ha_mcp_view,
     )
-
-    _MCP_AVAILABLE = True
 except ImportError:
-    McpServerCore = None  # type: ignore[assignment,misc]
-    HaMcpConfig = None  # type: ignore[assignment,misc]
-    async_register_ha_mcp_view = None  # type: ignore[assignment]
-    _MCP_AVAILABLE = False
+    from .mcp_core import McpServerCore
+    from .mcp_server_base import HaMcpConfig, async_register_ha_mcp_view
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -85,11 +81,6 @@ def build_finance_hub_mcp_core(hass: HomeAssistant) -> McpServerCore:
 
 def async_setup_mcp_server(hass: HomeAssistant) -> None:
     """Idempotently register the opt-in /api/finance_hub/mcp view."""
-    if not _MCP_AVAILABLE:
-        _LOGGER.debug(
-            "Optional faserf_ha_templates MCP server module unavailable; skipping /api/finance_hub/mcp"
-        )
-        return
     if not hasattr(hass, "http"):
         return
     core = build_finance_hub_mcp_core(hass)
