@@ -1,65 +1,53 @@
 <!-- readme:header-start -->
 <!-- ha-marketplace:exclude-start -->
 <p align="center">
-  <img src="https://capsule-render.vercel.app/api?type=waving&color=03a9f4&height=200&section=header&text=Finance%20%26%20Banking%20Hub&fontSize=44&fontColor=ffffff&fontAlignY=40&desc=Unified%20Home%20Assistant%20Finance%20%26%20Banking%20Hub%20%28FinTS%203.0%2C%20PayPal%20%26%20Klarna%20via%20PSD2/Open...&descAlignY=68&descSize=18" alt="Finance & Banking Hub Banner" width="100%">
+  <img src="https://opengraph.githubassets.com/1/FaserF/ha-finance-hub" alt="Finance & Banking Hub Banner" width="100%">
 </p>
 <!-- ha-marketplace:exclude-end -->
 
 # Finance & Banking Hub
 
 <!-- ha-marketplace:exclude-start -->
-[![CI](https://github.com/FaserF/ha-finance-hub/actions/workflows/ci.yml/badge.svg)](https://github.com/FaserF/ha-finance-hub/actions/workflows/ci.yml)
-[![Downloads (Current release)](https://img.shields.io/github/downloads/FaserF/ha-finance-hub/latest/finance_hub.zip?label=Downloads%20(Current%20release)&style=flat-square)](https://github.com/FaserF/ha-finance-hub/releases)
+[![CI](https://img.shields.io/github/actions/workflow/status/FaserF/ha-finance-hub/ci.yml?label=CI&style=flat-square)](https://github.com/FaserF/ha-finance-hub/actions/workflows/ci.yml)
+[![Downloads](https://img.shields.io/github/downloads/FaserF/ha-finance-hub/latest/finance_hub.zip?label=Downloads&style=flat-square)](https://github.com/FaserF/ha-finance-hub/releases)
 [![GitHub Release](https://img.shields.io/github/v/release/FaserF/ha-finance-hub?style=flat-square)](https://github.com/FaserF/ha-finance-hub/releases)
-[![License](https://img.shields.io/github/license/FaserF/ha-finance-hub.svg?style=flat-square)](LICENSE)
-[![Home Assistant Marketplace (fka HACS)](https://img.shields.io/badge/HA-Marketplace-blue.svg?style=flat-square)](https://my.home-assistant.io/redirect/marketplace_repository/?repository=FaserF/ha-finance-hub&category=integration)
+[![License](https://img.shields.io/github/license/FaserF/ha-finance-hub?style=flat-square)](LICENSE)
+[![Home Assistant Marketplace](https://img.shields.io/badge/HA-Marketplace-blue?style=flat-square)](https://my.home-assistant.io/redirect/marketplace_repository/?repository=FaserF/ha-finance-hub&category=integration)
 [![Add to Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=finance_hub)
-[![Documentation](https://img.shields.io/badge/docs-Astro_Starlight-blue.svg?style=flat-square)](https://faserf.github.io/ha-finance-hub/)
+[![Documentation](https://img.shields.io/badge/docs-Documentation-blue?style=flat-square)](https://faserf.github.io/ha-finance-hub/)
 <!-- ha-marketplace:exclude-end -->
 
 Unified Home Assistant Finance & Banking Hub (FinTS 3.0, PayPal & Klarna via PSD2/Open Banking, Trade Republic, Trading 212, Alpaca Markets, Finanzfluss Copilot) with dynamic deduplication & Finance Copilot UI
 
 ## 🧭 Quick Links
 
-| | | | |
-| :--- | :--- | :--- | :--- |
-| [📖 Docs](https://faserf.github.io/ha-finance-hub/) | [✨ Features](#-features) | [📦 Installation](#-installation) | [🐛 Issues](https://github.com/FaserF/ha-finance-hub/issues) |
-| [🏠 All HA Projects](https://fabiseitz.de/ha) | [🤝 Contributing](#-contributing) | [❤️ Support](#-support-this-project) | [📄 License](#-license) |
+[📖 Docs](https://faserf.github.io/ha-finance-hub/) · [🚀 Quickstart](#-quickstart) · [📦 Installation](#-installation) · [🐛 Issues](https://github.com/FaserF/ha-finance-hub/issues) · [🏠 All HA Projects](https://fabiseitz.de/ha) · [🤝 Contributing](#-contributing) · [❤️ Support](#-support-this-project) · [📄 License](#-license)
 <!-- readme:header-end -->
 
 <!-- readme:docs-start -->
-## 📖 Documentation & Guides
+## 📖 Website, Live Demo & Documentation
 
-> Browse the interactive documentation UI at **[https://faserf.github.io/ha-finance-hub/](https://faserf.github.io/ha-finance-hub/)** — featuring full-text search, dark/light mode, configuration guides, and FAQ.
+> Explore the documentation at **[https://faserf.github.io/ha-finance-hub/](https://faserf.github.io/ha-finance-hub/)** — configuration guides, usage examples, and troubleshooting.
 
-[🛡️ Security](https://faserf.github.io/ha-finance-hub/security/) · [📖 Guides](https://faserf.github.io/ha-finance-hub/) · [🤖 MCP](https://faserf.github.io/ha-finance-hub/mcp/)
+[🚀 Getting Started](https://faserf.github.io/ha-finance-hub/getting-started/) · [🛠️ Troubleshooting](https://faserf.github.io/ha-finance-hub/troubleshooting/) · [🛡️ Security](https://faserf.github.io/ha-finance-hub/security/) · [📄 Blueprints](https://faserf.github.io/ha-finance-hub/blueprints/) · [📄 Mcp](https://faserf.github.io/ha-finance-hub/mcp/) · [📄 Panel And Pwa](https://faserf.github.io/ha-finance-hub/panel-and-pwa/) · [📄 Paperless And Ai](https://faserf.github.io/ha-finance-hub/paperless-and-ai/) · [📄 Providers](https://faserf.github.io/ha-finance-hub/providers/)
 <!-- readme:docs-end -->
 
 <!-- readme:auto-start -->
 
-## ✨ Features
+## 🏗️ Overview
 
-- **Multi-Provider Aggregation:** FinTS 3.0, Enable Banking (PSD2 / PayPal / Klarna), Trade Republic, Trading 212, Alpaca Markets, Finanzfluss Copilot, MoneyManager PC Manager, Yahoo Finance, and manual accounts.
-- **Finance Hub Panel & Standalone PWA:** 6 responsive Lit views (`Overview`, `Banking`, `Cashflow`, `Portfolio`, `MoneyManager`, `More`) built on `@faserf/ha-ui` with WCAG 2.2 AA accessibility and reduced-motion support.
-- **Lovelace Dashboard Cards:** Net worth, allocation, cashflow, sync badge cards, and portfolio strategy.
-- **Automation & AI:** Paperless-ngx reconciliation with AI fallback matching, grocery receipt ingestion, opt-in MCP server (22 tools), read-only HA LLM API, and 3 generic notification blueprints.
+Unified Home Assistant Finance & Banking Hub (FinTS 3.0, PayPal & Klarna via PSD2/Open Banking, Trade Republic, Trading 212, Alpaca Markets, Finanzfluss Copilot) with dynamic deduplication & Finance Copilot UI
 
-## 🏗️ Architecture Overview
-
-Unified Home Assistant Finance & Banking Hub (FinTS 3.0, PayPal & Klarna via PSD2/Open Banking, Trade Republic, Trading 212, Alpaca Markets, Finanzfluss Copilot) with dynamic deduplication & Finance Copilot UI (`v2.2.2-dev0`)
-
-- **Type:** `ha-integration`
-- **Repository:** `https://github.com/FaserF/ha-finance-hub`
-- **HA Domain:** `finance_hub` (`cloud_polling`)
+- **Home Assistant Domain:** `finance_hub` (`cloud_polling`)
 
 ## 📋 Prerequisites
 
-- Home Assistant `2026.12.0+`
+- Home Assistant `2025.1.0+`
 - HACS / Home Assistant Marketplace (recommended) or manual copy
 
 ## 🚀 Quickstart
 
-1. Install via **Home Assistant Marketplace (fka HACS)** or copy `custom_components/finance_hub` into your HA `/config/custom_components/`.
+1. Install via **Home Assistant Marketplace** or copy `custom_components/finance_hub` into your HA `/config/custom_components/`.
 2. Restart Home Assistant.
 3. Go to **Settings → Devices & Services → Add Integration** and select **Finance & Banking Hub**.
 
@@ -112,9 +100,9 @@ Unified Home Assistant Finance & Banking Hub (FinTS 3.0, PayPal & Klarna via PSD
 
 **Home Assistant Services:** `finance_hub.alpaca_cancel_order`, `finance_hub.alpaca_close_position`, `finance_hub.alpaca_place_order`, `finance_hub.generate_ai_insights`, `finance_hub.get_holdings`, `finance_hub.get_statements`, `finance_hub.get_status_protocol`, `finance_hub.get_transactions`, `finance_hub.import_transactions`, `finance_hub.ingest_receipt`, `finance_hub.recompute_auto_budgets`, `finance_hub.review_quarantine`, `finance_hub.set_asset_override`, `finance_hub.set_budget`, `finance_hub.set_category_rule`, `finance_hub.set_exclusion`, `finance_hub.sync`, `finance_hub.sync_paperless`, `finance_hub.trading212_cancel_all_orders`, `finance_hub.trading212_cancel_order`, `finance_hub.trading212_get_dividends`, `finance_hub.trading212_get_orders`, `finance_hub.trading212_place_limit_order`, `finance_hub.trading212_place_market_order`, `finance_hub.upsert_manual_account`, `finance_hub.yahoo_get_historical_data`, `finance_hub.yahoo_get_market_overview`, `finance_hub.yahoo_get_quote`, `finance_hub.yahoo_search_ticker`
 
-## 🔗 Automatic FaserF Ecosystem Connectors
+## 🔌 Integrations & Protocols
 
-| Connector | Protocol | Integration |
+| Integration | Protocol | Description |
 | :--- | :--- | :--- |
 | **Home Assistant Supervisor / Core** | `native` | Standardized `faserf-ha-templates` / `faserf-addon-sdk` lifecycle & repairs |
 
@@ -167,14 +155,6 @@ More sponsorship options: [https://github.com/sponsors/FaserF](https://github.co
 <!-- readme:support-end -->
 
 <!-- readme:footer-start -->
-## 🤖 Autonomous Agent Commands
-
-Interact with `faserf-hermes-agent[bot]` in issues and pull requests:
-
-- `@faserf-hermes-agent review` — Request an on-demand automated code review.
-- `@faserf-hermes-agent resolve` — Request autonomous investigation and bugfix PR generation.
-- `@faserf-hermes-agent help` — Display supported commands and capabilities.
-
 ## 🤝 Contributing
 
 Contributions, issues, and feature requests are welcome via the [issues page](https://github.com/FaserF/ha-finance-hub/issues).
