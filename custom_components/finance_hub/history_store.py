@@ -217,6 +217,8 @@ class FinTSHistoryStore:
             for extra_k, extra_v in raw.items():
                 if extra_k not in tx and extra_v is not None:
                     tx[extra_k] = extra_v
+            if not str(tx.get("tx_id") or "").strip():
+                tx["tx_id"] = tx_id
             if tx_id not in tx_map:
                 added += 1
             tx_map[tx_id] = tx
@@ -248,10 +250,19 @@ class FinTSHistoryStore:
         return removed
 
     def record_daily_snapshot(self, snapshot: dict[str, Any]) -> None:
-        """Record or update today's portfolio & net-worth snapshot."""
+        """Record or update today's clean live portfolio & net-worth snapshot."""
         today = datetime.now(UTC).strftime("%Y-%m-%d")
         snapshots: dict[str, dict[str, Any]] = self.data["snapshots"]
-        snapshots[today] = {"date": today, **snapshot}
+        clean = {
+            "date": today,
+            **snapshot,
+            "source": str(snapshot.get("source") or "live"),
+            "backfilled": bool(snapshot.get("backfilled", False)),
+            "interpolated": bool(snapshot.get("interpolated", False)),
+        }
+        clean.pop("outlier_reason", None)
+        clean.pop("incomplete", None)
+        snapshots[today] = clean
         if self.retention_days > 0:
             cutoff = (
                 datetime.now(UTC) - timedelta(days=int(self.retention_days))
@@ -319,12 +330,15 @@ class FinTSHistoryStore:
             overrides[clean_key] = round(float(interest_rate), 4)
 
     def get_all_transactions(self) -> list[dict[str, Any]]:
-        """Return all stored transactions sorted newest first."""
-        return sorted(
-            self.data["transactions"].values(),
-            key=lambda t: t.get("date", ""),
-            reverse=True,
-        )
+        """Return all stored transactions sorted newest first, ensuring non-empty tx_id."""
+        out: list[dict[str, Any]] = []
+        for tx in self.data["transactions"].values():
+            if isinstance(tx, dict) and not str(tx.get("tx_id") or "").strip():
+                tx_id = str(tx.get("id") or "").strip()
+                if tx_id:
+                    tx["tx_id"] = tx_id
+            out.append(tx)
+        return sorted(out, key=lambda t: t.get("date", ""), reverse=True)
 
     def get_recent_snapshots(self, days: int = 30) -> list[dict[str, Any]]:
         """Return recent daily snapshots sorted oldest to newest."""

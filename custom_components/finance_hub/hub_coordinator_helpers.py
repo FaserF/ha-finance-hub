@@ -217,17 +217,115 @@ def collect_fints_and_mm_data(
 
 
 def apply_display_name_map(portfolio: dict[str, Any], name_map: dict[str, str]) -> None:
-    """Apply resolved clean display names to portfolio positions in place."""
-    if not name_map:
-        return
+    """Apply HTML-unescaped resolved display names to portfolio positions in place."""
+    import html
+
     for pos in portfolio.get("all_positions", []):
+        if pos.get("name"):
+            pos["name"] = html.unescape(str(pos["name"])).strip()
+        if pos.get("display_name"):
+            pos["display_name"] = html.unescape(str(pos["display_name"])).strip()
         p_isin = str(pos.get("isin") or "").strip().upper()
-        if p_isin and p_isin in name_map:
-            clean_nm = name_map[p_isin]
+        if name_map and p_isin and p_isin in name_map:
+            clean_nm = html.unescape(name_map[p_isin]).strip()
             if pos.get("name") and pos.get("name") != clean_nm:
                 pos.setdefault("raw_name", pos["name"])
             pos["display_name"] = clean_nm
             pos["name"] = clean_nm
+
+
+def apply_fx_to_foreign_positions(
+    portfolio: dict[str, Any], fx_rates: dict[str, float]
+) -> None:
+    """Convert multi-position foreign-currency market values to EUR while keeping PnL consistent."""
+    for pos in portfolio.get("all_positions", []):
+        native_curr = str(pos.get("native_currency") or "").upper()
+        if not native_curr or native_curr == "EUR":
+            continue
+        if abs(float(pos.get("market_value") or 0.0) - float(pos.get("invested") or 0.0) - float(pos.get("profit_loss") or 0.0)) < 0.02:
+            continue
+        rate = (
+            (fx_rates.get("GBP", 0.85) or 0.85) * 100.0
+            if native_curr == "GBX"
+            else (fx_rates.get(native_curr, 1.0) or 1.0)
+        )
+        qty = float(pos.get("quantity") or 0.0)
+        native_px = float(pos.get("native_current_price") or 0.0)
+        if qty > 0 and native_px > 0 and rate > 0:
+            mv_eur = round((qty * native_px) / rate, 2)
+            pnl_eur = round(float(pos.get("profit_loss") or 0.0), 2)
+            pos["market_value"] = mv_eur
+            pos["current_price"] = round(native_px / rate, 4)
+            pos["invested"] = round(mv_eur - pnl_eur, 2)
+            if pos["invested"] > 0:
+                pos["profit_loss_percent"] = round((pnl_eur / pos["invested"]) * 100.0, 2)
+
+
+def compute_portfolio_daily_pnl(portfolio: dict[str, Any]) -> None:
+    """Aggregate daily_pnl and daily_pnl_percent across all portfolio positions."""
+    positions = portfolio.get("all_positions") or []
+    daily_pnl = round(sum(float(p.get("daily_pnl") or 0.0) for p in positions), 2)
+    total_mv = sum(float(p.get("market_value") or 0.0) for p in positions)
+    prev_mv = total_mv - daily_pnl
+    portfolio["daily_pnl"] = daily_pnl
+    portfolio["daily_pnl_percent"] = (
+        round((daily_pnl / prev_mv) * 100.0, 2) if prev_mv > 0 else 0.0
+    )
+
+
+def enrich_empty_psd2_transactions(
+    all_txs: list[dict[str, Any]],
+    domain_data: dict[str, Any],
+) -> None:
+    """Cross-enrich empty PSD2 transactions from TR native timeline & flag incomplete metadata."""
+    tr_timeline: list[dict[str, Any]] = []
+    for key, coord in domain_data.items():
+        if str(key).startswith("_"):
+            continue
+        cdata = getattr(coord, "data", None)
+        if isinstance(cdata, dict) and isinstance(cdata.get("recent_transactions"), list):
+            tr_timeline.extend(
+                item for item in cdata["recent_transactions"] if isinstance(item, dict)
+            )
+    for tx in all_txs:
+        if not isinstance(tx, dict):
+            continue
+        if not str(tx.get("tx_id") or "").strip():
+            tx["tx_id"] = str(tx.get("id") or "")
+        if str(tx.get("purpose") or "").strip() or str(tx.get("applicant_name") or "").strip():
+            continue
+        tx_date_s = str(tx.get("date") or "")[:10]
+        tx_amt = float(tx.get("amount") or 0.0)
+        matched = None
+        if tr_timeline and len(tx_date_s) == 10:
+            try:
+                t_dt = datetime.fromisoformat(tx_date_s).date()
+                for item in tr_timeline:
+                    i_amt = float(item.get("amount") or 0.0)
+                    ts_raw = str(item.get("timestamp") or "")[:10]
+                    if abs(i_amt - tx_amt) > 0.01 or len(ts_raw) != 10:
+                        continue
+                    i_dt = datetime.fromisoformat(ts_raw).date()
+                    if abs((t_dt - i_dt).days) <= 2:
+                        matched = item
+                        break
+            except ValueError:
+                matched = None
+        if matched is not None:
+            title = str(matched.get("title") or "").strip()
+            subtitle = str(matched.get("subtitle") or "").strip()
+            if title:
+                tx["applicant_name"] = title
+            if subtitle:
+                tx["purpose"] = subtitle
+            if not tx.get("purpose") and title:
+                tx["purpose"] = title
+            tx["enriched_from"] = "traderepublic_timeline"
+            continue
+        curr = str(tx.get("currency") or "EUR").upper()
+        direction = "Credit" if tx_amt >= 0 else "Debit"
+        tx["description"] = f"Bank {direction} ({tx_amt:+.2f} {curr})"
+        tx["metadata_incomplete"] = True
 
 
 def update_hub_device_metadata(hass: HomeAssistant) -> None:
@@ -317,7 +415,9 @@ async def async_run_hub_db_sync(
                 budgets=history_store.data.get("budgets", {}),
                 asset_overrides=history_store.data.get("asset_overrides", {}),
                 inflation_cache=history_store.data.get("inflation_cache"),
+                repaired_snapshots=history_store.data.get("snapshots", {}),
                 retention_days=retention_days,
+                record_today_snapshot=can_record_today,
             )
     except Exception as err:
         _LOGGER.warning("Background DB sync failed: %s", err)

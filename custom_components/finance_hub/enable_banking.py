@@ -276,33 +276,52 @@ class EnableBankingClient:
                     and amt > 0
                 ):
                     amt = -amt
-                remittance = raw.get("remittance_information") or []
-                purpose = (
-                    " ".join(remittance)
-                    if isinstance(remittance, list)
-                    else str(remittance)
+                remittance = raw.get("remittance_information") or raw.get(
+                    "remittance_information_unstructured"
                 )
+                purpose = (
+                    " ".join(str(x) for x in remittance if x)
+                    if isinstance(remittance, list)
+                    else str(remittance or "")
+                ).strip()
+                if not purpose:
+                    btc = raw.get("bank_transaction_code") or {}
+                    purpose = str(
+                        raw.get("note")
+                        or raw.get("additional_information")
+                        or (btc.get("description") or btc.get("sub_code") or btc.get("code") if isinstance(btc, dict) else "")
+                        or raw.get("reference_number")
+                        or ""
+                    ).strip()
                 applicant = str(
                     (raw.get("creditor") or {}).get("name")
                     or (raw.get("debtor") or {}).get("name")
+                    or (raw.get("ultimate_creditor") or {}).get("name")
+                    or (raw.get("ultimate_debtor") or {}).get("name")
+                    or (raw.get("creditor_account") or {}).get("iban")
+                    or (raw.get("debtor_account") or {}).get("iban")
                     or ""
-                )
-                txs.append(
-                    {
-                        "tx_id": str(
-                            raw.get("entry_reference")
-                            or raw.get("transaction_id")
-                            or ""
-                        ),
-                        "amount": amt,
-                        "currency": str(amt_obj.get("currency") or "EUR"),
-                        "date": str(
-                            raw.get("booking_date") or raw.get("value_date") or ""
-                        ),
-                        "purpose": purpose,
-                        "applicant_name": applicant,
-                    }
-                )
+                ).strip()
+                tx_date = str(raw.get("booking_date") or raw.get("value_date") or "")
+                tx_item: dict[str, Any] = {
+                    "amount": amt,
+                    "currency": str(amt_obj.get("currency") or "EUR"),
+                    "date": tx_date,
+                    "purpose": purpose,
+                    "applicant_name": applicant,
+                }
+                raw_tx_id = str(
+                    raw.get("entry_reference")
+                    or raw.get("transaction_id")
+                    or raw.get("reference_number")
+                    or ""
+                ).strip()
+                if not raw_tx_id:
+                    from .history_store import compute_transaction_id
+
+                    raw_tx_id = compute_transaction_id(account_uid, tx_item)
+                tx_item["tx_id"] = raw_tx_id
+                txs.append(tx_item)
             cont_key = data.get("continuation_key")
             if not cont_key:
                 break

@@ -46,9 +46,9 @@ def apply_cash_payload(results: dict[str, Any], payload: Any) -> None:
 
 
 def parse_timeline_items(payload: dict[str, Any]) -> list[dict[str, Any]]:
-    """Extract normalized recent timeline items."""
+    """Extract normalized recent timeline items (up to 50 for PSD2 cross-enrichment)."""
     txs: list[dict[str, Any]] = []
-    for item in (payload.get("items") or [])[:5]:
+    for item in (payload.get("items") or [])[:50]:
         amount_val = 0.0
         amount_obj = item.get("amount")
         if isinstance(amount_obj, dict):
@@ -64,8 +64,59 @@ def parse_timeline_items(payload: dict[str, Any]) -> list[dict[str, Any]]:
     return txs
 
 
+def build_tr_holding(
+    pos: dict[str, Any],
+    *,
+    isin: str,
+    name: str,
+    net_size: float,
+    average_buy_in: float,
+    pos_value: float,
+    pos_invested: float,
+    prices: dict[str, float],
+    prev_closes: dict[str, float],
+) -> dict[str, Any]:
+    """Build normalized holding dict with qty, live price, total PnL, and daily PnL."""
+    cur_px = prices.get(isin) or (
+        (pos_value / net_size) if net_size > 0 else average_buy_in
+    )
+    pnl_val = pos_value - pos_invested
+    pnl_pct = (pnl_val / pos_invested * 100.0) if pos_invested > 0 else 0.0
+    prev_c = prev_closes.get(isin)
+    daily_pnl = (
+        (cur_px - prev_c) * net_size
+        if (prev_c and prev_c > 0 and net_size > 0)
+        else 0.0
+    )
+    daily_pct = (
+        ((cur_px - prev_c) / prev_c * 100.0) if (prev_c and prev_c > 0) else 0.0
+    )
+    return {
+        "isin": isin,
+        "name": name,
+        "quantity": round(net_size, 8),
+        "average_price": round(average_buy_in, 4),
+        "current_price": round(cur_px, 4),
+        "value": round(pos_value, 2),
+        "market_value": round(pos_value, 2),
+        "invested": round(pos_invested, 2),
+        "profit_loss": round(pnl_val, 2),
+        "profit_loss_percent": round(pnl_pct, 2),
+        "daily_pnl": round(daily_pnl, 2),
+        "daily_pnl_percent": round(daily_pct, 2),
+        "instrument_type": str(pos.get("instrumentType") or "").lower(),
+        "currency": "EUR",
+    }
+
+
 def parse_ticker_price(payload: dict[str, Any]) -> float | None:
     """Extract best numeric price from a Trade Republic ticker message."""
+    price, _ = parse_ticker_quote(payload)
+    return price
+
+
+def parse_ticker_quote(payload: dict[str, Any]) -> tuple[float | None, float | None]:
+    """Extract (last_price, prev_close) from a Trade Republic ticker message."""
 
     def _parse_p(val: Any) -> float | None:
         if isinstance(val, (int, float)):
@@ -75,9 +126,11 @@ def parse_ticker_price(payload: dict[str, Any]) -> float | None:
                 return float(val["price"])
         return None
 
-    return (
+    last = (
         _parse_p(payload.get("last"))
         or _parse_p(payload.get("bid"))
         or _parse_p(payload.get("ask"))
         or _parse_p(payload.get("price"))
     )
+    prev_close = _parse_p(payload.get("pre")) or _parse_p(payload.get("open"))
+    return last, prev_close

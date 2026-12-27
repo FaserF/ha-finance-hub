@@ -62,6 +62,9 @@ class Trading212Client:
             "Authorization": f"Basic {token}",
             "Accept": "application/json",
         }
+        self._instruments_cache: dict[str, dict[str, Any]] = {}
+        self._instruments_updated_at: float = 0.0
+        self._account_currency: str = "EUR"
 
     async def _request(
         self, method: str, path: str, *, json_body: dict[str, Any] | None = None
@@ -99,6 +102,25 @@ class Trading212Client:
         data = await self._request("GET", "/api/v0/equity/account/info")
         return data if isinstance(data, dict) else {}
 
+    async def _get_instruments_map(self) -> dict[str, dict[str, Any]]:
+        import time
+
+        now = time.monotonic()
+        if self._instruments_cache and (now - self._instruments_updated_at) < 86400:
+            return self._instruments_cache
+        try:
+            raw = await self._request("GET", "/api/v0/equity/metadata/instruments")
+            if isinstance(raw, list):
+                self._instruments_cache = {
+                    str(item["ticker"]): item
+                    for item in raw
+                    if isinstance(item, dict) and item.get("ticker")
+                }
+                self._instruments_updated_at = now
+        except (Trading212AuthError, UpdateFailed, TimeoutError, aiohttp.ClientError) as err:
+            _LOGGER.debug("Trading 212 instrument metadata skipped: %s", err)
+        return self._instruments_cache
+
     async def fetch_all(self) -> dict[str, Any]:
         """Fetch cash, summary, positions, pies & open orders."""
         cash_raw, pos_raw, orders_raw, pies_raw = await asyncio.gather(
@@ -107,11 +129,32 @@ class Trading212Client:
             self._request("GET", "/api/v0/equity/orders"),
             self._request("GET", "/api/v0/equity/pies"),
         )
+        try:
+            info = await self.verify()
+            if info.get("currencyCode"):
+                self._account_currency = str(info["currencyCode"]).upper()
+        except (Trading212AuthError, UpdateFailed, TimeoutError, aiohttp.ClientError) as err:
+            _LOGGER.debug("Trading 212 account info skipped: %s", err)
 
         cash = cash_raw if isinstance(cash_raw, dict) else {}
-        positions = pos_raw if isinstance(pos_raw, list) else []
+        raw_positions = pos_raw if isinstance(pos_raw, list) else []
         orders = orders_raw if isinstance(orders_raw, list) else []
         pies = pies_raw if isinstance(pies_raw, list) else []
+        inst_map = await self._get_instruments_map() if raw_positions else {}
+        positions: list[dict[str, Any]] = []
+        for pos in raw_positions:
+            if not isinstance(pos, dict):
+                continue
+            meta = inst_map.get(str(pos.get("ticker") or ""))
+            if meta:
+                pos = {
+                    **pos,
+                    "isin": pos.get("isin") or meta.get("isin") or "",
+                    "name": pos.get("name") or meta.get("name") or meta.get("shortName") or pos.get("ticker") or "",
+                    "currencyCode": pos.get("currencyCode") or meta.get("currencyCode") or "",
+                    "type": pos.get("type") or meta.get("type") or "",
+                }
+            positions.append(pos)
 
         free_cash = float(cash.get("free") or 0.0)
         invested = float(cash.get("invested") or 0.0)
@@ -128,7 +171,7 @@ class Trading212Client:
             "orders_count": len(orders),
             "pies": pies,
             "pies_count": len(pies),
-            "currency": "EUR",
+            "currency": self._account_currency,
         }
 
     def _guard_demo_or_confirmed(

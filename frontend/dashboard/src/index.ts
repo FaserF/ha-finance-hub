@@ -104,7 +104,8 @@ export class FinanceHubAllocationCard extends FinanceHubCardBase {
     const parts = [
       { label: "ETFs", val: this.findNum("_etfs_total") ?? 0, color: "var(--faserf-accent, var(--primary-color))" },
       { label: de ? "Aktien" : "Stocks", val: this.findNum("_stocks_total") ?? 0, color: "var(--faserf-ok, var(--success-color))" },
-      { label: de ? "Krypto" : "Crypto", val: this.findNum("_crypto_total") ?? 0, color: "var(--faserf-warn, var(--warning-color))" },
+      { label: de ? "ETCs / Gold" : "ETCs / Gold", val: this.findNum("_etc_total") ?? 0, color: "var(--faserf-warn, var(--warning-color))" },
+      { label: de ? "Krypto" : "Crypto", val: this.findNum("_crypto_total") ?? 0, color: "var(--faserf-purple, #8b5cf6)" },
       { label: "Cash", val: this.findNum("_total_cash") ?? 0, color: "var(--faserf-info, var(--info-color))" },
     ];
     const total = parts.reduce((s, p) => s + p.val, 0);

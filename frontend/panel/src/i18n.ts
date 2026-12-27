@@ -69,6 +69,7 @@ const STRINGS: Record<string, { de: string; en: string }> = {
   etfs_lbl: { de: "ETFs", en: "ETFs" },
   stocks_lbl: { de: "Aktien", en: "Stocks" },
   crypto_lbl: { de: "Krypto", en: "Crypto" },
+  etc_lbl: { de: "ETCs / Gold", en: "ETCs / Gold" },
   total_lbl: { de: "Gesamt", en: "Total" },
   filtered_lbl: { de: "Gefiltert", en: "Filtered" },
   real_adj: { de: "Real (inflationsber.)", en: "Real (inflation-adj.)" },

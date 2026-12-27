@@ -16,7 +16,8 @@ import websockets
 
 from .traderepublic_parsers import (
     apply_cash_payload,
-    parse_ticker_price,
+    build_tr_holding,
+    parse_ticker_quote,
     parse_timeline_items,
 )
 
@@ -210,6 +211,7 @@ class TradeRepublicAPIClient:
         }
         portfolio_payload: dict[str, Any] = {}
         prices: dict[str, float] = {}
+        prev_closes: dict[str, float] = {}
         ticker_subs: dict[int, dict[str, Any]] = {}
 
         try:
@@ -371,10 +373,11 @@ class TradeRepublicAPIClient:
                                 payload = json.loads(payload_str)
                                 if sub_id in ticker_subs:
                                     pos = ticker_subs[sub_id]
-
-                                    extracted_price = parse_ticker_price(payload)
-                                    if extracted_price is not None:
-                                        prices[pos["isin"]] = extracted_price
+                                    px, prev_c = parse_ticker_quote(payload)
+                                    if px is not None:
+                                        prices[pos["isin"]] = px
+                                    if prev_c is not None and prev_c > 0:
+                                        prev_closes[pos["isin"]] = prev_c
                             except (ValueError, KeyError, TypeError, AttributeError):
                                 continue
 
@@ -418,7 +421,19 @@ class TradeRepublicAPIClient:
 
                 securities_value += pos_value
 
-                holdings.append({"isin": isin, "name": name, "value": pos_value})
+                holdings.append(
+                    build_tr_holding(
+                        pos,
+                        isin=isin,
+                        name=name,
+                        net_size=net_size,
+                        average_buy_in=average_buy_in,
+                        pos_value=pos_value,
+                        pos_invested=pos_invested,
+                        prices=prices,
+                        prev_closes=prev_closes,
+                    )
+                )
 
             results["invested_capital"] = invested_capital
             results["net_value"] = securities_value + results["available_cash"]

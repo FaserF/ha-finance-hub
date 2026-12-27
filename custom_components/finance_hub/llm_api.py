@@ -59,6 +59,7 @@ async def async_setup_llm_api(hass: HomeAssistant) -> CALLBACK_TYPE | None:
                 "etfs_total": p.get("etfs_total", 0),
                 "stocks_total": p.get("stocks_total", 0),
                 "crypto_total": p.get("crypto_total", 0),
+                "etc_total": p.get("etc_total", 0),
             }
 
     class _CashflowTool(llm.Tool):
@@ -88,22 +89,12 @@ async def async_setup_llm_api(hass: HomeAssistant) -> CALLBACK_TYPE | None:
         async def async_call(
             self, hass: HomeAssistant, tool_input: llm.ToolInput, llm_context: llm.LLMContext
         ) -> Any:
+            from .portfolio_reconcile import build_canonical_accounts_list
+
             data = _hub_data(hass)
             if data is None:
                 return {"error": "not_ready"}
-            p = data.get("portfolio", {})
-            seen: set[str] = set()
-            accts: list[dict[str, Any]] = []
-            for key in ("cash_accounts", "konten_list", "depots_list"):
-                for item in p.get(key) or []:
-                    if not isinstance(item, dict):
-                        continue
-                    ident = str(item.get("id") or item.get("account_id") or item.get("iban") or item.get("name") or "")
-                    if ident and ident in seen:
-                        continue
-                    if ident:
-                        seen.add(ident)
-                    accts.append(item)
+            accts = build_canonical_accounts_list(data.get("portfolio") or {})
             return {"count": len(accts), "accounts": accts}
 
     class _HoldingsTool(llm.Tool):

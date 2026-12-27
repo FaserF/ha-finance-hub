@@ -17,11 +17,15 @@ export interface SnapshotPoint {
   net_worth: number;
   total_cash?: number;
   total_depot?: number;
-  etfs_total?: number;
-  stocks_total?: number;
-  crypto_total?: number;
+  etfs_total?: number | null;
+  stocks_total?: number | null;
+  crypto_total?: number | null;
+  etc_total?: number | null;
   interpolated?: boolean;
   backfilled?: boolean;
+  incomplete?: boolean;
+  outlier_reason?: string;
+  source?: string;
 }
 
 export interface TRStatus {
@@ -166,6 +170,7 @@ export interface CopilotSnapshot {
     etfs_total: number;
     stocks_total: number;
     crypto_total: number;
+    etc_total?: number;
     total_invested?: number;
     unrealized_pnl?: number;
     unrealized_pnl_percent?: number;

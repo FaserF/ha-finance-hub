@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 from collections import defaultdict
 from typing import Any
 
@@ -14,6 +15,7 @@ from .helpers import sanitize_account_name
 from .portfolio_classify import (
     CASH_ACCOUNT_TYPES,
     CRYPTO_KEYWORDS,
+    ETC_KEYWORDS,
     ETF_KEYWORDS,
     _is_traderepublic_account,
     _normalize_fints_holdings,
@@ -22,16 +24,23 @@ from .portfolio_classify import (
     classify_cash_account_type,
     resolve_account_interest_rate,
 )
+from .portfolio_reconcile import (
+    build_canonical_accounts_list,
+    compute_broker_reconciliation,
+)
 
 __all__ = [
     "CASH_ACCOUNT_TYPES",
     "CRYPTO_KEYWORDS",
+    "ETC_KEYWORDS",
     "ETF_KEYWORDS",
     "_is_traderepublic_account",
     "_normalize_fints_holdings",
     "_top_and_flop",
+    "build_canonical_accounts_list",
     "classify_asset",
     "classify_cash_account_type",
+    "compute_broker_reconciliation",
     "compute_portfolio_analytics",
     "resolve_account_interest_rate",
 ]
@@ -207,9 +216,13 @@ def compute_portfolio_analytics(
     total_invested = 0.0
     total_pnl = 0.0
 
-    name_map = {k.upper(): v for k, v in (security_name_map or {}).items() if v}
+    name_map = {
+        k.upper(): html.unescape(v).strip() for k, v in (security_name_map or {}).items() if v
+    }
     for pos in positions:
         pos["broker"] = canonical_institution_name(str(pos.get("broker") or "Broker"))
+        if pos.get("name"):
+            pos["name"] = html.unescape(str(pos["name"])).strip()
         asset_cls = classify_asset(pos, asset_overrides)
         pos["asset_class"] = asset_cls
         isin = str(pos.get("isin") or "").strip().upper()
@@ -232,6 +245,7 @@ def compute_portfolio_analytics(
     etfs_total = sum(float(p["market_value"]) for p in by_class["etf"])
     stocks_total = sum(float(p["market_value"]) for p in by_class["stock"])
     crypto_total = sum(float(p["market_value"]) for p in by_class["crypto"])
+    etc_total = sum(float(p["market_value"]) for p in by_class["etc"])
     other_total = sum(float(p["market_value"]) for p in by_class["other"])
 
     if cash_accounts:
@@ -239,7 +253,7 @@ def compute_portfolio_analytics(
     else:
         total_cash = fints_cash + ext_cash + manual_cash
 
-    positions_total = etfs_total + stocks_total + crypto_total + other_total
+    positions_total = etfs_total + stocks_total + crypto_total + etc_total + other_total
     fints_unitemized = sum(
         float(d.get("total_value") or 0.0)
         for d in fints_holdings_accounts.values()
@@ -275,6 +289,7 @@ def compute_portfolio_analytics(
     top_crypto, flop_crypto, top_5_crypto, flop_5_crypto = _top_and_flop(
         by_class["crypto"]
     )
+    top_etc, flop_etc, top_5_etc, flop_5_etc = _top_and_flop(by_class["etc"])
 
     ex_limit = float(external_data.get("exemption_limit") or 0.0)
     ex_used = float(external_data.get("exemption_used") or 0.0)
@@ -282,38 +297,65 @@ def compute_portfolio_analytics(
     # Group individual depots + clearing accounts vs non-depot cash/manual accounts
     depots_list: list[dict[str, Any]] = []
     konten_list: list[dict[str, Any]] = []
+    fints_name_counts: dict[tuple[str, str], int] = defaultdict(int)
     for d_key, dep in fints_holdings_accounts.items():
         if not isinstance(dep, dict):
             continue
+        b_name = canonical_institution_name(str(dep.get("bank_name") or "FinTS Depot"))
+        p_name = str(dep.get("product_name") or dep.get("account_number") or d_key)
+        fints_name_counts[(b_name, p_name)] += 1
+
+    for d_key, dep in fints_holdings_accounts.items():
+        if not isinstance(dep, dict):
+            continue
+        holdings = [h for h in (dep.get("holdings") or []) if isinstance(h, dict)]
         dep_val = sum(
             float(
                 h.get("total_value")
                 or (float(h.get("pieces") or 0) * float(h.get("market_value") or 0))
             )
-            for h in (dep.get("holdings") or [])
-            if isinstance(h, dict)
+            for h in holdings
         ) or float(dep.get("total_value") or 0.0)
+        b_name = canonical_institution_name(str(dep.get("bank_name") or "FinTS Depot"))
+        base_name = str(dep.get("product_name") or dep.get("account_number") or d_key)
+        dep_iban = str(dep.get("iban") or "").replace(" ", "").upper()
+        dep_acc_no = str(dep.get("account_number") or "").strip()
+        ident = dep_iban or dep_acc_no or d_key
+        label = (
+            f"{base_name} (•••{ident[-4:]})"
+            if fints_name_counts[(b_name, base_name)] > 1 and len(ident) >= 4
+            else base_name
+        )
         depots_list.append(
             {
-                "name": str(dep.get("product_name") or dep.get("account_id") or d_key),
-                "broker": canonical_institution_name(
-                    str(dep.get("bank_name") or "FinTS Depot")
-                ),
+                "id": ident,
+                "iban": dep_iban,
+                "account_number": dep_acc_no,
+                "name": label,
+                **({"raw_name": base_name} if label != base_name else {}),
+                "broker": b_name,
+                "provider": "fints",
+                "currency": str(dep.get("currency") or "EUR"),
+                "holdings_count": len(holdings),
                 "balance": round(dep_val, 2),
                 "kind": "depot",
             }
         )
     for b_key, b_label in (
         ("trade_republic", "Trade Republic"),
-        ("trading212", "Trading 212"),
-        ("alpaca", "Alpaca"),
+        ("trading_212", "Trading 212"),
+        ("alpaca", "Alpaca Markets"),
     ):
         b_info = (external_data.get("brokers") or {}).get(b_key) or {}
         if float(b_info.get("depot_value") or 0.0) > 0:
             depots_list.append(
                 {
+                    "id": f"depot_{b_key}",
                     "name": f"{b_label} Depot",
                     "broker": b_label,
+                    "provider": b_key,
+                    "currency": "EUR",
+                    "holdings_count": int(b_info.get("positions_count") or 0),
                     "balance": round(float(b_info["depot_value"]), 2),
                     "kind": "depot",
                 }
@@ -321,6 +363,8 @@ def compute_portfolio_analytics(
     for ca in cash_accounts:
         cat = str(ca.get("account_category") or "girokonto")
         item = {
+            **({"id": str(ca["id"])} if ca.get("id") else {}),
+            **({"iban": str(ca["iban"])} if ca.get("iban") else {}),
             "name": str(ca.get("name") or "Account"),
             "broker": str(ca.get("broker") or ""),
             "balance": round(float(ca.get("balance") or 0.0), 2),
@@ -333,6 +377,9 @@ def compute_portfolio_analytics(
             konten_list.append(item)
     depots_list.sort(key=lambda x: float(x["balance"]), reverse=True)
     konten_list.sort(key=lambda x: float(x["balance"]), reverse=True)
+    reconciliation_warnings = compute_broker_reconciliation(
+        depots_list, positions, fints_holdings_accounts
+    )
 
     return {
         "total_net_worth": round(net_worth, 2),
@@ -362,7 +409,9 @@ def compute_portfolio_analytics(
         "etfs_total": round(etfs_total, 2),
         "stocks_total": round(stocks_total, 2),
         "crypto_total": round(crypto_total, 2),
+        "etc_total": round(etc_total, 2),
         "other_total": round(other_total, 2),
+        "reconciliation_warnings": reconciliation_warnings,
         "positions_count": len(positions),
         "all_positions": positions,
         "by_broker": {k: round(v, 2) for k, v in by_broker.items()},
@@ -391,6 +440,10 @@ def compute_portfolio_analytics(
         "flop_crypto": flop_crypto,
         "top_5_crypto": top_5_crypto,
         "flop_5_crypto": flop_5_crypto,
+        "top_etc": top_etc,
+        "flop_etc": flop_etc,
+        "top_5_etc": top_5_etc,
+        "flop_5_etc": flop_5_etc,
         "exemption_order_limit": round(ex_limit, 2),
         "exemption_order_used": round(ex_used, 2),
         "exemption_order_remaining": round(max(0.0, ex_limit - ex_used), 2),

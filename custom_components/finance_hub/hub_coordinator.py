@@ -29,6 +29,8 @@ from .const import (
     CONF_MARIADB_PORT,
     CONF_MARIADB_USER,
     CONF_RETENTION_DAYS,
+    CONNECTION_TYPE_ENABLE_BANKING,
+    CONNECTION_TYPE_FINTS,
     CONNECTION_TYPE_HUB,
     DEFAULT_INCLUDE_PAPER_TRADING,
     DEFAULT_INFLATION_MODE,
@@ -49,15 +51,19 @@ from .history_backfill import (
     merge_backfill_monthly_series,
 )
 from .history_store import FinTSHistoryStore
+from .history_yahoo import build_yahoo_by_date
 from .hub_coordinator_helpers import (
     ECB_DE_HICP_URL,
     ECB_DEPOSIT_RATE_URL,
     INFLATION_CACHE_TTL,
     apply_display_name_map,
+    apply_fx_to_foreign_positions,
     async_fetch_ecb_rate,
     async_run_hub_db_sync,
     collect_fints_and_mm_data,
+    compute_portfolio_daily_pnl,
     compute_yield_by_range,
+    enrich_empty_psd2_transactions,
     hydrate_store_from_db,
     update_hub_device_metadata,
 )
@@ -69,13 +75,11 @@ from .moneymanager_sync import (
     compute_multi_year_summary,
     materialize_recurring_transactions,
 )
-from .plus_features import (
-    compute_plus_analytics,
-    compute_portfolio_breakdown,
-)
+from .plus_features import compute_plus_analytics, compute_portfolio_breakdown
 from .portfolio import compute_portfolio_analytics
 from .provider_cache import ProviderCacheManager, repair_corrupted_snapshots
 from .providers import CONNECTION_TYPE_FINANZFLUSS
+from .snapshot_repair import migrate_corrupted_snapshots
 from .xray import FinTSXRayEngine
 
 _LOGGER = logging.getLogger(__name__)
@@ -85,14 +89,9 @@ HUB_ENTITIES_ADDED_KEY = "_hub_entities_added"
 CONF_INCLUDED_FINTS_ENTRIES = "included_fints_entries"
 
 __all__ = [
-    "CONF_INCLUDED_FINTS_ENTRIES",
-    "ECB_DEPOSIT_RATE_URL",
-    "ECB_DE_HICP_URL",
-    "HUB_COORDINATOR_KEY",
-    "HUB_ENTITIES_ADDED_KEY",
-    "INFLATION_CACHE_TTL",
-    "FinTSPortfolioHubCoordinator",
-    "async_fetch_ecb_rate",
+    "CONF_INCLUDED_FINTS_ENTRIES", "ECB_DEPOSIT_RATE_URL", "ECB_DE_HICP_URL",
+    "HUB_COORDINATOR_KEY", "HUB_ENTITIES_ADDED_KEY", "INFLATION_CACHE_TTL",
+    "FinTSPortfolioHubCoordinator", "async_fetch_ecb_rate",
 ]
 
 
@@ -101,25 +100,31 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def __init__(self, hass: HomeAssistant) -> None:
         """Initialize the central portfolio hub coordinator."""
-        super().__init__(
-            hass,
-            _LOGGER,
-            name=f"{DOMAIN}_portfolio_hub",
-        )
+        super().__init__(hass, _LOGGER, name=f"{DOMAIN}_portfolio_hub")
         self.history_store = FinTSHistoryStore(hass, "portfolio_hub")
         self.xray_engine = FinTSXRayEngine(hass)
         self.macro_client = MacroDataClient(hass)
         self._mariadb_hydrated = False
         self._recompute_lock = asyncio.Lock()
         self._recompute_pending = False
+        self._db_sync_task: asyncio.Task[Any] | None = None
+
+    def cancel_background_tasks(self) -> None:
+        """Cancel pending background DB sync tasks during shutdown."""
+        task = self._db_sync_task
+        self._db_sync_task = None
+        if task is not None and not task.done():
+            task.cancel()
 
     def _get_bank_coordinators(self) -> list[tuple[str, Any]]:
-        """Return all active per-bank FinTSDataUpdateCoordinator instances."""
+        """Return only FinTS / Enable Banking (PSD2) bank coordinators."""
         domain_data = self.hass.data.get(DOMAIN, {})
+        bank_types = {CONNECTION_TYPE_FINTS, CONNECTION_TYPE_ENABLE_BANKING}
         return [
             (entry_id, coord)
             for entry_id, coord in domain_data.items()
-            if not entry_id.startswith("_") and hasattr(coord, "client")
+            if not entry_id.startswith("_")
+            and getattr(coord, "connection_type", None) in bank_types
         ]
 
     def _get_hub_options(self) -> dict[str, Any]:
@@ -206,6 +211,8 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def async_recompute(self) -> dict[str, Any]:
         """Aggregate all FinTS entries, external brokers, and stored history."""
+        if getattr(self.hass, "is_stopping", False):
+            return self.data or {}
         if self._recompute_lock.locked():
             self._recompute_pending = True
             async with self._recompute_lock:
@@ -213,6 +220,8 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         async with self._recompute_lock:
             try:
                 while True:
+                    if getattr(self.hass, "is_stopping", False):
+                        return self.data or {}
                     self._recompute_pending = False
                     result = await self._async_recompute_once()
                     if not self._recompute_pending:
@@ -250,10 +259,6 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         store_data = self.history_store.data
         cache_mgr = ProviderCacheManager(store_data)
-        repair_corrupted_snapshots(
-            store_data.setdefault("snapshots", {}),
-            store_data=store_data,
-        )
         bank_coords = self._get_bank_coordinators()
         excluded_ids: set[str] = set(options.get("excluded_fints_entries") or [])
         include_paper = bool(
@@ -326,6 +331,7 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "USD": float(macro_vals.get("ecb_eur_usd") or 1.08),
             "CHF": float(macro_vals.get("ecb_eur_chf") or 0.94),
         }
+        apply_fx_to_foreign_positions(portfolio, fx_rates)
         yahoo_history, yahoo_names = await async_build_yahoo_portfolio_history(
             self.hass,
             portfolio.get("all_positions", []),
@@ -333,11 +339,15 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             refresh_stale=True,
         )
         apply_display_name_map(portfolio, {**yahoo_names, **xray_names})
-        yahoo_depot_by_date = {
-            str(pt["date"]): float(pt["total_depot"])
-            for pt in yahoo_history
-            if pt.get("date") and pt.get("total_depot")
-        }
+        compute_portfolio_daily_pnl(portfolio)
+        yahoo_by_date = build_yahoo_by_date(yahoo_history)
+        yahoo_depot_by_date = {k: v["total_depot"] for k, v in yahoo_by_date.items()}
+        migrate_corrupted_snapshots(store_data, yahoo_by_date=yahoo_by_date)
+        repair_corrupted_snapshots(
+            store_data.setdefault("snapshots", {}),
+            store_data=store_data,
+            yahoo_by_date=yahoo_by_date,
+        )
         if macro_vals.get("bundesbank_tagesgeld_rate") is not None:
             bbk_tg = round(float(macro_vals["bundesbank_tagesgeld_rate"]), 2)
             portfolio["bundesbank_tagesgeld_rate"] = bbk_tg
@@ -350,6 +360,7 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             deduplicate_transactions,
             self.history_store.get_all_transactions() + mm_transactions,
         )
+        enrich_empty_psd2_transactions(all_txs, domain_data)
         exclusions_list: list[dict[str, Any]] = list(store_data.get("exclusions") or [])
         excluded_tx_ids = {
             str(e.get("item_id"))
@@ -407,43 +418,35 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             candidate_depot=float(portfolio.get("total_depot") or 0.0),
         )
         if can_record_today:
-            self.history_store.record_daily_snapshot(
-                {
-                    "net_worth": portfolio["total_net_worth"],
-                    "total_cash": portfolio["total_cash"],
-                    "total_depot": portfolio["total_depot"],
-                    "etfs_total": portfolio["etfs_total"],
-                    "stocks_total": portfolio["stocks_total"],
-                    "crypto_total": portfolio["crypto_total"],
-                }
-            )
+            self.history_store.record_daily_snapshot({
+                "net_worth": portfolio["total_net_worth"],
+                "total_cash": portfolio["total_cash"],
+                "total_depot": portfolio["total_depot"],
+                "etfs_total": portfolio["etfs_total"],
+                "stocks_total": portfolio["stocks_total"],
+                "crypto_total": portfolio["crypto_total"],
+                "etc_total": portfolio["etc_total"],
+                "source": "live", "backfilled": False, "interpolated": False,
+            })
         backfill_historical_snapshots(
-            self.hass,
-            self.history_store,
-            all_txs=all_txs,
-            own_ibans=own_ibans,
-            own_names=own_names,
-            portfolio=portfolio,
-            ff_backfill_enabled=ff_backfill,
-            yahoo_depot_by_date=yahoo_depot_by_date,
+            self.hass, self.history_store, all_txs=all_txs, own_ibans=own_ibans,
+            own_names=own_names, portfolio=portfolio, ff_backfill_enabled=ff_backfill,
+            yahoo_depot_by_date=yahoo_depot_by_date, yahoo_by_date=yahoo_by_date,
+            skip_today=not can_record_today,
         )
         await self.history_store.async_save()
         update_hub_device_metadata(self.hass)
 
-        self.hass.async_create_background_task(
-            async_run_hub_db_sync(
-                self.hass,
-                options,
-                self.history_store,
-                portfolio,
-                all_txs,
-                own_ibans,
-                own_names,
-                retention_days,
-                can_record_today,
-            ),
-            name="finance_hub_db_sync",
-        )
+        if not getattr(self.hass, "is_stopping", False) and (
+            self._db_sync_task is None or self._db_sync_task.done()
+        ):
+            self._db_sync_task = self.hass.async_create_background_task(
+                async_run_hub_db_sync(
+                    self.hass, options, self.history_store, portfolio,
+                    all_txs, own_ibans, own_names, retention_days, can_record_today,
+                ),
+                name="finance_hub_db_sync",
+            )
 
         snapshots_365d = self.history_store.get_recent_snapshots(365)
         xray_payload = await self.xray_engine.async_compute(

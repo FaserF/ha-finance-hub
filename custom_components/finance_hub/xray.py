@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html as _html
 import logging
 import math
 import re
@@ -110,7 +111,7 @@ class FinTSXRayEngine:
         h1_m = re.search(r"<h1[^>]*>(.*?)</h1>", html, re.IGNORECASE | re.DOTALL)
         if h1_m:
             raw_h1 = re.sub(r"<[^>]+>", " ", h1_m.group(1))
-            display_name = " ".join(raw_h1.split())[:120]
+            display_name = _html.unescape(" ".join(raw_h1.split()))[:120]
 
         return {
             "asset_class_label": "ETFs",
@@ -217,15 +218,21 @@ class FinTSXRayEngine:
         return out
 
     def get_cached_display_names(self) -> dict[str, str]:
-        """Return clean security display names resolved via JustETF / Informer cache."""
+        """Return HTML-unescaped security display names resolved via JustETF / Informer cache."""
         out: dict[str, str] = {}
         for isin, entry in self._cache.items():
             if not isinstance(entry, dict):
                 continue
             d = entry.get("data") or {}
             if isinstance(d, dict):
-                nm = str(d.get("display_name") or d.get("name") or "").strip()
+                raw_nm = str(d.get("display_name") or d.get("name") or "").strip()
+                nm = _html.unescape(raw_nm)
                 if nm:
+                    if nm != raw_nm:
+                        if "display_name" in d:
+                            d["display_name"] = nm
+                        if "name" in d:
+                            d["name"] = nm
                     out[str(isin).upper()] = nm
         return out
 

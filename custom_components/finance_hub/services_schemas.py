@@ -90,7 +90,9 @@ SET_BUDGET_SCHEMA = vol.Schema(
 SET_ASSET_OVERRIDE_SCHEMA = vol.Schema(
     {
         vol.Required("identifier"): cv.string,
-        vol.Required("asset_class"): vol.In(["etf", "stock", "crypto", "other"]),
+        vol.Required("asset_class"): vol.In(
+            ["etf", "etc", "stock", "crypto", "other"]
+        ),
         vol.Optional("entry_id"): cv.string,
     }
 )

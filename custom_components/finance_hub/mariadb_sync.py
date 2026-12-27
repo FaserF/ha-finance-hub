@@ -15,7 +15,11 @@ from .analytics import (
     extract_payment_method,
     is_internal_transfer,
 )
-from .mariadb_schema import SCHEMA_STATEMENTS, _load_history_from_mariadb_sync
+from .mariadb_schema import (
+    SCHEMA_STATEMENTS,
+    _load_history_from_mariadb_sync,
+    ensure_snapshot_columns,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -67,18 +71,21 @@ def _sync_to_mariadb(
         with conn.cursor() as cur:
             for stmt in SCHEMA_STATEMENTS:
                 cur.execute(stmt)
+            ensure_snapshot_columns(cur)
 
             today = datetime.now(UTC).strftime("%Y-%m-%d")
             if record_today_snapshot:
                 cur.execute(
                     """
                     INSERT INTO fints_snapshots
-                        (snapshot_date, net_worth, total_cash, total_depot, etfs_total, stocks_total, crypto_total)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                        (snapshot_date, net_worth, total_cash, total_depot, etfs_total, stocks_total, crypto_total, etc_total, snapshot_source, backfilled, interpolated, outlier_reason)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'live', 0, 0, '')
                     ON DUPLICATE KEY UPDATE
                         net_worth=VALUES(net_worth), total_cash=VALUES(total_cash),
                         total_depot=VALUES(total_depot), etfs_total=VALUES(etfs_total),
-                        stocks_total=VALUES(stocks_total), crypto_total=VALUES(crypto_total)
+                        stocks_total=VALUES(stocks_total), crypto_total=VALUES(crypto_total),
+                        etc_total=VALUES(etc_total), snapshot_source='live',
+                        backfilled=0, interpolated=0, outlier_reason=''
                     """,
                     (
                         today,
@@ -88,6 +95,7 @@ def _sync_to_mariadb(
                         portfolio["etfs_total"],
                         portfolio["stocks_total"],
                         portfolio["crypto_total"],
+                        portfolio.get("etc_total", 0.0),
                     ),
                 )
 
@@ -234,7 +242,7 @@ def _sync_to_mariadb(
                 ("history:meta", meta_payload),
             )
 
-            # Upsert any repaired historical snapshots so MariaDB stays consistent with quarantine repairs
+            # Upsert any repaired/migrated historical snapshots so MariaDB stays consistent
             if repaired_snapshots:
                 snap_rows = [
                     (
@@ -246,26 +254,43 @@ def _sync_to_mariadb(
                         ),
                         float(s_val.get("total_cash") or 0.0),
                         float(s_val.get("total_depot") or 0.0),
-                        float(s_val.get("etfs_total") or 0.0),
-                        float(s_val.get("stocks_total") or 0.0),
-                        float(s_val.get("crypto_total") or 0.0),
+                        None
+                        if s_val.get("etfs_total") is None
+                        else float(s_val["etfs_total"]),
+                        None
+                        if s_val.get("stocks_total") is None
+                        else float(s_val["stocks_total"]),
+                        None
+                        if s_val.get("crypto_total") is None
+                        else float(s_val["crypto_total"]),
+                        None
+                        if s_val.get("etc_total") is None
+                        else float(s_val["etc_total"]),
+                        str(s_val.get("source") or "")[:32],
+                        1 if s_val.get("backfilled") else 0,
+                        1 if s_val.get("interpolated") else 0,
+                        str(s_val.get("outlier_reason") or "")[:64],
                     )
                     for s_dt, s_val in repaired_snapshots.items()
-                    if isinstance(s_val, dict) and s_val.get("interpolated")
+                    if isinstance(s_val, dict)
                 ]
                 if snap_rows:
-                    cur.executemany(
-                        """
-                        INSERT INTO fints_snapshots
-                            (snapshot_date, net_worth, total_cash, total_depot, etfs_total, stocks_total, crypto_total)
-                        VALUES (%s, %s, %s, %s, %s, %s, %s)
-                        ON DUPLICATE KEY UPDATE
-                            net_worth=VALUES(net_worth), total_cash=VALUES(total_cash),
-                            total_depot=VALUES(total_depot), etfs_total=VALUES(etfs_total),
-                            stocks_total=VALUES(stocks_total), crypto_total=VALUES(crypto_total)
-                        """,
-                        snap_rows,
-                    )
+                    for i in range(0, len(snap_rows), 500):
+                        cur.executemany(
+                            """
+                            INSERT INTO fints_snapshots
+                                (snapshot_date, net_worth, total_cash, total_depot, etfs_total, stocks_total, crypto_total, etc_total, snapshot_source, backfilled, interpolated, outlier_reason)
+                            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                            ON DUPLICATE KEY UPDATE
+                                net_worth=VALUES(net_worth), total_cash=VALUES(total_cash),
+                                total_depot=VALUES(total_depot), etfs_total=VALUES(etfs_total),
+                                stocks_total=VALUES(stocks_total), crypto_total=VALUES(crypto_total),
+                                etc_total=VALUES(etc_total), snapshot_source=VALUES(snapshot_source),
+                                backfilled=VALUES(backfilled), interpolated=VALUES(interpolated),
+                                outlier_reason=VALUES(outlier_reason)
+                            """,
+                            snap_rows[i : i + 500],
+                        )
 
             # Persist full Hub SSoT blobs (LKG cache, AI insights, quarantine queue, goals, recurring, tags)
             for kv_key, kv_val in (extra_kv or {}).items():

@@ -1,674 +1,227 @@
 sync:
-  description: Trigger an immediate bank data synchronization for configured FinTS accounts.
+  description: "Trigger an immediate bank data synchronization for configured FinTS accounts."
   fields:
-    entry_id:
-      description: Specific FinTS configuration entry ID to sync (defaults to all configured accounts).
-      example: "01JABCDEF1234567"
-      required: false
-      selector:
-        text: {}
+    entry_id: {"description": "Specific FinTS configuration entry ID to sync (defaults to all configured accounts).", "example": "01JABCDEF1234567", "required": false, "selector": {"text": {}}}
 
 get_transactions:
-  description: Fetch recent bank transactions for an account via FinTS with optional date filtering.
+  description: "Fetch recent bank transactions for an account via FinTS with optional date filtering."
   fields:
-    iban:
-      description: Target account IBAN.
-      example: "DE89370501980000012345"
-      required: true
-      selector:
-        text: {}
-    entry_id:
-      description: Optional config entry ID if multiple banks have identical IBANs.
-      example: "01JABCDEF1234567"
-      required: false
-      selector:
-        text: {}
-    start_date:
-      description: Filter transactions on or after this date.
-      example: "2026-01-01"
-      required: false
-      selector:
-        date: {}
-    end_date:
-      description: Filter transactions on or before this date.
-      example: "2026-01-31"
-      required: false
-      selector:
-        date: {}
-    limit:
-      description: Maximum number of transactions to return.
-      example: 25
-      default: 50
-      required: false
-      selector:
-        number:
-          min: 1
-          max: 500
-          mode: box
+    iban: {"description": "Target account IBAN.", "example": "DE89370501980000012345", "required": true, "selector": {"text": {}}}
+    entry_id: {"description": "Optional config entry ID if multiple banks have identical IBANs.", "example": "01JABCDEF1234567", "required": false, "selector": {"text": {}}}
+    start_date: {"description": "Filter transactions on or after this date.", "example": "2026-01-01", "required": false, "selector": {"date": {}}}
+    end_date: {"description": "Filter transactions on or before this date.", "example": "2026-01-31", "required": false, "selector": {"date": {}}}
+    limit: {"description": "Maximum number of transactions to return.", "example": 25, "default": 50, "required": false, "selector": {"number": {"min": 1, "max": 500, "mode": "box"}}}
 
 get_holdings:
-  description: Fetch depot securities holdings for an investment/depot account via FinTS.
+  description: "Fetch depot securities holdings for an investment/depot account via FinTS."
   fields:
-    account:
-      description: Target depot account number or IBAN.
-      example: "1234567890"
-      required: true
-      selector:
-        text: {}
-    entry_id:
-      description: Optional config entry ID if multiple banks have identical account numbers.
-      example: "01JABCDEF1234567"
-      required: false
-      selector:
-        text: {}
+    account: {"description": "Target depot account number or IBAN.", "example": "1234567890", "required": true, "selector": {"text": {}}}
+    entry_id: {"description": "Optional config entry ID if multiple banks have identical account numbers.", "example": "01JABCDEF1234567", "required": false, "selector": {"text": {}}}
 
 import_transactions:
-  description: Import historical transactions from CSV (ING, Revolut, generic) or JSON into persistent storage.
+  description: "Import historical transactions from CSV (ING, Revolut, generic) or JSON into persistent storage."
   fields:
-    account_id:
-      description: Target account identifier or IBAN.
-      example: "revolut_eur"
-      required: true
-      selector:
-        text: {}
-    source_type:
-      description: Format preset of the import payload.
-      default: "generic_csv"
-      required: false
-      selector:
-        select:
-          options:
-            - ing_csv
-            - revolut_csv
-            - generic_csv
-            - json
-    csv_content:
-      description: Raw CSV or JSON string content to import.
-      required: false
-      selector:
-        text:
-          multiline: true
-    file_path:
-      description: Optional server file path to read CSV/JSON from.
-      example: "/config/revolut.csv"
-      required: false
-      selector:
-        text: {}
+    account_id: {"description": "Target account identifier or IBAN.", "example": "revolut_eur", "required": true, "selector": {"text": {}}}
+    source_type: {"description": "Format preset of the import payload.", "default": "generic_csv", "required": false, "selector": {"select": {"options": ["ing_csv", "revolut_csv", "generic_csv", "json"]}}}
+    csv_content: {"description": "Raw CSV or JSON string content to import.", "required": false, "selector": {"text": {"multiline": true}}}
+    file_path: {"description": "Optional server file path to read CSV/JSON from.", "example": "/config/revolut.csv", "required": false, "selector": {"text": {}}}
 
 upsert_manual_account:
-  description: Create or update a manual external account (e.g., Revolut, cash, private loan).
+  description: "Create or update a manual external account (e.g., Revolut, cash, private loan)."
   fields:
-    account_id:
-      description: Unique identifier for the manual account.
-      example: "revolut_eur"
-      required: true
-      selector:
-        text: {}
-    name:
-      description: Display name for the account.
-      example: "Revolut"
-      required: true
-      selector:
-        text: {}
-    balance:
-      description: Current account balance.
-      example: 1250.50
-      required: true
-      selector:
-        number:
-          step: 0.01
-          mode: box
-    account_type:
-      description: Account category (girokonto, tagesgeld, festgeld, verrechnungskonto, cash, depot, or other).
-      default: "girokonto"
-      required: false
-      selector:
-        select:
-          options:
-            - girokonto
-            - tagesgeld
-            - festgeld
-            - verrechnungskonto
-            - cash
-            - depot
-            - other
-    interest_rate:
-      description: Optional annual interest rate (%) or 'ecb' to track the ECB Deposit Facility Rate.
-      required: false
-      selector:
-        text: {}
-    currency:
-      description: Three-letter currency code.
-      default: "EUR"
-      required: false
-      selector:
-        text: {}
-    iban:
-      description: Optional IBAN for internal-transfer deduplication.
-      required: false
-      selector:
-        text: {}
+    account_id: {"description": "Unique identifier for the manual account.", "example": "revolut_eur", "required": true, "selector": {"text": {}}}
+    name: {"description": "Display name for the account.", "example": "Revolut", "required": true, "selector": {"text": {}}}
+    balance: {"description": "Current account balance.", "example": 1250.5, "required": true, "selector": {"number": {"step": 0.01, "mode": "box"}}}
+    account_type: {"description": "Account category (girokonto, tagesgeld, festgeld, verrechnungskonto, cash, depot, or other).", "default": "girokonto", "required": false, "selector": {"select": {"options": ["girokonto", "tagesgeld", "festgeld", "verrechnungskonto", "cash", "depot", "other"]}}}
+    interest_rate: {"description": "Optional annual interest rate (%) or 'ecb' to track the ECB Deposit Facility Rate.", "required": false, "selector": {"text": {}}}
+    currency: {"description": "Three-letter currency code.", "default": "EUR", "required": false, "selector": {"text": {}}}
+    iban: {"description": "Optional IBAN for internal-transfer deduplication.", "required": false, "selector": {"text": {}}}
 
 set_category_rule:
-  description: Add or update a transaction categorization rule.
+  description: "Add or update a transaction categorization rule."
   fields:
-    pattern:
-      description: Substring or regex pattern matched against merchant/purpose.
-      example: "rewe"
-      required: true
-      selector:
-        text: {}
-    category:
-      description: Target category name.
-      example: "Groceries"
-      required: true
-      selector:
-        text: {}
+    pattern: {"description": "Substring or regex pattern matched against merchant/purpose.", "example": "rewe", "required": true, "selector": {"text": {}}}
+    category: {"description": "Target category name.", "example": "Groceries", "required": true, "selector": {"text": {}}}
 
 set_budget:
-  description: Set a monthly spending limit for a category.
+  description: "Set a monthly spending limit for a category."
   fields:
-    category:
-      description: Category name.
-      example: "Groceries"
-      required: true
-      selector:
-        text: {}
-    monthly_limit:
-      description: Monthly budget limit in EUR.
-      example: 400
-      required: true
-      selector:
-        number:
-          min: 0
-          step: 1
-          mode: box
+    category: {"description": "Category name.", "example": "Groceries", "required": true, "selector": {"text": {}}}
+    monthly_limit: {"description": "Monthly budget limit in EUR.", "example": 400, "required": true, "selector": {"number": {"min": 0, "step": 1, "mode": "box"}}}
 
 set_asset_override:
-  description: Override the asset class of a security by ISIN or ticker.
+  description: "Override the asset class of a security by ISIN or ticker."
   fields:
-    identifier:
-      description: ISIN or ticker symbol.
-      example: "IE00B4L5Y983"
-      required: true
-      selector:
-        text: {}
-    asset_class:
-      description: Asset class override.
-      required: true
-      selector:
-        select:
-          options:
-            - etf
-            - stock
-            - crypto
-            - other
+    identifier: {"description": "ISIN or ticker symbol.", "example": "IE00B4L5Y983", "required": true, "selector": {"text": {}}}
+    asset_class: {"description": "Asset class override.", "required": true, "selector": {"select": {"options": ["etf", "etc", "stock", "crypto", "other"]}}}
 
 get_statements:
-  description: Return electronic bank statement metadata from FinTS (HKEKA/HKDKA).
+  description: "Return electronic bank statement metadata from FinTS (HKEKA/HKDKA)."
   fields:
-    entry_id:
-      description: Optional FinTS config entry ID.
-      required: false
-      selector:
-        text: {}
+    entry_id: {"description": "Optional FinTS config entry ID.", "required": false, "selector": {"text": {}}}
 
 get_status_protocol:
-  description: Return FinTS execution status protocol entries (HKPRO).
+  description: "Return FinTS execution status protocol entries (HKPRO)."
   fields:
-    entry_id:
-      description: Optional FinTS config entry ID.
-      required: false
-      selector:
-        text: {}
-
+    entry_id: {"description": "Optional FinTS config entry ID.", "required": false, "selector": {"text": {}}}
 
 trading212_cancel_order:
-  name: Trading 212 Cancel Order
-  description: Cancel a specific open Trading 212 order by order ID.
+  name: "Trading 212 Cancel Order"
+  description: "Cancel a specific open Trading 212 order by order ID."
   fields:
-    order_id:
-      required: true
-      selector:
-        text: {}
-    entry_id:
-      required: false
-      selector:
-        text: {}
+    order_id: {"required": true, "selector": {"text": {}}}
+    entry_id: {"required": false, "selector": {"text": {}}}
 
 trading212_cancel_all_orders:
-  name: Trading 212 Cancel All Orders
-  description: Cancel all open Trading 212 orders.
+  name: "Trading 212 Cancel All Orders"
+  description: "Cancel all open Trading 212 orders."
   fields:
-    entry_id:
-      required: false
-      selector:
-        text: {}
+    entry_id: {"required": false, "selector": {"text": {}}}
 
 alpaca_place_order:
-  name: Alpaca Place Order (Paper Trading default)
-  description: Place a buy or sell order on Alpaca Markets (requires confirm_live=true for live accounts).
+  name: "Alpaca Place Order (Paper Trading default)"
+  description: "Place a buy or sell order on Alpaca Markets (requires confirm_live=true for live accounts)."
   fields:
-    entry_id:
-      required: false
-      selector:
-        text: {}
-    symbol:
-      required: true
-      selector:
-        text: {}
-    side:
-      required: true
-      selector:
-        select:
-          options: [buy, sell]
-    order_type:
-      required: true
-      selector:
-        select:
-          options: [market, limit, stop, stop_limit]
-    time_in_force:
-      required: true
-      selector:
-        select:
-          options: [day, gtc, ioc, fok]
-    qty:
-      required: false
-      selector:
-        number:
-          min: 0
-          step: 0.001
-          mode: box
-    notional:
-      required: false
-      selector:
-        number:
-          min: 0
-          step: 0.01
-          mode: box
-    limit_price:
-      required: false
-      selector:
-        number:
-          min: 0
-          step: 0.01
-          mode: box
-    stop_price:
-      required: false
-      selector:
-        number:
-          min: 0
-          step: 0.01
-          mode: box
-    confirm_live:
-      required: false
-      default: false
-      selector:
-        boolean: {}
+    entry_id: {"required": false, "selector": {"text": {}}}
+    symbol: {"required": true, "selector": {"text": {}}}
+    side: {"required": true, "selector": {"select": {"options": ["buy", "sell"]}}}
+    order_type: {"required": true, "selector": {"select": {"options": ["market", "limit", "stop", "stop_limit"]}}}
+    time_in_force: {"required": true, "selector": {"select": {"options": ["day", "gtc", "ioc", "fok"]}}}
+    qty: {"required": false, "selector": {"number": {"min": 0, "step": 0.001, "mode": "box"}}}
+    notional: {"required": false, "selector": {"number": {"min": 0, "step": 0.01, "mode": "box"}}}
+    limit_price: {"required": false, "selector": {"number": {"min": 0, "step": 0.01, "mode": "box"}}}
+    stop_price: {"required": false, "selector": {"number": {"min": 0, "step": 0.01, "mode": "box"}}}
+    confirm_live: {"required": false, "default": false, "selector": {"boolean": {}}}
 
 alpaca_cancel_order:
-  name: Alpaca Cancel Order
-  description: Cancel an open Alpaca Markets order by ID.
+  name: "Alpaca Cancel Order"
+  description: "Cancel an open Alpaca Markets order by ID."
   fields:
-    entry_id:
-      required: false
-      selector:
-        text: {}
-    order_id:
-      required: true
-      selector:
-        text: {}
-    confirm_live:
-      required: false
-      default: false
-      selector:
-        boolean: {}
+    entry_id: {"required": false, "selector": {"text": {}}}
+    order_id: {"required": true, "selector": {"text": {}}}
+    confirm_live: {"required": false, "default": false, "selector": {"boolean": {}}}
 
 alpaca_close_position:
-  name: Alpaca Close Position
-  description: Close an open Alpaca Markets position.
+  name: "Alpaca Close Position"
+  description: "Close an open Alpaca Markets position."
   fields:
-    entry_id:
-      required: false
-      selector:
-        text: {}
-    symbol:
-      required: true
-      selector:
-        text: {}
-    qty:
-      required: false
-      selector:
-        number:
-          min: 0
-          step: 0.001
-          mode: box
-    percentage:
-      required: false
-      selector:
-        number:
-          min: 0
-          max: 100
-          step: 1
-          mode: slider
-    confirm_live:
-      required: false
-      default: false
-      selector:
-        boolean: {}
+    entry_id: {"required": false, "selector": {"text": {}}}
+    symbol: {"required": true, "selector": {"text": {}}}
+    qty: {"required": false, "selector": {"number": {"min": 0, "step": 0.001, "mode": "box"}}}
+    percentage: {"required": false, "selector": {"number": {"min": 0, "max": 100, "step": 1, "mode": "slider"}}}
+    confirm_live: {"required": false, "default": false, "selector": {"boolean": {}}}
 
 ingest_receipt:
-  description: Ingest a supermarket receipt (e.g. from Grocery Hub Lidl Plus or PENNY eBons) with hybrid bank-booking reconciliation.
+  description: "Ingest a supermarket receipt (e.g. from Grocery Hub Lidl Plus or PENNY eBons) with hybrid bank-booking reconciliation."
   fields:
-    receipt_id:
-      description: Unique receipt identifier.
-      required: true
-      selector:
-        text: {}
-    provider:
-      description: Supermarket provider slug (lidl, penny, rewe, edeka, etc.).
-      required: true
-      selector:
-        text: {}
-    store_name:
-      description: Display store name.
-      required: false
-      selector:
-        text: {}
-    market:
-      description: Specific store/branch name.
-      required: false
-      selector:
-        text: {}
-    date:
-      description: Receipt ISO date (YYYY-MM-DD).
-      required: true
-      selector:
-        text: {}
-    total:
-      description: Total receipt amount in EUR.
-      required: true
-      selector:
-        number:
-          step: 0.01
-          mode: box
-    currency:
-      description: ISO currency code (default EUR).
-      required: false
-      selector:
-        text: {}
-    items:
-      description: List of itemized line items.
-      required: false
-      selector:
-        object: {}
+    receipt_id: {"description": "Unique receipt identifier.", "required": true, "selector": {"text": {}}}
+    provider: {"description": "Supermarket provider slug (lidl, penny, rewe, edeka, etc.).", "required": true, "selector": {"text": {}}}
+    store_name: {"description": "Display store name.", "required": false, "selector": {"text": {}}}
+    market: {"description": "Specific store/branch name.", "required": false, "selector": {"text": {}}}
+    date: {"description": "Receipt ISO date (YYYY-MM-DD).", "required": true, "selector": {"text": {}}}
+    total: {"description": "Total receipt amount in EUR.", "required": true, "selector": {"number": {"step": 0.01, "mode": "box"}}}
+    currency: {"description": "ISO currency code (default EUR).", "required": false, "selector": {"text": {}}}
+    items: {"description": "List of itemized line items.", "required": false, "selector": {"object": {}}}
 
 set_exclusion:
-  name: Set exclusion
-  description: Dynamically exclude, approve, or revert a transaction, account, or snapshot in hub statistics.
+  name: "Set exclusion"
+  description: "Dynamically exclude, approve, or revert a transaction, account, or snapshot in hub statistics."
   fields:
-    item_type:
-      name: Item type
-      required: true
-      selector:
-        select:
-          options: [tx, account, snapshot]
-    item_id:
-      name: Item ID
-      required: true
-      selector:
-        text:
-    action:
-      name: Action
-      default: exclude
-      selector:
-        select:
-          options: [exclude, approve, revert]
-    reason:
-      name: Reason
-      selector:
-        text:
+    item_type: {"name": "Item type", "required": true, "selector": {"select": {"options": ["tx", "account", "snapshot"]}}}
+    item_id: {"name": "Item ID", "required": true, "selector": {"text": null}}
+    action: {"name": "Action", "default": "exclude", "selector": {"select": {"options": ["exclude", "approve", "revert"]}}}
+    reason: {"name": "Reason", "selector": {"text": null}}
 
 review_quarantine:
-  name: Review quarantine item
-  description: Approve a repaired outlier snapshot or restore the original raw value.
+  name: "Review quarantine item"
+  description: "Approve a repaired outlier snapshot or restore the original raw value."
   fields:
-    item_id:
-      name: Item ID
-      required: true
-      selector:
-        text:
-    decision:
-      name: Decision
-      required: true
-      selector:
-        select:
-          options: [keep_repaired, restore_original]
+    item_id: {"name": "Item ID", "required": true, "selector": {"text": null}}
+    decision: {"name": "Decision", "required": true, "selector": {"select": {"options": ["keep_repaired", "restore_original"]}}}
 
 recompute_auto_budgets:
-  name: Recompute auto budgets
-  description: Generate median monthly budgets for unconfigured categories from trailing full months.
+  name: "Recompute auto budgets"
+  description: "Generate median monthly budgets for unconfigured categories from trailing full months."
   fields:
-    months:
-      name: Trailing months
-      default: 6
-      selector:
-        number:
-          min: 3
-          max: 12
+    months: {"name": "Trailing months", "default": 6, "selector": {"number": {"min": 3, "max": 12}}}
 
 trading212_get_orders:
-  name: Trading 212 get open orders
-  description: List open equity orders for a configured Trading 212 account.
+  name: "Trading 212 get open orders"
+  description: "List open equity orders for a configured Trading 212 account."
   fields:
-    entry_id:
-      name: Config entry ID
-      selector:
-        text:
+    entry_id: {"name": "Config entry ID", "selector": {"text": null}}
 
 trading212_get_dividends:
-  name: Trading 212 get dividends
-  description: Fetch historical dividend payouts from Trading 212.
+  name: "Trading 212 get dividends"
+  description: "Fetch historical dividend payouts from Trading 212."
   fields:
-    entry_id:
-      name: Config entry ID
-      selector:
-        text:
-    limit:
-      name: Limit
-      default: 50
-      selector:
-        number:
-          min: 1
-          max: 50
+    entry_id: {"name": "Config entry ID", "selector": {"text": null}}
+    limit: {"name": "Limit", "default": 50, "selector": {"number": {"min": 1, "max": 50}}}
 
 trading212_place_market_order:
-  name: Trading 212 place market order
-  description: Place a market buy (positive quantity) or sell (negative quantity) order on Trading 212.
+  name: "Trading 212 place market order"
+  description: "Place a market buy (positive quantity) or sell (negative quantity) order on Trading 212."
   fields:
-    ticker:
-      name: Ticker
-      required: true
-      selector:
-        text:
-    quantity:
-      name: Quantity
-      required: true
-      selector:
-        number:
-          step: any
-          mode: box
-    confirm_live:
-      name: Confirm live trade
-      default: false
-      selector:
-        boolean:
-    entry_id:
-      name: Config entry ID
-      selector:
-        text:
+    ticker: {"name": "Ticker", "required": true, "selector": {"text": null}}
+    quantity: {"name": "Quantity", "required": true, "selector": {"number": {"step": "any", "mode": "box"}}}
+    confirm_live: {"name": "Confirm live trade", "default": false, "selector": {"boolean": null}}
+    entry_id: {"name": "Config entry ID", "selector": {"text": null}}
 
 trading212_place_limit_order:
-  name: Trading 212 place limit order
-  description: Place a limit buy/sell order on Trading 212.
+  name: "Trading 212 place limit order"
+  description: "Place a limit buy/sell order on Trading 212."
   fields:
-    ticker:
-      name: Ticker
-      required: true
-      selector:
-        text:
-    quantity:
-      name: Quantity
-      required: true
-      selector:
-        number:
-          step: any
-          mode: box
-    limit_price:
-      name: Limit price
-      required: true
-      selector:
-        number:
-          step: any
-          mode: box
-    time_validity:
-      name: Time validity
-      default: DAY
-      selector:
-        select:
-          options: [DAY, GOOD_TILL_CANCEL]
-    confirm_live:
-      name: Confirm live trade
-      default: false
-      selector:
-        boolean:
-    entry_id:
-      name: Config entry ID
-      selector:
-        text:
+    ticker: {"name": "Ticker", "required": true, "selector": {"text": null}}
+    quantity: {"name": "Quantity", "required": true, "selector": {"number": {"step": "any", "mode": "box"}}}
+    limit_price: {"name": "Limit price", "required": true, "selector": {"number": {"step": "any", "mode": "box"}}}
+    time_validity: {"name": "Time validity", "default": "DAY", "selector": {"select": {"options": ["DAY", "GOOD_TILL_CANCEL"]}}}
+    confirm_live: {"name": "Confirm live trade", "default": false, "selector": {"boolean": null}}
+    entry_id: {"name": "Config entry ID", "selector": {"text": null}}
 
 yahoo_get_quote:
-  name: Yahoo Finance get quote
-  description: Fetch current price, change %, 52w range, and chart points for a ticker or ISIN.
+  name: "Yahoo Finance get quote"
+  description: "Fetch current price, change %, 52w range, and chart points for a ticker or ISIN."
   fields:
-    symbol:
-      name: Symbol or ISIN
-      required: true
-      selector:
-        text:
-    range:
-      name: Chart range
-      default: 5d
-      selector:
-        text:
+    symbol: {"name": "Symbol or ISIN", "required": true, "selector": {"text": null}}
+    range: {"name": "Chart range", "default": "5d", "selector": {"text": null}}
 
 yahoo_search_ticker:
-  name: Yahoo Finance search ticker
-  description: Search ticker symbols by company name, WKN, or ISIN.
+  name: "Yahoo Finance search ticker"
+  description: "Search ticker symbols by company name, WKN, or ISIN."
   fields:
-    query:
-      name: Query
-      required: true
-      selector:
-        text:
-    limit:
-      name: Limit
-      default: 10
-      selector:
-        number:
-          min: 1
-          max: 25
+    query: {"name": "Query", "required": true, "selector": {"text": null}}
+    limit: {"name": "Limit", "default": 10, "selector": {"number": {"min": 1, "max": 25}}}
 
 yahoo_get_historical_data:
-  name: Yahoo Finance get historical data
-  description: Fetch historical OHLCV bars from Yahoo Finance.
+  name: "Yahoo Finance get historical data"
+  description: "Fetch historical OHLCV bars from Yahoo Finance."
   fields:
-    symbol:
-      name: Symbol
-      required: true
-      selector:
-        text:
-    period:
-      name: Period
-      default: 1mo
-      selector:
-        text:
-    interval:
-      name: Interval
-      default: 1d
-      selector:
-        text:
+    symbol: {"name": "Symbol", "required": true, "selector": {"text": null}}
+    period: {"name": "Period", "default": "1mo", "selector": {"text": null}}
+    interval: {"name": "Interval", "default": "1d", "selector": {"text": null}}
 
 yahoo_get_market_overview:
-  name: Yahoo Finance market overview
-  description: Fetch quote snapshots for key indices, ETFs, commodities, crypto, and FX.
+  name: "Yahoo Finance market overview"
+  description: "Fetch quote snapshots for key indices, ETFs, commodities, crypto, and FX."
   fields:
-    symbols:
-      name: Symbols
-      selector:
-        object:
+    symbols: {"name": "Symbols", "selector": {"object": null}}
 
 sync_paperless:
-  name: Sync Paperless-ngx invoices
-  description: Fetch documents from Paperless-ngx, extract invoice/payroll metadata, and reconcile them with Finance Hub history.
+  name: "Sync Paperless-ngx invoices"
+  description: "Fetch documents from Paperless-ngx, extract invoice/payroll metadata, and reconcile them with Finance Hub history."
   fields:
-    paperless_url:
-      name: Paperless URL
-      required: true
-      selector:
-        text:
-    api_token:
-      name: Paperless API token
-      required: true
-      selector:
-        text:
-          type: password
-    document_id:
-      name: Document ID
-      selector:
-        number:
-          min: 1
-          mode: box
-    dry_run:
-      name: Dry run
-      default: false
-      selector:
-        boolean:
-    reset_links:
-      name: Reset existing Paperless links
-      default: false
-      selector:
-        boolean:
-    pending_max_age_days:
-      name: Pending max age (days)
-      selector:
-        number:
-          min: 1
-          mode: box
+    paperless_url: {"name": "Paperless URL", "required": true, "selector": {"text": null}}
+    api_token: {"name": "Paperless API token", "required": true, "selector": {"text": {"type": "password"}}}
+    document_id: {"name": "Document ID", "selector": {"number": {"min": 1, "mode": "box"}}}
+    dry_run: {"name": "Dry run", "default": false, "selector": {"boolean": null}}
+    reset_links: {"name": "Reset existing Paperless links", "default": false, "selector": {"boolean": null}}
+    pending_max_age_days: {"name": "Pending max age (days)", "selector": {"number": {"min": 1, "mode": "box"}}}
 
 generate_ai_insights:
-  name: Generate AI insights
-  description: Generate AI-powered financial forecasts, year-over-year summaries, and anomaly insights.
+  name: "Generate AI insights"
+  description: "Generate AI-powered financial forecasts, year-over-year summaries, and anomaly insights."
   fields:
-    kind:
-      name: Insight kind
-      default: all
-      selector:
-        select:
-          options: [all, forecast, yoy, anomalies]
-    year:
-      name: Target year
-      selector:
-        number:
-          min: 2000
-          max: 2100
-          mode: box
-    ai_entity_id:
-      name: AI entity ID
-      selector:
-        text:
-    notify:
-      name: Send notification
-      default: false
-      selector:
-        boolean:
+    kind: {"name": "Insight kind", "default": "all", "selector": {"select": {"options": ["all", "forecast", "yoy", "anomalies"]}}}
+    year: {"name": "Target year", "selector": {"number": {"min": 2000, "max": 2100, "mode": "box"}}}
+    ai_entity_id: {"name": "AI entity ID", "selector": {"text": null}}
+    notify: {"name": "Send notification", "default": false, "selector": {"boolean": null}}

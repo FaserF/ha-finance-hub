@@ -12,9 +12,14 @@ SCHEMA_STATEMENTS = (
         net_worth DECIMAL(14,2) NOT NULL,
         total_cash DECIMAL(14,2) NOT NULL,
         total_depot DECIMAL(14,2) NOT NULL,
-        etfs_total DECIMAL(14,2) NOT NULL,
-        stocks_total DECIMAL(14,2) NOT NULL,
-        crypto_total DECIMAL(14,2) NOT NULL,
+        etfs_total DECIMAL(14,2) DEFAULT NULL,
+        stocks_total DECIMAL(14,2) DEFAULT NULL,
+        crypto_total DECIMAL(14,2) DEFAULT NULL,
+        etc_total DECIMAL(14,2) DEFAULT NULL,
+        snapshot_source VARCHAR(32) DEFAULT '',
+        backfilled TINYINT(1) DEFAULT 0,
+        interpolated TINYINT(1) DEFAULT 0,
+        outlier_reason VARCHAR(64) DEFAULT '',
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     """,
@@ -96,6 +101,27 @@ SCHEMA_STATEMENTS = (
 )
 
 
+def ensure_snapshot_columns(cur: Any) -> None:
+    """Ensure fints_snapshots has nullable asset-class columns, etc_total, and quality metadata."""
+    for col in ("etfs_total", "stocks_total", "crypto_total"):
+        cur.execute(f"SHOW COLUMNS FROM fints_snapshots LIKE '{col}'")
+        row = cur.fetchone()
+        if row and len(row) >= 3 and str(row[2]).upper() == "NO":
+            cur.execute(
+                f"ALTER TABLE fints_snapshots MODIFY COLUMN {col} DECIMAL(14,2) DEFAULT NULL"
+            )
+    for col, ddl in (
+        ("etc_total", "DECIMAL(14,2) DEFAULT NULL"),
+        ("snapshot_source", "VARCHAR(32) DEFAULT ''"),
+        ("backfilled", "TINYINT(1) DEFAULT 0"),
+        ("interpolated", "TINYINT(1) DEFAULT 0"),
+        ("outlier_reason", "VARCHAR(64) DEFAULT ''"),
+    ):
+        cur.execute(f"SHOW COLUMNS FROM fints_snapshots LIKE '{col}'")
+        if not cur.fetchone():
+            cur.execute(f"ALTER TABLE fints_snapshots ADD COLUMN {col} {ddl}")
+
+
 def _load_history_from_mariadb_sync(
     *,
     host: str,
@@ -133,6 +159,7 @@ def _load_history_from_mariadb_sync(
                 cur.execute(
                     "ALTER TABLE fints_transactions ADD COLUMN payment_method VARCHAR(64) DEFAULT ''"
                 )
+            ensure_snapshot_columns(cur)
 
             cur.execute(
                 "SELECT tx_id, account_id, tx_date, amount, currency, purpose, applicant_name, category, source, payment_method FROM fints_transactions"
@@ -153,7 +180,7 @@ def _load_history_from_mariadb_sync(
                 }
 
             cur.execute(
-                "SELECT snapshot_date, net_worth, total_cash, total_depot, etfs_total, stocks_total, crypto_total FROM fints_snapshots"
+                "SELECT snapshot_date, net_worth, total_cash, total_depot, etfs_total, stocks_total, crypto_total, etc_total, snapshot_source, backfilled, interpolated, outlier_reason FROM fints_snapshots"
             )
             for row in cur.fetchall():
                 dt_str = str(row[0])[:10]
@@ -163,9 +190,14 @@ def _load_history_from_mariadb_sync(
                     "total_net_worth": float(row[1]),
                     "total_cash": float(row[2]),
                     "total_depot": float(row[3]),
-                    "etfs_total": float(row[4]),
-                    "stocks_total": float(row[5]),
-                    "crypto_total": float(row[6]),
+                    "etfs_total": None if row[4] is None else float(row[4]),
+                    "stocks_total": None if row[5] is None else float(row[5]),
+                    "crypto_total": None if row[6] is None else float(row[6]),
+                    "etc_total": None if row[7] is None else float(row[7]),
+                    "source": str(row[8] or ""),
+                    "backfilled": bool(row[9]),
+                    "interpolated": bool(row[10]),
+                    **({"outlier_reason": str(row[11])} if row[11] else {}),
                 }
 
             cur.execute(

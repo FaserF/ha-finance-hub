@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html as _html
 import json
 import logging
 import re
@@ -75,7 +76,7 @@ def parse_informer_html(html: str, url: str) -> dict[str, Any] | None:
     if not html:
         return None
     title_m = _TITLE_RE.search(html)
-    raw_title = re.sub(r"\s+", " ", title_m.group(1)).strip() if title_m else ""
+    raw_title = _html.unescape(re.sub(r"\s+", " ", title_m.group(1))).strip() if title_m else ""
     parts = [p.strip() for p in raw_title.split("|") if p.strip()]
     name = parts[0] if parts else raw_title
     isin = next((p for p in parts if _ISIN_RE.match(p)), "")
@@ -155,7 +156,7 @@ def parse_informer_html(html: str, url: str) -> dict[str, Any] | None:
         return None
 
     return {
-        "name": str(product.get("name") or name or isin or "Unknown"),
+        "name": _html.unescape(str(product.get("name") or name or isin or "Unknown")).strip(),
         "isin": str(product.get("isin") or isin or ""),
         "wkn": str(product.get("wkn") or wkn or ""),
         "asset_type": asset_type,
@@ -234,7 +235,7 @@ async def async_resolve_informer(
                         if full_url in seen_urls:
                             continue
                         seen_urls.add(full_url)
-                        clean_title = re.sub(r"\s+", " ", title).strip()
+                        clean_title = _html.unescape(re.sub(r"\s+", " ", title)).strip()
                         isin_m = re.search(r"/([A-Z]{2}[A-Z0-9]{9}[0-9])/?$", path.upper())
                         results.append(
                             {

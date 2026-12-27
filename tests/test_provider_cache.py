@@ -178,7 +178,7 @@ def test_backfill_overwrites_zero_snapshots_with_ff_periods() -> None:
 
 
 def test_repair_corrupted_snapshots_multi_day_outage_and_trailing_boot_dip() -> None:
-    """Multi-day outages up to 21 days and trailing 10 EUR boot-race snapshots are repaired."""
+    """Multi-day outages (>=3 days) are flagged incomplete without Yahoo (never linearly fabricated); trailing boot dip is repaired."""
     snaps: dict = {
         "2026-12-01": {
             "date": "2026-12-01",
@@ -210,7 +210,9 @@ def test_repair_corrupted_snapshots_multi_day_outage_and_trailing_boot_dip() -> 
 
     repaired = repair_corrupted_snapshots(snaps)
     assert repaired == 11
-    assert snaps["2026-12-06"]["net_worth"] > 460000.0
+    assert snaps["2026-12-06"]["interpolated"] is False
+    assert snaps["2026-12-06"]["incomplete"] is True
+    assert snaps["2026-12-06"]["outlier_reason"] == "dip"
     assert snaps["2026-12-13"]["net_worth"] > 460000.0
     assert snaps["2026-12-13"]["interpolated"] is True
 

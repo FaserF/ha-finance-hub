@@ -190,6 +190,30 @@ def _normalize_position(
     }
 
 
+_T212_SUFFIX_CURRENCIES: tuple[tuple[str, str], ...] = (
+    ("_US_EQ", "USD"),
+    ("_UK_EQ", "GBP"),
+    ("_CH_EQ", "CHF"),
+    ("_CA_EQ", "CAD"),
+    ("_DE_EQ", "EUR"),
+    ("_NL_EQ", "EUR"),
+    ("_FR_EQ", "EUR"),
+    ("_ES_EQ", "EUR"),
+    ("_IT_EQ", "EUR"),
+)
+
+
+def _infer_t212_currency(raw: Any, ticker: str) -> str:
+    explicit = str(_get_field(raw, "currency", "currencyCode", default="") or "").upper()
+    if explicit:
+        return explicit
+    tk = ticker.upper()
+    for sfx, curr in _T212_SUFFIX_CURRENCIES:
+        if tk.endswith(sfx):
+            return curr
+    return "EUR"
+
+
 def _collect_traderepublic(
     hass: HomeAssistant, *, include_paper_trading: bool = False
 ) -> dict[str, Any]:
@@ -254,6 +278,17 @@ def _collect_traderepublic(
             iterable = []
 
         positions = [_normalize_position(pos, "Trade Republic") for pos in iterable]
+        # Legacy cache recovery: single holding without invested/pnl uses top-level invested_capital
+        if len(positions) == 1 and invested > 0:
+            p0 = positions[0]
+            if (
+                abs(float(p0.get("profit_loss") or 0.0)) < 1e-9
+                and abs(float(p0.get("invested") or 0.0) - float(p0.get("market_value") or 0.0)) < 0.02
+            ):
+                mv0 = float(p0.get("market_value") or 0.0)
+                p0["invested"] = round(invested, 2)
+                p0["profit_loss"] = round(mv0 - invested, 2)
+                p0["profit_loss_percent"] = round(((mv0 - invested) / invested) * 100.0, 2)
         depot_val = (
             sum(p["market_value"] for p in positions)
             if positions
@@ -357,10 +392,36 @@ def _collect_trading212(
         else:
             items = []
 
-        positions = [
-            _normalize_position(pos, "Trading 212", fallback_id=str(slug))
-            for slug, pos in items
-        ]
+        acct_currency = str(_get_field(data, "currency", default="EUR") or "EUR").upper()
+        positions = []
+        for slug, pos in items:
+            norm = _normalize_position(pos, "Trading 212", fallback_id=str(slug))
+            native_curr = _infer_t212_currency(pos, norm.get("ticker") or "")
+            raw_ppl = _get_field(pos, "ppl", "profit_loss", "unrealized_pnl")
+            if native_curr != acct_currency:
+                norm["native_currency"] = native_curr
+                norm["native_current_price"] = norm.get("current_price")
+                norm["currency"] = acct_currency
+            if len(items) == 1 and invested > 0 and raw_ppl is not None:
+                ppl_val = round(_to_float(raw_ppl), 2)
+                inv_eur = round(invested, 2)
+                mv_eur = round(inv_eur + ppl_val, 2)
+                qty = float(norm.get("quantity") or 0.0)
+                norm["invested"] = inv_eur
+                norm["profit_loss"] = ppl_val
+                norm["profit_loss_percent"] = round((ppl_val / inv_eur) * 100.0, 2)
+                norm["market_value"] = mv_eur
+                norm["currency"] = acct_currency
+                if qty > 0:
+                    norm["current_price"] = round(mv_eur / qty, 4)
+            elif raw_ppl is not None and native_curr == acct_currency:
+                ppl_val = round(_to_float(raw_ppl), 2)
+                norm["profit_loss"] = ppl_val
+                norm["invested"] = round(float(norm.get("market_value") or 0.0) - ppl_val, 2)
+                inv = float(norm["invested"])
+                if inv > 0:
+                    norm["profit_loss_percent"] = round((ppl_val / inv) * 100.0, 2)
+            positions.append(norm)
         depot_val = (
             sum(p["market_value"] for p in positions)
             if positions

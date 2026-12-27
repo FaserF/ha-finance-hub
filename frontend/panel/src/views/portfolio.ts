@@ -257,7 +257,7 @@ export function renderPortfolioView(ctx: PanelViewContext): TemplateResult {
                         const id = pos.isin || pos.ticker || pos.name;
                         if (id) void ctx.callAction({ type: "finance_hub/set_asset_override", identifier: id, asset_class: (e.target as HTMLSelectElement).value }, tr(lang, "asset_override"));
                       }}>
-                      ${["etf", "stock", "crypto", "bond", "cash"].map((c) => html`<option value=${c} ?selected=${String(pos.asset_class || "").toLowerCase() === c}>${c.toUpperCase()}</option>`)}
+                      ${["etf", "etc", "stock", "crypto", "other"].map((c) => html`<option value=${c} ?selected=${String(pos.asset_class || "").toLowerCase() === c}>${c.toUpperCase()}</option>`)}
                     </select>
                   </td>
                   <td class="num">${pos.quantity != null ? Number(pos.quantity).toFixed(2) : "—"}</td>

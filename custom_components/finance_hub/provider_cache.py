@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import copy
+import logging
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from .snapshot_repair import _record_quarantine_item, repair_corrupted_snapshots
+
+_LOGGER = logging.getLogger(__name__)
 
 DEFAULT_LKG_TTL_HOURS = 168  # kept for backwards compatibility
 DEFAULT_STALE_AFTER_HOURS = 24
@@ -376,6 +379,19 @@ class ProviderCacheManager:
                     and prev_depot > 1000
                     and candidate_depot < prev_depot * 0.35
                 ):
+                    return False
+                if (
+                    candidate_depot is not None
+                    and prev_depot > 1000
+                    and self.degraded_providers
+                    and candidate_depot < prev_depot * 0.80
+                ):
+                    _LOGGER.warning(
+                        "Skipping daily snapshot: partial depot %.2f vs %.2f (>20%% drop) with degraded providers %s",
+                        candidate_depot,
+                        prev_depot,
+                        [d.get("name") for d in self.degraded_providers],
+                    )
                     return False
                 if candidate_cash is not None:
                     prev_cash = float(prev_s.get("total_cash") or 0.0)

@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 from .const import DOMAIN
 from .hub_coordinator import HUB_COORDINATOR_KEY
+from .portfolio_reconcile import build_canonical_accounts_list
 from .providers.trading212 import Trading212Coordinator
 
 if TYPE_CHECKING:
@@ -19,12 +20,45 @@ def _hub_data(hass: HomeAssistant) -> dict[str, Any] | None:
     return hub.data
 
 
+def _snapshot_data_quality(snapshots: list[dict[str, Any]]) -> dict[str, Any]:
+    total = len(snapshots)
+    backfilled = sum(1 for s in snapshots if s.get("backfilled"))
+    interpolated = sum(1 for s in snapshots if s.get("interpolated"))
+    incomplete = sum(1 for s in snapshots if s.get("incomplete"))
+    live = sum(
+        1
+        for s in snapshots
+        if not s.get("backfilled") and not s.get("interpolated") and not s.get("incomplete")
+    )
+    warnings: list[str] = []
+    if total == 0:
+        warnings.append("No historical snapshots available.")
+    else:
+        if live == 0:
+            warnings.append("No clean live snapshots in this range; deltas are reconstructed.")
+        if interpolated > 0:
+            warnings.append(f"{interpolated} of {total} snapshots were linearly interpolated across short gaps.")
+        if backfilled > 0:
+            warnings.append(f"{backfilled} of {total} snapshots were backfilled or market-reconstructed.")
+        if incomplete > 0:
+            warnings.append(f"{incomplete} of {total} snapshots are marked incomplete due to multi-day sync gaps.")
+    return {
+        "total_days": total,
+        "live_days": live,
+        "backfilled_days": backfilled,
+        "interpolated_days": interpolated,
+        "incomplete_days": incomplete,
+        "reliable": total > 0 and live == total and incomplete == 0 and interpolated == 0,
+        "warnings": warnings,
+    }
+
+
 def register_portfolio_tools(core: Any, hass: HomeAssistant) -> None:
     """Register net worth, accounts, holdings, X-Ray, and dividends MCP tools."""
 
     @core.tool(
         "finance_get_net_worth",
-        "Get total net worth, depot value, cash, ETFs, stocks, crypto, and allocation summary.",
+        "Get total net worth, depot value, cash, ETFs, stocks, crypto, ETCs, and allocation summary.",
         read_only=True,
         category="portfolio",
     )
@@ -33,19 +67,26 @@ def register_portfolio_tools(core: Any, hass: HomeAssistant) -> None:
         if data is None:
             return {"error": "hub_not_ready"}
         p = data.get("portfolio") or {}
-        return {
+        out: dict[str, Any] = {
             "total_net_worth": p.get("total_net_worth", 0),
             "total_depot": p.get("total_depot", 0),
             "total_cash": p.get("total_cash", 0),
             "etfs_total": p.get("etfs_total", 0),
             "stocks_total": p.get("stocks_total", 0),
             "crypto_total": p.get("crypto_total", 0),
+            "etc_total": p.get("etc_total", 0),
+            "other_total": p.get("other_total", 0),
+            "daily_pnl": p.get("daily_pnl", 0),
+            "daily_pnl_percent": p.get("daily_pnl_percent", 0),
             "currency": "EUR",
         }
+        if p.get("reconciliation_warnings"):
+            out["reconciliation_warnings"] = p["reconciliation_warnings"]
+        return out
 
     @core.tool(
         "finance_get_net_worth_history",
-        "Get daily net worth, depot, and cash history over the last N days (default 7) with EUR and % change.",
+        "Get daily net worth, depot, and cash history over the last N days (default 7) with EUR and % change and data quality metadata.",
         {
             "type": "object",
             "properties": {
@@ -76,8 +117,12 @@ def register_portfolio_tools(core: Any, hass: HomeAssistant) -> None:
             (snapshots[-1].get("net_worth") if snapshots[-1].get("net_worth") is not None else snapshots[-1].get("total_net_worth"))
             or 0.0
         ) if snapshots else 0.0
+        start_dep = float(snapshots[0].get("total_depot") or 0.0) if snapshots else 0.0
+        end_dep = float(snapshots[-1].get("total_depot") or 0.0) if snapshots else 0.0
         delta_eur = round(end_nw - start_nw, 2)
         delta_pct = round((delta_eur / start_nw) * 100, 2) if start_nw else 0.0
+        dep_delta_eur = round(end_dep - start_dep, 2)
+        dep_delta_pct = round((dep_delta_eur / start_dep) * 100, 2) if start_dep else 0.0
         return {
             "days_requested": days,
             "count": len(snapshots),
@@ -88,12 +133,17 @@ def register_portfolio_tools(core: Any, hass: HomeAssistant) -> None:
             "end_net_worth": round(end_nw, 2),
             "delta_eur": delta_eur,
             "delta_pct": delta_pct,
+            "start_depot": round(start_dep, 2),
+            "end_depot": round(end_dep, 2),
+            "depot_delta_eur": dep_delta_eur,
+            "depot_delta_pct": dep_delta_pct,
+            "data_quality": _snapshot_data_quality(snapshots),
             "snapshots": snapshots,
         }
 
     @core.tool(
         "finance_get_accounts",
-        "List all linked bank, cash, and broker accounts with current balances and types.",
+        "List all linked bank, cash, and broker accounts (deduplicated canonical list) with current balances and types.",
         read_only=True,
         category="portfolio",
     )
@@ -102,21 +152,11 @@ def register_portfolio_tools(core: Any, hass: HomeAssistant) -> None:
         if data is None:
             return {"error": "hub_not_ready"}
         p = data.get("portfolio") or {}
-        raw_accts: list[dict[str, Any]] = []
-        for key in ("cash_accounts", "konten_list", "depots_list"):
-            items = p.get(key)
-            if isinstance(items, list):
-                raw_accts.extend(item for item in items if isinstance(item, dict))
-        seen: set[str] = set()
-        accts: list[dict[str, Any]] = []
-        for acc in raw_accts:
-            ident = str(acc.get("id") or acc.get("account_id") or acc.get("iban") or acc.get("name") or "")
-            if ident and ident in seen:
-                continue
-            if ident:
-                seen.add(ident)
-            accts.append(acc)
-        return {"count": len(accts), "accounts": accts}
+        accts = build_canonical_accounts_list(p)
+        out: dict[str, Any] = {"count": len(accts), "accounts": accts}
+        if p.get("reconciliation_warnings"):
+            out["reconciliation_warnings"] = p["reconciliation_warnings"]
+        return out
 
     @core.tool(
         "finance_get_portfolio_holdings",

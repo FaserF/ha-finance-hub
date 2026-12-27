@@ -181,7 +181,9 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
         {
             "type": "finance_hub/set_asset_override",
             vol.Required("identifier"): str,
-            vol.Required("asset_class"): vol.In(["etf", "stock", "crypto", "other"]),
+            vol.Required("asset_class"): vol.In(
+                ["etf", "etc", "stock", "crypto", "other"]
+            ),
         }
     )
     @websocket_api.require_admin

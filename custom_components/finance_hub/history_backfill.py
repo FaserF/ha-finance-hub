@@ -103,6 +103,8 @@ def backfill_historical_snapshots(
     portfolio: dict[str, Any],
     ff_backfill_enabled: bool = False,
     yahoo_depot_by_date: dict[str, float] | None = None,
+    yahoo_by_date: dict[str, dict[str, float]] | None = None,
+    skip_today: bool = False,
 ) -> None:
     """Backfill missing or zero past snapshots from MoneyManager, transactions, Yahoo, and Finanzfluss."""
     snaps: dict[str, dict[str, Any]] = history_store.data.setdefault("snapshots", {})
@@ -114,9 +116,45 @@ def backfill_historical_snapshots(
     if cur_depot <= 0.0 and _has_healthy_depot_history(snaps):
         return
 
-    yahoo_dates = sorted((yahoo_depot_by_date or {}).keys())
+    yahoo_rich_dates = sorted((yahoo_by_date or {}).keys())
+    yahoo_dates = yahoo_rich_dates or sorted((yahoo_depot_by_date or {}).keys())
+
+    def _classes_for_date(ds: str) -> dict[str, float | None]:
+        if yahoo_by_date:
+            row = yahoo_by_date.get(ds)
+            if row is None and yahoo_rich_dates:
+                prev = None
+                for yd in yahoo_rich_dates:
+                    if yd <= ds:
+                        prev = yd
+                    else:
+                        break
+                row = yahoo_by_date.get(prev) if prev is not None else None
+            if isinstance(row, dict):
+                return {
+                    "etfs_total": round(float(row["etfs_total"]), 2)
+                    if row.get("etfs_total") is not None
+                    else None,
+                    "stocks_total": round(float(row["stocks_total"]), 2)
+                    if row.get("stocks_total") is not None
+                    else None,
+                    "crypto_total": round(float(row["crypto_total"]), 2)
+                    if row.get("crypto_total") is not None
+                    else None,
+                    "etc_total": round(float(row["etc_total"]), 2)
+                    if row.get("etc_total") is not None
+                    else None,
+                }
+        return {
+            "etfs_total": None,
+            "stocks_total": None,
+            "crypto_total": None,
+            "etc_total": None,
+        }
 
     def _depot_for_date(ds: str) -> float:
+        if yahoo_by_date and ds in yahoo_by_date:
+            return round(float(yahoo_by_date[ds]["total_depot"]), 2)
         if yahoo_depot_by_date and ds in yahoo_depot_by_date:
             return round(float(yahoo_depot_by_date[ds]), 2)
         if yahoo_dates:
@@ -127,8 +165,11 @@ def backfill_historical_snapshots(
                     prev = yd
                 else:
                     break
-            if prev is not None and yahoo_depot_by_date:
-                return round(float(yahoo_depot_by_date[prev]), 2)
+            if prev is not None:
+                if yahoo_by_date and prev in yahoo_by_date:
+                    return round(float(yahoo_by_date[prev]["total_depot"]), 2)
+                if yahoo_depot_by_date and prev in yahoo_depot_by_date:
+                    return round(float(yahoo_depot_by_date[prev]), 2)
         return round(cur_depot, 2)
 
     # 1. MoneyManager assetChartData (cached, non-destructive)
@@ -148,9 +189,11 @@ def backfill_historical_snapshots(
                     "net_worth": round(val, 2),
                     "total_cash": round(val, 2),
                     "total_depot": 0.0,
-                    "etfs_total": 0.0,
-                    "stocks_total": 0.0,
-                    "crypto_total": 0.0,
+                    "etfs_total": None,
+                    "stocks_total": None,
+                    "crypto_total": None,
+                    "etc_total": None,
+                    "source": "moneymanager_backfill",
                     "backfilled": True,
                 }
 
@@ -160,19 +203,17 @@ def backfill_historical_snapshots(
             dt = str(pt.get("date") or "")[:10]
             nw = float(pt.get("net_worth") or 0.0)
             if len(dt) == 10 and nw > 0 and _can_backfill_slot(snaps, dt):
+                has_y = bool(yahoo_by_date or yahoo_depot_by_date)
                 dep_val = (
-                    _depot_for_date(dt)
-                    if yahoo_depot_by_date
-                    else round(max(0.0, nw - cur_cash), 2)
+                    _depot_for_date(dt) if has_y else round(max(0.0, nw - cur_cash), 2)
                 )
                 snaps[dt] = {
                     "date": dt,
                     "net_worth": round(nw, 2),
                     "total_cash": round(cur_cash, 2),
                     "total_depot": dep_val,
-                    "etfs_total": float(portfolio.get("etfs_total") or 0.0),
-                    "stocks_total": float(portfolio.get("stocks_total") or 0.0),
-                    "crypto_total": float(portfolio.get("crypto_total") or 0.0),
+                    **_classes_for_date(dt),
+                    "source": "finanzfluss_backfill",
                     "backfilled": True,
                 }
 
@@ -201,16 +242,19 @@ def backfill_historical_snapshots(
                 cur_dt = today_dt
                 while cur_dt >= start_dt:
                     ds = cur_dt.isoformat()
-                    if _can_backfill_slot(snaps, ds):
+                    if (not skip_today or cur_dt < today_dt) and _can_backfill_slot(
+                        snaps, ds
+                    ):
                         dep_val = _depot_for_date(ds)
                         snaps[ds] = {
                             "date": ds,
                             "net_worth": round(max(0.0, run_cash + dep_val), 2),
                             "total_cash": round(max(0.0, run_cash), 2),
                             "total_depot": dep_val,
-                            "etfs_total": float(portfolio.get("etfs_total") or 0.0),
-                            "stocks_total": float(portfolio.get("stocks_total") or 0.0),
-                            "crypto_total": float(portfolio.get("crypto_total") or 0.0),
+                            **_classes_for_date(ds),
+                            "source": "market_reconstructed"
+                            if yahoo_by_date
+                            else "tx_backfill",
                             "backfilled": True,
                         }
                     run_cash -= daily_flow.get(ds, 0.0)
@@ -262,9 +306,8 @@ def backfill_historical_snapshots(
                 "net_worth": nw_val,
                 "total_cash": round(min(cur_cash, nw_val), 2),
                 "total_depot": round(max(0.0, nw_val - cur_cash), 2),
-                "etfs_total": float(portfolio.get("etfs_total") or 0.0),
-                "stocks_total": float(portfolio.get("stocks_total") or 0.0),
-                "crypto_total": float(portfolio.get("crypto_total") or 0.0),
+                **_classes_for_date(ds),
+                "source": "finanzfluss_backfill",
                 "backfilled": True,
             }
         # Interpolate daily points between consecutive monthly anchors for smooth 1Y/MAX charts
@@ -286,13 +329,8 @@ def backfill_historical_snapshots(
                                 "net_worth": interp_nw,
                                 "total_cash": round(min(cur_cash, interp_nw), 2),
                                 "total_depot": round(max(0.0, interp_nw - cur_cash), 2),
-                                "etfs_total": float(portfolio.get("etfs_total") or 0.0),
-                                "stocks_total": float(
-                                    portfolio.get("stocks_total") or 0.0
-                                ),
-                                "crypto_total": float(
-                                    portfolio.get("crypto_total") or 0.0
-                                ),
+                                **_classes_for_date(cur_ds),
+                                "source": "finanzfluss_backfill",
                                 "backfilled": True,
                             }
             except ValueError as err:

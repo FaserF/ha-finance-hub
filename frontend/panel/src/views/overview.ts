@@ -43,6 +43,11 @@ export function renderOverviewView(ctx: PanelViewContext): TemplateResult {
         .filter((x) => (x.asset_class || "").toLowerCase() === "crypto")
         .reduce((a, x) => a + Number(x.market_value ?? x.value ?? 0), 0)
     : Number(p?.crypto_total || 0);
+  const etcVal = isFiltered
+    ? filteredPositions
+        .filter((x) => (x.asset_class || "").toLowerCase() === "etc")
+        .reduce((a, x) => a + Number(x.market_value ?? x.value ?? 0), 0)
+    : Number(p?.etc_total || 0);
   const depotVal = isFiltered
     ? filteredPositions.reduce((a, x) => a + Number(x.market_value ?? x.value ?? 0), 0)
     : Number(p?.total_depot || 0);
@@ -294,7 +299,8 @@ export function renderOverviewView(ctx: PanelViewContext): TemplateResult {
           [
             { label: tr(lang, "etfs_lbl"), value: etfsVal, color: "var(--accent, var(--faserf-accent))" },
             { label: tr(lang, "stocks_lbl"), value: stocksVal, color: "var(--ok, var(--faserf-ok))" },
-            { label: tr(lang, "crypto_lbl"), value: cryptoVal, color: "var(--warn, var(--faserf-warn))" },
+            { label: tr(lang, "etc_lbl"), value: etcVal, color: "var(--warn, var(--faserf-warn))" },
+            { label: tr(lang, "crypto_lbl"), value: cryptoVal, color: "#8b5cf6" },
             { label: tr(lang, "cash_lbl"), value: cashVal, color: "var(--info, var(--faserf-info))" },
           ],
           isFiltered ? tr(lang, "filtered_lbl") : tr(lang, "total_lbl"),

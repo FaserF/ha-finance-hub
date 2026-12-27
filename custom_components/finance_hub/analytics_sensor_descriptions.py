@@ -67,6 +67,7 @@ ANALYTICS_SENSOR_DESCRIPTIONS: tuple[FinTSAnalyticsSensorDescription, ...] = (
             "etfs_total": d.get("portfolio", {}).get("etfs_total"),
             "stocks_total": d.get("portfolio", {}).get("stocks_total"),
             "crypto_total": d.get("portfolio", {}).get("crypto_total"),
+            "etc_total": d.get("portfolio", {}).get("etc_total"),
             "total_cash": d.get("portfolio", {}).get("total_cash"),
             "total_depot": d.get("portfolio", {}).get("total_depot"),
             "daily_history_30d": d.get("snapshots_30d", []),
@@ -199,6 +200,23 @@ ANALYTICS_SENSOR_DESCRIPTIONS: tuple[FinTSAnalyticsSensorDescription, ...] = (
                 p
                 for p in d.get("portfolio", {}).get("all_positions", [])
                 if p.get("asset_class") == "crypto"
+            ],
+        },
+    ),
+    FinTSAnalyticsSensorDescription(
+        key="etc_total",
+        name="ETCs & Commodities Total Value",
+        icon="mdi:gold",
+        device_class=SensorDeviceClass.MONETARY,
+        state_class=SensorStateClass.TOTAL,
+        native_unit_of_measurement="EUR",
+        entity_registry_enabled_default=True,
+        value_fn=lambda d: d.get("portfolio", {}).get("etc_total"),
+        attrs_fn=lambda d: {
+            "positions": [
+                p
+                for p in d.get("portfolio", {}).get("all_positions", [])
+                if p.get("asset_class") == "etc"
             ],
         },
     ),

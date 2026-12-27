@@ -2,8 +2,33 @@
 
 from __future__ import annotations
 
+import html
 import logging
+import re
 from typing import Any
+
+ETC_KEYWORDS = (
+    "euwax",
+    "xetra-gold",
+    "xetra gold",
+    "boerse stuttg. euwax",
+    "physical gold",
+    "physical silver",
+    "gold etc",
+    "silver etc",
+    "silber etc",
+    "gold bullion",
+    "commodity",
+    "rohstoff",
+    "edelmetall",
+    "wisdomtree physical",
+    "ishares physical",
+    "invesco physical",
+    "xtrackers ie physical",
+    "amundi physical",
+    "sprott physical",
+)
+_STANDALONE_ETC_RE = re.compile(r"\betc\b", re.IGNORECASE)
 
 ETF_KEYWORDS = (
     "etf",
@@ -73,7 +98,7 @@ def classify_asset(
     position: dict[str, Any],
     asset_overrides: dict[str, str] | None = None,
 ) -> str:
-    """Classify a holding/position into etf, stock, crypto, or other."""
+    """Classify a holding/position into etf, etc, stock, crypto, or other."""
     overrides = asset_overrides or {}
     isin = str(position.get("isin") or "").strip().upper()
     ticker = str(position.get("ticker") or "").strip().upper()
@@ -85,10 +110,10 @@ def classify_asset(
     inst_type = str(position.get("instrument_type") or "").lower()
     if "crypto" in inst_type:
         return "crypto"
-    if ("etf" in inst_type and "stock" not in inst_type) or "fund" in inst_type:
-        return "etf"
+    if "etc" in inst_type or "commodity" in inst_type:
+        return "etc"
 
-    name_lower = str(position.get("name") or "").lower()
+    name_lower = html.unescape(str(position.get("name") or "")).lower()
     if any(kw in name_lower for kw in CRYPTO_KEYWORDS) or ticker in {
         "BTC",
         "ETH",
@@ -96,6 +121,12 @@ def classify_asset(
         "XRP",
     }:
         return "crypto"
+    if any(kw in name_lower for kw in ETC_KEYWORDS) or _STANDALONE_ETC_RE.search(
+        name_lower
+    ):
+        return "etc"
+    if ("etf" in inst_type and "stock" not in inst_type) or "fund" in inst_type:
+        return "etf"
     if any(kw in name_lower for kw in ETF_KEYWORDS):
         return "etf"
     if "bond" in inst_type or "anleihe" in name_lower:
@@ -114,7 +145,7 @@ def _normalize_fints_holdings(
         )
         for h in depot.get("holdings", []):
             isin = str(h.get("isin") or "").strip()
-            name = str(h.get("name") or isin or "Unknown").strip()
+            name = html.unescape(str(h.get("name") or isin or "Unknown")).strip()
             pieces = float(h.get("pieces") or 0.0)
             unit_price = float(h.get("market_value") or 0.0)
             market_val = float(h.get("total_value") or (pieces * unit_price))
