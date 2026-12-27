@@ -7,7 +7,7 @@
 
 ## Installation
 
-1. Add `https://github.com/FaserF/ha-finance-hub` via Home Assistant Marketplace / HACS and download **Finance & Banking Hub**.
+1. Add `https://faserf.github.io/ha-finance-hub/` via Home Assistant Marketplace / HACS and download **Finance & Banking Hub**.
 2. Restart Home Assistant.
 3. Open **Settings → Devices & Services → Add Integration** and search for **Finance & Banking Hub**.
 4. Accept the data processing summary (all banking credentials remain strictly local in HA's encrypted config entry storage).

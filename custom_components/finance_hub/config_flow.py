@@ -218,7 +218,7 @@ class FinTSConfigFlow(
                 ),
                 errors={"base": "no_bank_found"} if not matches else {},
                 description_placeholders={
-                    "docs_url": "https://github.com/FaserF/ha-finance-hub#-supported-providers"
+                    "docs_url": "https://faserf.github.io/ha-finance-hub/#supported-providers"
                 },
             )
 
@@ -226,7 +226,7 @@ class FinTSConfigFlow(
             step_id="user",
             data_schema=build_bank_selection_schema(all_opts, "ing"),
             description_placeholders={
-                "docs_url": "https://github.com/FaserF/ha-finance-hub#-supported-providers"
+                "docs_url": "https://faserf.github.io/ha-finance-hub/#supported-providers"
             },
         )
 
@@ -327,7 +327,7 @@ class FinTSConfigFlow(
             description_placeholders={
                 "bank_name": self._fints_preset_name or "Your Bank",
                 "login_hint": login_hint,
-                "docs_url": "https://github.com/FaserF/ha-finance-hub#-supported-providers",
+                "docs_url": "https://faserf.github.io/ha-finance-hub/#supported-providers",
                 "fints_portal_url": "https://www.fints.org/de/",
             },
         )
