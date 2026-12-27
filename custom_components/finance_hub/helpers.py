@@ -461,28 +461,32 @@ def fetch_fints_bank_extras(client: Any) -> dict[str, Any]:
         "latest_statement_date": None, "statements": [], "status_protocol": [],
     }
 
-    def _safe_call(label: str, fn: Any) -> Any:
+    def _safe_call(label: str, attr_name: str) -> Any:
+        fn = getattr(client, attr_name, None)
+        if not callable(fn):
+            _LOGGER.debug("FinTS client does not expose %s (%s)", label, attr_name)
+            return None
         try:
             return fn()
         except Exception as err:  # noqa: BLE001
             _LOGGER.debug("Could not fetch FinTS %s: %s", label, err)
             return None
 
-    info = _safe_call("bank info", client.get_information)
+    info = _safe_call("bank info", "get_information")
     if isinstance(info, dict):
         bpd = info.get("bank") or {}
         extras["bank_info"] = {"name": str(bpd.get("name") or ""), "supported_operations": len(bpd.get("supported_operations") or {})}
-    eps = _safe_call("communication endpoints", client.get_communication_endpoints)
+    eps = _safe_call("communication endpoints", "get_communication_endpoints")
     if isinstance(eps, list):
         extras["communication_endpoints"] = [str(e) for e in eps[:10]]
-    stmts = _safe_call("statements", client.get_statements)
+    stmts = _safe_call("statements", "get_statements")
     if isinstance(stmts, list):
         extras["statements_count"] = len(stmts)
         dates = [str(getattr(s, "date", "") or "") for s in stmts if getattr(s, "date", None)]
         if dates:
             extras["latest_statement_date"] = max(dates)
         extras["statements"] = [{"number": str(getattr(s, "statement_number", "")), "date": str(getattr(s, "date", ""))} for s in stmts[:10]]
-    proto = _safe_call("status protocol", client.get_status_protocol)
+    proto = _safe_call("status protocol", "get_status_protocol")
     if isinstance(proto, list):
         extras["status_protocol"] = [str(p) for p in proto[:10]]
     return extras
