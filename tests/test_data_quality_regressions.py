@@ -335,6 +335,16 @@ def test_tr_holding_recovery_t212_fx_and_yahoo_daily_pnl() -> None:
     assert pos_list[0]["daily_pnl"] == 200.0
     assert pos_list[0]["daily_pnl_percent"] == 2.56
 
+    # Holiday/weekend flat carry-forward closes are skipped when computing daily_pnl
+    etf_list = [{"isin": "IE000OEF25S1", "name": "Test ETF", "market_value": 6260.0, "quantity": 1000.0, "current_price": 6.26, "daily_pnl": 0.0, "daily_pnl_percent": 0.0}]
+    _apply_daily_pnl_and_price_from_cache(
+        etf_list,
+        {"IE000OEF25S1": {"data": {"currency": "EUR", "daily_closes": {"2026-12-23": 6.29, "2026-12-24": 6.26, "2026-12-25": 6.26}}}},
+        {"EUR": 1.0},
+    )
+    assert etf_list[0]["daily_pnl"] == -30.0
+    assert etf_list[0]["daily_pnl_percent"] == -0.48
+
 
 def test_html_unescape_and_psd2_tx_enrichment() -> None:
     parsed = parse_informer_html("<title>AI &amp; Quantum ETF | IE0000ZL1RD2</title>", "https://www.finanzfluss.de/informer/etf/ie0000zl1rd2/")

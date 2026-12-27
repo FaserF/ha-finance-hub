@@ -138,7 +138,7 @@ def _apply_daily_pnl_and_price_from_cache(
         if qty <= 0 and mv > 0 and latest_close_eur > 0:
             pos["quantity"] = round(mv / latest_close_eur, 8)
 
-        # Compute daily PnL from the last two available trading-day closes
+        # Compute daily PnL from the last two distinct trading-day closes (skip weekend/holiday flat carry-forwards)
         if (
             len(sorted_ds) >= 2
             and mv > 0
@@ -147,6 +147,12 @@ def _apply_daily_pnl_and_price_from_cache(
         ):
             last_c = closes[sorted_ds[-1]]
             prev_c = closes[sorted_ds[-2]]
+            if abs(prev_c - last_c) <= 1e-9:
+                for ds_cand in reversed(sorted_ds[-7:-1]):
+                    cand = closes[ds_cand]
+                    if abs(cand - last_c) > 1e-9:
+                        prev_c = cand
+                        break
             if prev_c > 0:
                 pct = ((last_c - prev_c) / prev_c) * 100.0
                 prev_mv = mv * (prev_c / last_c)
