@@ -47,7 +47,6 @@ import { panelStyles } from "./styles";
 import { fmtEur } from "./utils/format";
 import { renderBankingView } from "./views/banking";
 import { renderCashflowView } from "./views/cashflow";
-import { renderMoneyManagerView } from "./views/moneymanager";
 import { renderMoreView } from "./views/more";
 import { renderOverviewView } from "./views/overview";
 import { renderPortfolioView } from "./views/portfolio";
@@ -449,7 +448,7 @@ export class FinTSCopilotPanel extends LitElement {
           ? this._busy
             ? html`<div class="ha-tab-enter">${renderSkeletonCards(4, 92)}${renderSkeletonRows(3, 110)}</div>`
             : html`<div class="card"><div class="empty">${this._loadFailed ? (this._error || "Load failed") : tr(lang, "waiting_ha")}<div style="margin-top:10px;"><button type="button" class="primary sm" @click=${() => void this._load()}>Retry</button></div></div></div>`
-          : html`<div class="ha-tab-enter">${this._tab === "overview" ? renderOverviewView(viewCtx) : this._tab === "banking" ? renderBankingView(viewCtx) : this._tab === "portfolio" ? renderPortfolioView(viewCtx) : this._tab === "cashflow" ? renderCashflowView(viewCtx) : this._tab === "moneymanager" ? renderMoneyManagerView(viewCtx) : renderMoreView(viewCtx)}</div>`}
+          : html`<div class="ha-tab-enter">${this._tab === "overview" ? renderOverviewView(viewCtx) : this._tab === "banking" ? renderBankingView(viewCtx) : this._tab === "portfolio" ? renderPortfolioView(viewCtx) : this._tab === "cashflow" ? renderCashflowView(viewCtx) : renderMoreView(viewCtx)}</div>`}
       </div>
       ${renderHaNav(
         tabs,
@@ -459,7 +458,7 @@ export class FinTSCopilotPanel extends LitElement {
         {
           active: this._tab === "more",
           label: tr(lang, "nav_more"),
-          onClick: () => this._setTab("more", this._moreTab === "settings" ? "settings" : "interest"),
+          onClick: () => this._setTab("more", this._moreTab === "settings" ? "settings" : "moneymanager"),
         },
       )}
       ${renderBookingModal({

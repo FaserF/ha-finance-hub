@@ -80,7 +80,8 @@ export function resolveRouteState(isInitial: boolean): RouteResolution {
       res.tab = "more";
       res.moreTab = "connections";
     } else if (tab === "moneymanager" || tab === "ledger" || tab === "haushaltsbuch") {
-      res.tab = "moneymanager";
+      res.tab = "more";
+      res.moreTab = "moneymanager";
     } else if (["overview", "banking", "portfolio", "cashflow", "more"].includes(tab)) {
       res.tab = tab as TabId;
     } else if (isInitial) {

@@ -1,11 +1,13 @@
 import { html, nothing, type TemplateResult } from "lit";
 import { tr } from "../i18n";
 import { fmtEur, fmtPct, formatAccountCategory } from "../utils/format";
+import { renderMoneyManagerView } from "./moneymanager";
 import type { MoreSubTab, PanelViewContext } from "./types";
 
 export function renderMoreView(ctx: PanelViewContext): TemplateResult {
   const { lang } = ctx;
   const subTabs: Array<[MoreSubTab, string]> = [
+    ["moneymanager", tr(lang, "nav_moneymanager")],
     ["interest", tr(lang, "more_interest")],
     ["goals", tr(lang, "more_goals")],
     ["connections", tr(lang, "more_connections")],
@@ -23,13 +25,15 @@ export function renderMoreView(ctx: PanelViewContext): TemplateResult {
       `)}
     </div>
 
-    ${ctx.moreTab === "interest"
-      ? renderInterestSection(ctx)
-      : ctx.moreTab === "goals"
-        ? renderGoalsSection(ctx)
-        : ctx.moreTab === "connections"
-          ? renderConnectionsSection(ctx)
-          : renderSettingsSection(ctx)}
+    ${ctx.moreTab === "moneymanager"
+      ? renderMoneyManagerView(ctx)
+      : ctx.moreTab === "interest"
+        ? renderInterestSection(ctx)
+        : ctx.moreTab === "goals"
+          ? renderGoalsSection(ctx)
+          : ctx.moreTab === "connections"
+            ? renderConnectionsSection(ctx)
+            : renderSettingsSection(ctx)}
   `;
 }
 
