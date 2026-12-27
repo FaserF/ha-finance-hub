@@ -165,6 +165,18 @@ _NON_TX_DOC_TYPES = (
     "steuerbescheid",
     "lohnsteuerbescheinigung",
     "jahressteuerbescheinigung",
+    "finanzamtsbescheinigung",
+    "beitragsbescheinigung",
+    "steuerbescheinigung",
+    "bescheinigung",
+    "erträgnisaufstellung",
+    "bestätigung beitragszahlung",
+    "beitragsdynamik",
+    "versicherungsschein",
+    "versicherungsurkunde",
+    "startunterlagen",
+    "beglaubigung",
+    "beschluss",
     "vertrag",
     "zeugnis",
     "zertifikat",
@@ -181,15 +193,7 @@ def _is_non_tx_doc(doc: dict[str, Any], combined: str) -> bool:
     if any("kontoauszug" in t for t in tags):
         return True
     title_low = str(doc.get("title") or "").lower()
-    return any(
-        k in title_low
-        for k in (
-            "kontoauszug",
-            "lohnsteuerbescheinigung",
-            "jahressteuerbescheinigung",
-            "steuerbescheid",
-        )
-    )
+    return any(k in title_low for k in _NON_TX_DOC_TYPES)
 
 
 def _is_kontoauszug(doc: dict[str, Any], combined: str) -> bool:

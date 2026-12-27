@@ -218,5 +218,10 @@ def register_portfolio_tools(core: Any, hass: HomeAssistant) -> None:
                 results.append({"entry_id": k, "env": v.client.env, "dividends": res})
         data = _hub_data(hass) or {}
         plus = data.get("plus") or data.get("plus_analytics") or {}
-        hub_divs = plus.get("dividend_calendar") or plus.get("dividends") or {}
+        hub_divs = (
+            plus.get("dividend_interest_calendar")
+            or plus.get("dividend_calendar")
+            or plus.get("dividends")
+            or {}
+        )
         return {"providers": results, "hub_dividends": hub_divs}

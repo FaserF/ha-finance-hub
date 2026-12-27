@@ -124,6 +124,17 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.hass, DOMAIN, f"auth_renewal_required_{self.config_entry.entry_id}"
         )
 
+    def _configured_interest_rate(self) -> float | None:
+        raw = self.config_entry.options.get(
+            CONF_TR_INTEREST_RATE,
+            self.config_entry.data.get(CONF_TR_INTEREST_RATE, DEFAULT_TR_INTEREST_RATE),
+        )
+        if raw is None or (
+            isinstance(raw, str) and raw.strip().lower() in ("", "ecb", "auto")
+        ):
+            return None
+        return float(raw)
+
     def _try_psd2_fallback(self) -> dict[str, Any] | None:
         """Synthesize portfolio data from a paired Trade Republic PSD2 (Enable Banking) entry."""
         domain_data = self.hass.data.get(DOMAIN, {})
@@ -157,16 +168,21 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 )
             )
             cached = dict(self.data) if isinstance(self.data, dict) else {}
-            depot = float(cached.get("total_depot") or 0.0)
+            raw_h = cached.get("holdings")
+            h_list = list(raw_h.values()) if isinstance(raw_h, dict) else (raw_h if isinstance(raw_h, list) else [])
+            if h_list:
+                depot = sum(float(h.get("market_value") or h.get("value") or 0.0) for h in h_list if isinstance(h, dict))
+            elif cached.get("net_value") is not None:
+                depot = max(0.0, float(cached.get("net_value") or 0.0) - float(cached.get("available_cash") or 0.0))
+            else:
+                depot = float(cached.get("total_depot") or 0.0)
+            depot = round(depot, 2)
+            net_val = round(cash + depot, 2)
             return {
-                **cached,
-                "cash_balance": cash,
-                "total_cash": cash,
-                "total_depot": depot,
-                "total_net_worth": round(cash + depot, 2),
-                "psd2_fallback": True,
-                "stale": False,
-                "last_success": datetime.now(UTC).isoformat(),
+                **cached, "available_cash": cash, "net_value": net_val,
+                "cash_balance": cash, "total_cash": cash, "total_depot": depot,
+                "total_net_worth": net_val, "psd2_fallback": True,
+                "stale": False, "last_success": datetime.now(UTC).isoformat(),
             }
         return None
 
@@ -364,16 +380,8 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     )
                 if keeper is not None:
                     keeper.last_ok = True
-                interest = float(
-                    self.config_entry.options.get(
-                        CONF_TR_INTEREST_RATE,
-                        self.config_entry.data.get(
-                            CONF_TR_INTEREST_RATE, DEFAULT_TR_INTEREST_RATE
-                        ),
-                    )
-                )
                 data = await client.fetch_portfolio_data(
-                    interest_rate=interest,
+                    interest_rate=self._configured_interest_rate(),
                     include_positions=True,
                     include_timeline=True,
                 )
@@ -415,17 +423,8 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         await client.connect()
                         if await client.verify_session():
                             keeper.last_ok = True
-                            interest = float(
-                                self.config_entry.options.get(
-                                    CONF_TR_INTEREST_RATE,
-                                    self.config_entry.data.get(
-                                        CONF_TR_INTEREST_RATE,
-                                        DEFAULT_TR_INTEREST_RATE,
-                                    ),
-                                )
-                            )
                             data = await client.fetch_portfolio_data(
-                                interest_rate=interest,
+                                interest_rate=self._configured_interest_rate(),
                                 include_positions=True,
                                 include_timeline=True,
                             )

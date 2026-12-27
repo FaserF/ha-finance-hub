@@ -66,6 +66,7 @@ def compute_auto_budgets(
     ex_tx = excluded_tx_ids or set()
     ex_acc = excluded_accounts or set()
     ibans = own_ibans or set()
+    matched_ids = _find_matched_transfer_ids(transactions)
 
     per_cat_month: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
     for tx in transactions:
@@ -73,7 +74,7 @@ def compute_auto_budgets(
         acc_id = str(tx.get("account_id") or "")
         if tx_id in ex_tx or acc_id in ex_acc:
             continue
-        if str(tx.get("source") or "") == "paperless_pending":
+        if str(tx.get("source") or "").lower() == "paperless_pending":
             continue
         ym = str(tx.get("date") or "")[:7]
         if len(ym) != 7 or ym >= current_ym or ym < cutoff:
@@ -81,7 +82,11 @@ def compute_auto_budgets(
         amt = float(tx.get("amount") or 0.0)
         if amt >= 0:
             continue
-        if bool(tx.get("is_internal")) or is_internal_transfer(tx, ibans, own_names):
+        if (
+            bool(tx.get("is_internal"))
+            or tx_id in matched_ids
+            or is_internal_transfer(tx, ibans, own_names)
+        ):
             continue
         cat = categorize_transaction(tx, custom_rules)
         if cat in (
@@ -131,6 +136,8 @@ def compute_category_stats_summary(
     ytd: dict[str, dict[str, float]] = {"expense": {}, "income": {}}
 
     for tx in transactions:
+        if str(tx.get("source") or "").lower() == "paperless_pending":
+            continue
         tx_date = str(tx.get("date") or "")[:10]
         if len(tx_date) < 7:
             continue
@@ -312,6 +319,7 @@ def compute_cashflow_analytics(
         for tx in transactions
         if str(tx.get("id") or "") not in ex_tx
         and str(tx.get("account_id") or "") not in ex_acc
+        and str(tx.get("source") or "").lower() != "paperless_pending"
     ]
     matched_ids = _find_matched_transfer_ids(active_txs)
 
@@ -337,8 +345,10 @@ def compute_cashflow_analytics(
         if not in_30d and not in_month:
             continue
 
-        internal = str(tx.get("id") or "") in matched_ids or is_internal_transfer(
-            tx, own_ibans, own_names
+        internal = (
+            bool(tx.get("is_internal"))
+            or str(tx.get("id") or "") in matched_ids
+            or is_internal_transfer(tx, own_ibans, own_names)
         )
         amount = float(tx.get("amount") or 0.0)
         category = (
@@ -389,7 +399,9 @@ def compute_cashflow_analytics(
     monthly_fixed_total, upcoming_fixed_this_month = _enrich_subscription_schedule(
         subscriptions, active_txs, target_month, now.day, recurring_rules
     )
-    subs_monthly_cost = sum(s["monthly_cost"] for s in subscriptions)
+    subs_monthly_cost = sum(
+        s["monthly_cost"] for s in subscriptions if s.get("is_active", True)
+    )
     price_hikes = [s for s in subscriptions if s.get("price_alert") == "price_hike"]
     category_stats = compute_category_stats_summary(
         active_txs,
@@ -405,8 +417,10 @@ def compute_cashflow_analytics(
         ym = str(tx.get("date") or "")[:7]
         if len(ym) != 7:
             continue
-        if str(tx.get("id") or "") in matched_ids or is_internal_transfer(
-            tx, own_ibans, own_names
+        if (
+            bool(tx.get("is_internal"))
+            or str(tx.get("id") or "") in matched_ids
+            or is_internal_transfer(tx, own_ibans, own_names)
         ):
             continue
         amt = float(tx.get("amount") or 0.0)
@@ -470,7 +484,8 @@ def compute_cashflow_analytics(
         "recent_transactions": [
             t
             for t in active_txs
-            if str(t.get("id") or "") not in matched_ids
+            if not bool(t.get("is_internal"))
+            and str(t.get("id") or "") not in matched_ids
             and not is_internal_transfer(t, own_ibans, own_names)
         ][:20],
     }

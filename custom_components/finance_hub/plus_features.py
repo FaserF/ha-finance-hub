@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import calendar
 from collections import defaultdict
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from .plus_features_breakdown import (
@@ -209,23 +209,28 @@ def compute_plus_analytics(
             span_days = max(1, (d1 - d0).days)
         except ValueError:
             span_days = 365
-    benchmarks = [
-        {
-            "name": name,
-            "annual_pct": ann,
-            "period_pct": round(ann * (span_days / 365.0), 2),
-            "alpha_pct": round(port_ret - (ann * (span_days / 365.0)), 2),
-        }
-        for name, ann in BENCHMARKS_ANNUAL_PCT.items()
-    ]
+    benchmarks = []
+    for name, ann in BENCHMARKS_ANNUAL_PCT.items():
+        period_pct = round((((1.0 + ann / 100.0) ** (span_days / 365.0)) - 1.0) * 100.0, 2)
+        benchmarks.append(
+            {
+                "name": name,
+                "annual_pct": ann,
+                "period_pct": period_pct,
+                "alpha_pct": round(port_ret - period_pct, 2),
+            }
+        )
 
-    # Dividend & Interest Calendar (received by month + projected next 12m)
+    # Dividend & Interest Calendar (received by month + T12M yield)
+    cutoff_12m = (now - timedelta(days=365)).strftime("%Y-%m-%d")
     div_by_month: dict[str, float] = defaultdict(float)
     int_by_month: dict[str, float] = defaultdict(float)
     received_divs = 0.0
+    received_divs_12m = 0.0
     received_ints = 0.0
     for tx in transactions:
-        ym = str(tx.get("date") or "")[:7]
+        ds = str(tx.get("date") or "")[:10]
+        ym = ds[:7]
         amt = float(tx.get("amount") or 0.0)
         if amt <= 0 or len(ym) != 7:
             continue
@@ -233,6 +238,8 @@ def compute_plus_analytics(
         if any(k in txt for k in ("zins/dividende", "dividende", "ausschüttung")):
             div_by_month[ym] += amt
             received_divs += amt
+            if ds >= cutoff_12m:
+                received_divs_12m += amt
         elif any(
             k in txt
             for k in ("zinsgutschrift", "habenzinsen", "tagesgeldzins", "zinsen")
@@ -244,7 +251,7 @@ def compute_plus_analytics(
     exp_annual_int = float(portfolio.get("expected_annual_interest") or 0.0)
     exp_monthly_int = round(exp_annual_int / 12.0, 2)
     div_yield_pct = (
-        round((received_divs / total_depot * 100.0), 2) if total_depot > 0 else 0.0
+        round((received_divs_12m / total_depot * 100.0), 2) if total_depot > 0 else 0.0
     )
 
     # Real estate objects from manual_accounts
@@ -313,6 +320,7 @@ def compute_plus_analytics(
         "benchmarks": benchmarks,
         "dividend_interest_calendar": {
             "received_dividends_total": round(received_divs, 2),
+            "received_dividends_12m": round(received_divs_12m, 2),
             "received_interest_total": round(received_ints, 2),
             "dividend_yield_pct": div_yield_pct,
             "expected_annual_interest": round(exp_annual_int, 2),

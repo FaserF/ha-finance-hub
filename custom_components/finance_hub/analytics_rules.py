@@ -226,8 +226,11 @@ def extract_payment_method(tx: dict[str, Any]) -> str:
 def _find_matched_transfer_ids(transactions: list[dict[str, Any]]) -> set[str]:
     """Detect paired opposite-amount transfers between different own accounts within 3 days."""
     matched: set[str] = set()
-    parsed: list[tuple[str, str, float, datetime]] = []
+    parsed: list[tuple[str, str, float, datetime, str]] = []
     for tx in transactions:
+        src = str(tx.get("source") or "").lower()
+        if src == "paperless_pending":
+            continue
         tx_id = str(tx.get("id") or "")
         acc_id = str(tx.get("account_id") or "")
         amt = round(float(tx.get("amount") or 0.0), 2)
@@ -237,22 +240,24 @@ def _find_matched_transfer_ids(transactions: list[dict[str, Any]]) -> set[str]:
             dt = datetime.strptime(str(tx.get("date") or "")[:10], "%Y-%m-%d")
         except ValueError:
             continue
-        parsed.append((tx_id, acc_id, amt, dt))
+        parsed.append((tx_id, acc_id, amt, dt, src))
 
-    pos_by_amt: dict[float, list[tuple[int, str, str, datetime]]] = {}
-    for j, (id_b, acc_b, amt_b, dt_b) in enumerate(parsed):
+    pos_by_amt: dict[float, list[tuple[int, str, str, datetime, str]]] = {}
+    for j, (id_b, acc_b, amt_b, dt_b, src_b) in enumerate(parsed):
         if amt_b > 0:
-            pos_by_amt.setdefault(amt_b, []).append((j, id_b, acc_b, dt_b))
+            pos_by_amt.setdefault(amt_b, []).append((j, id_b, acc_b, dt_b, src_b))
 
     used: set[str] = set()
-    for i, (id_a, acc_a, amt_a, dt_a) in enumerate(parsed):
+    for i, (id_a, acc_a, amt_a, dt_a, src_a) in enumerate(parsed):
         if id_a in used or amt_a >= 0:
             continue
         candidates = pos_by_amt.get(round(-amt_a, 2))
         if not candidates:
             continue
-        for j, id_b, acc_b, dt_b in candidates:
-            if j <= i or id_b in used or acc_a == acc_b:
+        for j, id_b, acc_b, dt_b, src_b in candidates:
+            if j == i or id_b in used or acc_a == acc_b:
+                continue
+            if src_a == "moneymanager" and src_b == "moneymanager":
                 continue
             if abs((dt_a - dt_b).days) <= 3:
                 matched.add(id_a)

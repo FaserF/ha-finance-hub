@@ -33,6 +33,44 @@ _COUNTRY_TO_REGION = {
 }
 
 
+_STOCK_ISIN_GEO: dict[str, tuple[str, str, str]] = {
+    "US": ("United States", "Amerika", "USD"),
+    "CA": ("Canada", "Amerika", "CAD"),
+    "DE": ("Germany", "Europa", "EUR"),
+    "FR": ("France", "Europa", "EUR"),
+    "NL": ("Netherlands", "Europa", "EUR"),
+    "IE": ("Ireland", "Europa", "EUR"),
+    "IT": ("Italy", "Europa", "EUR"),
+    "ES": ("Spain", "Europa", "EUR"),
+    "CH": ("Switzerland", "Europa", "CHF"),
+    "GB": ("United Kingdom", "Europa", "GBP"),
+    "JP": ("Japan", "Asien", "JPY"),
+}
+
+_STOCK_T212_SUFFIX_GEO: tuple[tuple[str, tuple[str, str, str]], ...] = (
+    ("_US_EQ", ("United States", "Amerika", "USD")),
+    ("_UK_EQ", ("United Kingdom", "Europa", "GBP")),
+    ("_CH_EQ", ("Switzerland", "Europa", "CHF")),
+    ("_CA_EQ", ("Canada", "Amerika", "CAD")),
+    ("_DE_EQ", ("Germany", "Europa", "EUR")),
+    ("_NL_EQ", ("Netherlands", "Europa", "EUR")),
+    ("_FR_EQ", ("France", "Europa", "EUR")),
+    ("_ES_EQ", ("Spain", "Europa", "EUR")),
+    ("_IT_EQ", ("Italy", "Europa", "EUR")),
+)
+
+
+def _infer_stock_geo(pos: dict[str, Any], default_currency: str) -> tuple[str, str, str]:
+    isin = str(pos.get("isin") or "").strip().upper()
+    if len(isin) >= 2 and isin[:2] in _STOCK_ISIN_GEO:
+        return _STOCK_ISIN_GEO[isin[:2]]
+    ticker = str(pos.get("ticker") or pos.get("symbol") or "").strip().upper()
+    for suffix, geo in _STOCK_T212_SUFFIX_GEO:
+        if ticker.endswith(suffix):
+            return geo
+    return ("Sonstige", "Global", default_currency)
+
+
 def _heuristic_metadata(pos: dict[str, Any]) -> dict[str, Any]:
     """Build deterministic fallback X-Ray metadata from asset class and name."""
     name = str(pos.get("name") or "").lower()
@@ -88,12 +126,13 @@ def _heuristic_metadata(pos: dict[str, Any]) -> dict[str, Any]:
             "source": "heuristic",
         }
     if asset_class == "stock":
+        country, region, stock_curr = _infer_stock_geo(pos, currency)
         return {
             "asset_class_label": "Aktien",
-            "regions": {"Global": 100.0},
-            "countries": {"Sonstige": 100.0},
+            "regions": {region: 100.0},
+            "countries": {country: 100.0},
             "sectors": {"Einzelaktien": 100.0},
-            "currencies": {currency: 100.0},
+            "currencies": {stock_curr: 100.0},
             "volatility_1y": 25.0,
             "ter": 0.0,
             "top_holdings": [],

@@ -183,9 +183,18 @@ class ProviderCacheManager:
         accounts: list[dict[str, Any]] = list(external_data.get("accounts") or [])
         positions: list[dict[str, Any]] = list(external_data.get("positions") or [])
 
-        # Group live accounts & positions by normalized broker key
-        def _broker_key(name: str) -> str:
-            low = name.lower()
+        # Group live accounts & positions by normalized broker key (provider first!)
+        def _broker_key(item: dict[str, Any]) -> str:
+            prov = str(item.get("provider") or "").lower()
+            if "finanzfluss" in prov:
+                return "finanzfluss"
+            if "traderepublic" in prov or "trade_republic" in prov:
+                return "trade_republic"
+            if "trading212" in prov or "trading_212" in prov:
+                return "trading_212"
+            if "alpaca" in prov:
+                return "alpaca"
+            low = str(item.get("broker") or "").lower()
             if "trade republic" in low:
                 return "trade_republic"
             if "trading 212" in low or "trading212" in low:
@@ -203,16 +212,8 @@ class ProviderCacheManager:
             has_value = (b_cash > 0 or b_depot > 0 or b_pos_cnt > 0) and b_avail
 
             if has_value and not b_stale:
-                b_accs = [
-                    a
-                    for a in accounts
-                    if _broker_key(str(a.get("broker") or "")) == b_key
-                ]
-                b_pos = [
-                    p
-                    for p in positions
-                    if _broker_key(str(p.get("broker") or "")) == b_key
-                ]
+                b_accs = [a for a in accounts if _broker_key(a) == b_key]
+                b_pos = [p for p in positions if _broker_key(p) == b_key]
                 ext_cache[b_key] = {
                     "updated_at": now.isoformat(),
                     "info": copy.deepcopy(b_info),
@@ -228,16 +229,8 @@ class ProviderCacheManager:
                     c_info["last_sync"] = cached_ts
                     c_info["age_hours"] = _age_hours(cached_ts, now)
                     brokers[b_key] = c_info
-                    accounts = [
-                        a
-                        for a in accounts
-                        if _broker_key(str(a.get("broker") or "")) != b_key
-                    ]
-                    positions = [
-                        p
-                        for p in positions
-                        if _broker_key(str(p.get("broker") or "")) != b_key
-                    ]
+                    accounts = [a for a in accounts if _broker_key(a) != b_key]
+                    positions = [p for p in positions if _broker_key(p) != b_key]
                     accounts.extend(copy.deepcopy(cached.get("accounts") or []))
                     positions.extend(copy.deepcopy(cached.get("positions") or []))
                     reason = (

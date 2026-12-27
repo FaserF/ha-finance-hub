@@ -39,6 +39,28 @@ _USER_AGENT = (
 )
 
 
+_COUNTRY_TO_CURRENCY: dict[str, str] = {
+    "United States": "USD", "USA": "USD", "Germany": "EUR", "France": "EUR",
+    "Netherlands": "EUR", "Ireland": "EUR", "Spain": "EUR", "Italy": "EUR",
+    "Belgium": "EUR", "Austria": "EUR", "Finland": "EUR", "Portugal": "EUR",
+    "Luxembourg": "EUR", "Greece": "EUR", "United Kingdom": "GBP",
+    "Switzerland": "CHF", "Japan": "JPY", "Canada": "CAD", "Australia": "AUD",
+    "Sweden": "SEK", "Denmark": "DKK", "Norway": "NOK", "Hong Kong": "HKD",
+    "China": "CNY", "Taiwan": "TWD", "South Korea": "KRW", "India": "INR",
+    "Brazil": "BRL", "Mexico": "MXN",
+}
+
+
+def _derive_currencies_from_countries(countries: dict[str, float]) -> dict[str, float]:
+    if not countries:
+        return {"EUR": 100.0}
+    out: dict[str, float] = {}
+    for country, pct in countries.items():
+        cur = _COUNTRY_TO_CURRENCY.get(country, "Sonstige")
+        out[cur] = round(out.get(cur, 0.0) + pct, 2)
+    return out or {"EUR": 100.0}
+
+
 class FinTSXRayEngine:
     """Fetches, caches, and aggregates X-Ray & Risk/Performance analytics in HA."""
 
@@ -119,7 +141,7 @@ class FinTSXRayEngine:
             "regions": regions,
             "countries": countries or {"Global": 100.0},
             "sectors": sectors or {"Breit gestreut": 100.0},
-            "currencies": {"EUR/USD": 100.0},
+            "currencies": _derive_currencies_from_countries(countries),
             "volatility_1y": 15.5,
             "ter": ter,
             "top_holdings": [
@@ -297,7 +319,7 @@ class FinTSXRayEngine:
             vol_pct = round(math.sqrt(var) * math.sqrt(252) * 100.0, 2)
 
         sharpe = (
-            round((ttwror_pct - ecb_deposit_rate) / vol_pct, 2) if vol_pct > 0 else 0.0
+            round((cagr_pct - ecb_deposit_rate) / vol_pct, 2) if vol_pct > 0 else 0.0
         )
 
         def _range_ret(days: int | None) -> float:
@@ -324,7 +346,7 @@ class FinTSXRayEngine:
                 "1m": _range_ret(30),
                 "ytd": _range_ret(datetime.now(UTC).timetuple().tm_yday),
                 "1y": _range_ret(365),
-                "max": izf_pct,
+                "max": ttwror_pct,
             },
         }
 

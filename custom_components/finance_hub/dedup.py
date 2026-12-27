@@ -6,6 +6,14 @@ import re
 from datetime import date
 from typing import Any
 
+from .dedup_mm import (
+    apply_mm_enrichment,
+    compute_live_bank_window,
+    find_mm_primary_match,
+    match_mm_splits,
+    should_drop_unmatched_mm_in_live_window,
+)
+
 SOURCE_PRIORITY: dict[str, int] = {
     "native_traderepublic": 1,
     "native_trading212": 1,
@@ -165,6 +173,11 @@ def _is_generic_account_name(name: str) -> bool:
     return s.lower() in ("checking account", "cash", "account", "konto")
 
 
+_MULTI_ACCOUNT_NO_IBAN_SLUGS = frozenset(
+    {"finanzfluss", "manual", "moneymanager", "unknown"}
+)
+
+
 def deduplicate_cash_accounts(
     accounts: list[dict[str, Any]],
 ) -> tuple[list[dict[str, Any]], list[str]]:
@@ -183,7 +196,26 @@ def deduplicate_cash_accounts(
             if sc_key in groups:
                 groups.setdefault(key, []).extend(groups.pop(sc_key))
         else:
-            key = slug_to_iban_key.get(sc_key, sc_key)
+            slug = normalize_institution_slug(
+                str(
+                    norm_acc.get("broker")
+                    or norm_acc.get("bank_name")
+                    or norm_acc.get("name")
+                    or ""
+                )
+            )
+            if slug in _MULTI_ACCOUNT_NO_IBAN_SLUGS:
+                name_slug = (
+                    re.sub(
+                        r"[^a-z0-9]+",
+                        "_",
+                        str(norm_acc.get("name") or "").strip().lower(),
+                    ).strip("_")
+                    or "unnamed"
+                )
+                key = f"{sc_key}:{name_slug}"
+            else:
+                key = slug_to_iban_key.get(sc_key, sc_key)
         groups.setdefault(key, []).append(norm_acc)
 
     merged: list[dict[str, Any]] = []
@@ -230,7 +262,6 @@ def deduplicate_transactions(
     transactions: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
     """Deduplicate transactions across sources (FinTS > PSD2 > Import > MoneyManager) and flag PayPal pass-throughs."""
-    primary_sigs: list[tuple[str, float]] = []
     primary_by_bank: list[tuple[str, str, float, str]] = []
     non_mm_by_ord: dict[int, list[tuple[bool, float, str, dict[str, Any]]]] = {}
     seen_ids: set[str] = set()
@@ -243,7 +274,10 @@ def deduplicate_transactions(
             str(t.get("date") or ""),
         ),
     )
-    for raw_tx in ordered:
+    non_mm_ordered: list[dict[str, Any]] = []
+    mm_candidates: list[tuple[int, dict[str, Any]]] = []
+
+    for idx, raw_tx in enumerate(ordered):
         tx = dict(raw_tx)
         tx_id = str(tx.get("id") or "")
         if tx_id and tx_id in seen_ids:
@@ -257,79 +291,12 @@ def deduplicate_transactions(
         )
 
         if src == "moneymanager" and date_str:
-            mm_name = str(tx.get("applicant_name") or "").strip()
-            mm_cat = str(tx.get("mm_category") or "").strip()
-            mm_note = str(tx.get("purpose") or "").strip()
-            mm_tokens = set(re.findall(r"[a-z0-9]{4,}", f"{mm_name} {mm_note}".lower()))
-            mm_pay = str(tx.get("payment_method") or tx.get("account_id") or "").lower()
-            is_mm_paypal = "paypal" in mm_pay
-            matched_primary: dict[str, Any] | None = None
-            try:
-                target_ord = date.fromisoformat(date_str).toordinal()
-            except ValueError:
-                target_ord = None
+            if tx_id:
+                seen_ids.add(tx_id)
+            mm_candidates.append((idx, tx))
+            continue
 
-            if target_ord is not None:
-                window_cands: list[tuple[int, float, str, dict[str, Any]]] = []
-                for d_ord in range(target_ord - 4, target_ord + 5):
-                    for is_pp, c_amt, c_txt, cand in non_mm_by_ord.get(d_ord, ()):
-                        pp_rank = 0 if (is_mm_paypal and is_pp) else 1
-                        window_cands.append((pp_rank, c_amt, c_txt, cand))
-                if is_mm_paypal and len(window_cands) > 1:
-                    window_cands.sort(key=lambda item: item[0])
-
-                for _, c_amt, c_txt, cand in window_cands:
-                    c_dt = str(cand.get("date") or "")[:10]
-                    dd = abs(_date_diff_days(c_dt, date_str))
-                    if dd > 2:
-                        m_ku = re.search(r"kaufumsatz\s*(\d{2})\.(\d{2})", c_txt)
-                        if m_ku and len(c_dt) >= 4 and c_dt[:4].isdigit():
-                            ku_dt = f"{c_dt[:4]}-{m_ku.group(2)}-{m_ku.group(1)}"
-                            dd = min(dd, abs(_date_diff_days(ku_dt, date_str)))
-                    if abs(c_amt - amt) <= 0.01 and dd <= 4:
-                        matched_primary = cand
-                        break
-                    if abs(c_amt - amt) <= 0.50 and dd <= 4 and mm_tokens:
-                        if any(tok in c_txt for tok in mm_tokens):
-                            matched_primary = cand
-                            break
-                    # Annual 12M split-linker: e.g. MM 9.04 EUR ("108,43€" / "12M") vs bank debit -108.43 EUR
-                    if (
-                        amt < 0
-                        and c_amt < 0
-                        and dd <= 4
-                        and abs(c_amt * 1 - amt * 12) <= 0.50
-                        and (
-                            "12m" in f"{mm_name} {mm_note}".lower()
-                            or "jahres" in f"{mm_name} {mm_note}".lower()
-                            or f"{abs(c_amt):.2f}".replace(".", ",") in mm_note
-                            or f"{abs(c_amt):.2f}" in mm_note
-                        )
-                    ):
-                        matched_primary = cand
-                        matched_primary["amortize_months"] = 12
-                        matched_primary["dedup_reason"] = "annual_split_linked"
-                        break
-            if matched_primary is not None:
-                c_app = str(matched_primary.get("applicant_name") or "").strip()
-                if mm_name and (not c_app or c_app.upper().startswith(("DE", "VISA"))):
-                    matched_primary["display_name"] = mm_name
-                if mm_cat and not matched_primary.get("mm_category"):
-                    matched_primary["mm_category"] = mm_cat
-                if mm_note and not matched_primary.get("mm_note"):
-                    matched_primary["mm_note"] = mm_note
-                if tx.get("payment_method") and not matched_primary.get(
-                    "payment_method"
-                ):
-                    matched_primary["payment_method"] = str(tx["payment_method"])
-                if tx.get("detail") and not matched_primary.get("detail"):
-                    matched_primary["detail"] = str(tx["detail"])
-                if tx.get("book") and not matched_primary.get("book"):
-                    matched_primary["book"] = str(tx["book"])
-                matched_primary["enriched_from"] = "moneymanager"
-                continue
-        elif date_str:
-            # Cross-source same-bank deduplication (e.g. FinTS + PSD2 for same bank)
+        if date_str:
             is_bank_dup = bool(bank_slug) and any(
                 p_slug == bank_slug
                 and p_src != src
@@ -339,14 +306,14 @@ def deduplicate_transactions(
             )
             if is_bank_dup and prio > 0:
                 continue
-            primary_sigs.append((date_str, amt))
             if bank_slug:
                 primary_by_bank.append((bank_slug, date_str, amt, src))
 
         if tx_id:
             seen_ids.add(tx_id)
         kept.append(tx)
-        if src != "moneymanager" and date_str:
+        non_mm_ordered.append(tx)
+        if date_str:
             try:
                 c_ord = date.fromisoformat(date_str).toordinal()
             except ValueError:
@@ -360,6 +327,39 @@ def deduplicate_transactions(
                     f"{tx.get('applicant_name', '')} {tx.get('purpose', '')}".lower()
                 )
                 non_mm_by_ord.setdefault(c_ord, []).append((is_pp, amt, c_txt, tx))
+
+    live_window = compute_live_bank_window(non_mm_ordered)
+    split_matched_ids, _ = match_mm_splits(
+        mm_candidates, non_mm_by_ord, _date_diff_days
+    )
+    for idx, tx in mm_candidates:
+        if idx in split_matched_ids:
+            continue
+        date_str = str(tx.get("date") or "")[:10]
+        mm_name = str(tx.get("applicant_name") or "").strip()
+        mm_note = str(tx.get("purpose") or "").strip()
+        mm_tokens = set(re.findall(r"[a-z0-9]{4,}", f"{mm_name} {mm_note}".lower()))
+        mm_pay = str(tx.get("payment_method") or tx.get("account_id") or "").lower()
+        is_mm_paypal = "paypal" in mm_pay
+        try:
+            target_ord = date.fromisoformat(date_str).toordinal()
+        except ValueError:
+            target_ord = None
+        if target_ord is not None:
+            matched_primary = find_mm_primary_match(
+                tx,
+                target_ord,
+                mm_tokens,
+                is_mm_paypal,
+                non_mm_by_ord,
+                _date_diff_days,
+            )
+            if matched_primary is not None:
+                apply_mm_enrichment(matched_primary, tx)
+                continue
+            if should_drop_unmatched_mm_in_live_window(tx, target_ord, live_window):
+                continue
+        kept.append(tx)
 
     # Flag PayPal pass-through bank debits when matching PayPal transaction exists within +-3 days
     paypal_debits: list[tuple[str, float]] = [

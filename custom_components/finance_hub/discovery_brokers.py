@@ -231,7 +231,12 @@ def _collect_traderepublic(
         "stale": False,
     }
     stale_flags: list[bool] = []
-    from .const import CONF_CONNECTION_TYPE, CONNECTION_TYPE_TR_NATIVE, DOMAIN
+    from .const import (
+        CONF_CONNECTION_TYPE,
+        CONF_TR_INTEREST_RATE,
+        CONNECTION_TYPE_TR_NATIVE,
+        DOMAIN,
+    )
 
     native_entries = [
         (DOMAIN, e)
@@ -277,7 +282,11 @@ def _collect_traderepublic(
         else:
             iterable = []
 
-        positions = [_normalize_position(pos, "Trade Republic") for pos in iterable]
+        tr_prov = "native_traderepublic" if ent_domain == DOMAIN else "traderepublic"
+        positions = [
+            {**_normalize_position(pos, "Trade Republic"), "provider": tr_prov}
+            for pos in iterable
+        ]
         # Legacy cache recovery: single holding without invested/pnl uses top-level invested_capital
         if len(positions) == 1 and invested > 0:
             p0 = positions[0]
@@ -295,7 +304,15 @@ def _collect_traderepublic(
             else max(0.0, net_val - cash)
         )
 
-        interest_rate = _get_field(data, "interest_rate", "cash_interest_rate")
+        entry_opts = getattr(entry, "options", None) or {}
+        entry_data = getattr(entry, "data", None) or {}
+        cfg_rate = entry_opts.get(
+            CONF_TR_INTEREST_RATE, entry_data.get(CONF_TR_INTEREST_RATE)
+        )
+        if isinstance(cfg_rate, str) and cfg_rate.strip().lower() in ("ecb", "auto"):
+            interest_rate: Any = "ecb"
+        else:
+            interest_rate = _get_field(data, "interest_rate", "cash_interest_rate")
         if interest_rate is None and getattr(hass, "states", None) is not None:
             try:
                 for st in hass.states.async_all("sensor"):
@@ -329,7 +346,9 @@ def _collect_traderepublic(
             "currency": "EUR",
         }
         if interest_rate is not None:
-            tr_account["interest_rate"] = _to_float(interest_rate)
+            tr_account["interest_rate"] = (
+                "ecb" if interest_rate == "ecb" else _to_float(interest_rate)
+            )
         result["accounts"].append(tr_account)
     if stale_flags:
         result["stale"] = all(stale_flags)
@@ -393,9 +412,11 @@ def _collect_trading212(
             items = []
 
         acct_currency = str(_get_field(data, "currency", default="EUR") or "EUR").upper()
+        t212_prov = "native_trading212" if ent_domain == DOMAIN else "trading212"
         positions = []
         for slug, pos in items:
             norm = _normalize_position(pos, "Trading 212", fallback_id=str(slug))
+            norm["provider"] = t212_prov
             native_curr = _infer_t212_currency(pos, norm.get("ticker") or "")
             raw_ppl = _get_field(pos, "ppl", "profit_loss", "unrealized_pnl")
             if native_curr != acct_currency:

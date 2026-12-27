@@ -70,9 +70,35 @@ CRYPTO_KEYWORDS = (
     "cardano",
 )
 
-CASH_ACCOUNT_TYPES = ("girokonto", "tagesgeld", "festgeld", "verrechnungskonto")
+CASH_ACCOUNT_TYPES = (
+    "girokonto",
+    "tagesgeld",
+    "festgeld",
+    "verrechnungskonto",
+    "bargeld",
+    "receivable",
+)
 
-_FESTGELD_KEYWORDS = ("festgeld", "term deposit", "fixed deposit", "laufzeit")
+_FESTGELD_KEYWORDS = (
+    "festgeld",
+    "term deposit",
+    "fixed deposit",
+    "laufzeit",
+    "kaution",
+    "mietkaution",
+)
+_BARGELD_KEYWORDS = ("bargeld", "barzahlung", "wallet", "geldbeutel")
+_RECEIVABLE_KEYWORDS = (
+    "darlehen",
+    "forderung",
+    "geliehen",
+    "auslage",
+    "loan",
+    "receivable",
+    "privatdarlehen",
+    "privatkredit",
+    "rückzahlung",
+)
 _TAGESGELD_KEYWORDS = (
     "tagesgeld",
     "extra-konto",
@@ -193,6 +219,10 @@ def classify_cash_account_type(
     haystack = f"{name} {bank_name}".lower()
     if any(kw in haystack for kw in _FESTGELD_KEYWORDS):
         return "festgeld"
+    if any(kw in haystack for kw in _BARGELD_KEYWORDS):
+        return "bargeld"
+    if any(kw in haystack for kw in _RECEIVABLE_KEYWORDS):
+        return "receivable"
     if any(kw in haystack for kw in _TAGESGELD_KEYWORDS):
         return "tagesgeld"
     if "ing" in haystack and "verrechnung" in haystack:

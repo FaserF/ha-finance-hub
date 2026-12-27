@@ -448,13 +448,13 @@ class TradeRepublicAPIClient:
             results["holdings"] = holdings
 
             # Interest/Tagesgeld Calculations (Priority: User override -> API rate -> 2.25 default)
-            active_rate = 2.25
             if interest_rate is not None:
-                active_rate = interest_rate
-            elif "api_interest_rate" in results and results["api_interest_rate"] > 0:
-                active_rate = results["api_interest_rate"]
-
-            rate_factor = active_rate / 100.0 if active_rate > 1.0 else active_rate
+                rate_factor = float(interest_rate) / 100.0
+            elif results.get("api_interest_rate", 0) > 0:
+                api_r = float(results["api_interest_rate"])
+                rate_factor = api_r if api_r < 0.25 else api_r / 100.0
+            else:
+                rate_factor = 2.25 / 100.0
             results["interest_rate"] = round(rate_factor * 100.0, 4)
             results["accrued_interest_daily"] = results["available_cash"] * (
                 rate_factor / 365.0
