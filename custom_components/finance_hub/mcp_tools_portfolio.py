@@ -44,6 +44,54 @@ def register_portfolio_tools(core: Any, hass: HomeAssistant) -> None:
         }
 
     @core.tool(
+        "finance_get_net_worth_history",
+        "Get daily net worth, depot, and cash history over the last N days (default 7) with EUR and % change.",
+        {
+            "type": "object",
+            "properties": {
+                "days": {"type": "integer", "default": 7},
+            },
+        },
+        read_only=True,
+        category="portfolio",
+    )
+    async def _net_worth_history(args: dict[str, Any]) -> dict[str, Any]:
+        hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
+        if hub is None:
+            return {"error": "hub_not_ready"}
+        days = max(1, min(int(args.get("days") or 7), 3650))
+        history_store = getattr(hub, "history_store", None)
+        snapshots = (
+            list(history_store.get_recent_snapshots(days))
+            if history_store is not None
+            else []
+        )
+        start_date = snapshots[0].get("date") if snapshots else None
+        end_date = snapshots[-1].get("date") if snapshots else None
+        start_nw = float(
+            (snapshots[0].get("net_worth") if snapshots[0].get("net_worth") is not None else snapshots[0].get("total_net_worth"))
+            or 0.0
+        ) if snapshots else 0.0
+        end_nw = float(
+            (snapshots[-1].get("net_worth") if snapshots[-1].get("net_worth") is not None else snapshots[-1].get("total_net_worth"))
+            or 0.0
+        ) if snapshots else 0.0
+        delta_eur = round(end_nw - start_nw, 2)
+        delta_pct = round((delta_eur / start_nw) * 100, 2) if start_nw else 0.0
+        return {
+            "days_requested": days,
+            "count": len(snapshots),
+            "currency": "EUR",
+            "start_date": start_date,
+            "end_date": end_date,
+            "start_net_worth": round(start_nw, 2),
+            "end_net_worth": round(end_nw, 2),
+            "delta_eur": delta_eur,
+            "delta_pct": delta_pct,
+            "snapshots": snapshots,
+        }
+
+    @core.tool(
         "finance_get_accounts",
         "List all linked bank, cash, and broker accounts with current balances and types.",
         read_only=True,
