@@ -27,12 +27,17 @@
         "data": {
           "tr_addon_host": "Add-on Hostname / IP",
           "tr_addon_port": "Add-on Port (Standard: 8095)"
+        },
+        "data_description": {
+          "tr_addon_host": "Hostname oder IP-Adresse des Trade-Republic-Companion-Add-ons.",
+          "tr_addon_port": "HTTP-Port des Trade-Republic-Companion-Add-ons (Standard: 8095)."
         }
       },
       "tr_addon_scan": {
         "title": "Im Trade Republic Add-on anmelden",
         "description": "Das Companion Add-on ist erreichbar (`{addon_url}`), aber noch nicht angemeldet.\n\n1. Öffne die **Add-on Web-UI (Ingress)** oder den QR-Login im Finance Hub Panel.\n2. Scanne den QR-Code in der Trade Republic App.\n3. Klicke anschließend unten auf **Absenden**.",
-        "data": {}
+        "data": {},
+        "data_description": {}
       },
       "fints_setup": {
         "title": "{bank_name} verbinden (FinTS 3.0)",
@@ -53,6 +58,12 @@
               "server": "FinTS-Server-URL (HTTPS erforderlich)",
               "customer_id": "Kundennummer / Kunden-ID (leer lassen sofern nicht verlangt)",
               "product_id": "FinTS Produkt-ID (Standard belassen)"
+            },
+            "data_description": {
+              "bank_code": "8-stellige deutsche Bankleitzahl (BLZ), falls die automatische Erkennung fehlschlägt.",
+              "server": "HTTPS-URL des FinTS-3.0-Endpunkts deiner Bank.",
+              "customer_id": "Optionale Kunden-ID, falls sie von deiner Anmelde-ID abweicht.",
+              "product_id": "Optionale FinTS-Produkt-ID; Standardwert beibehalten, sofern die Bank nichts anderes vorgibt."
             }
           }
         },
@@ -184,6 +195,9 @@
         "description": "Bitte gib den Bestätigungscode aus deiner Authenticator-App ein.",
         "data": {
           "code": "Bestätigungscode"
+        },
+        "data_description": {
+          "code": "Bestätigungscode aus deiner Trade-Republic-App oder per SMS."
         }
       },
       "trading212": {
@@ -196,7 +210,8 @@
         },
         "data_description": {
           "api_key": "API-Schlüssel",
-          "api_secret": "API-Geheimschlüssel"
+          "api_secret": "API-Geheimschlüssel",
+          "environment": "Wähle die Live- oder Demo-API-Umgebung von Trading 212."
         }
       },
       "alpaca": {
@@ -206,6 +221,11 @@
           "api_key_id": "API-Key-ID",
           "api_secret_key": "API-Secret-Key",
           "trading_mode": "Handelsmodus"
+        },
+        "data_description": {
+          "api_key_id": "Von Alpaca ausgestellte API-Schlüssel-ID für dein Konto.",
+          "api_secret_key": "Geheimer API-Schlüssel passend zur Alpaca-API-Schlüssel-ID (sicher gespeichert).",
+          "trading_mode": "Wähle die Paper- (simuliert) oder Live-Handelsumgebung."
         }
       },
       "finanzfluss": {
@@ -214,6 +234,10 @@
         "data": {
           "email": "E-Mail",
           "password": "Passwort"
+        },
+        "data_description": {
+          "email": "E-Mail-Adresse für die Anmeldung am Konto.",
+          "password": "Kontopasswort (wird sicher von Home Assistant gespeichert)."
         }
       },
       "finanzfluss_otp": {
@@ -221,6 +245,9 @@
         "description": "Gib deinen Finanzfluss 2FA-Code ein.",
         "data": {
           "otp_code": "OTP-Code"
+        },
+        "data_description": {
+          "otp_code": "Einmal-Bestätigungscode aus E-Mail oder Authenticator-App."
         }
       },
       "privacy": {
@@ -232,7 +259,9 @@
           "sentinel_analytics_opt_in": "Optional: Anonyme Nutzungszähler über HA Sentinel teilen"
         },
         "data_description": {
-          "sentinel_issues_opt_in": "Sentinel-Probleme aktivieren"
+          "sentinel_issues_opt_in": "Sentinel-Probleme aktivieren",
+          "privacy_accepted": "Bestätige, dass du die lokale Verarbeitung deiner Finanzdaten geprüft hast.",
+          "sentinel_analytics_opt_in": "Optional anonyme Aggregatzähler mit HA Sentinel teilen."
         }
       }
     },
@@ -325,8 +354,52 @@
             "description": "Optionaler GitHub-API-Token für höhere Limits (5.000 Anfr./h). Wenn HA Sentinel installiert und mit GitHub verbunden ist, wird es automatisch genutzt.",
             "data": {
               "github_token": "GitHub Personal Access Token (optionales Override)"
+            },
+            "data_description": {
+              "github_token": "Optionales GitHub Personal Access Token zur Erhöhung der API-Limits für Update-Prüfungen."
             }
           }
+        },
+        "data_description": {
+          "scan_interval": "Abfrageintervall in Sekunden zwischen automatischen Aktualisierungen.",
+          "transaction_days": "Anzahl der Tage rückwirkender Kontoumsätze pro Aktualisierung (Standard: 30).",
+          "fetch_transactions": "Aktuelle Kontoumsätze bei der Aktualisierung abrufen.",
+          "product_id": "Optionale FinTS-Produkt-ID; Standardwert beibehalten, sofern die Bank nichts anderes vorgibt.",
+          "tan_medium": "Optionaler Name des TAN-Mediums (z. B. Smartphone) für Mehrfachgeräte-Freigaben.",
+          "keep_cached_on_unavailable": "Zuletzt bekannte Werte anzeigen, solange ein Anbieter vorübergehend nicht erreichbar ist.",
+          "keep_cache_on_remove": "Zwischengespeicherte Historiendaten beim Entfernen dieses Eintrags auf der Festplatte behalten.",
+          "included_fints_entries": "Wähle die Bankverbindungen aus, die in die Finance-Hub-Summen einfließen.",
+          "discover_traderepublic": "Konfigurierte Trade-Republic-Einträge automatisch in den Finance Hub einbeziehen.",
+          "discover_trading212": "Konfigurierte Trading-212-Einträge automatisch in den Finance Hub einbeziehen.",
+          "include_paper_trading": "Simulierte Paper-Trading-Guthaben in die Gesamtportfolio-Summen einrechnen.",
+          "inflation_mode": "Quelle für die jährliche Inflationsanpassung (Destatis, EZB oder manuell).",
+          "inflation_rate": "Manuelle/Fallback-Inflationsrate in Prozent pro Jahr bei deaktiviertem oder fehlendem Abruf.",
+          "enable_granular_entities": "Für jede Depotposition eine eigene Sensor-Entität anlegen.",
+          "mariadb_enabled": "Langfristige Finanzhistorie in einer externen MariaDB-Datenbank speichern.",
+          "mariadb_host": "Hostname oder IP-Adresse des MariaDB-Servers.",
+          "mariadb_port": "TCP-Port des MariaDB-Servers (Standard: 3306).",
+          "mariadb_database": "Datenbankname für die MariaDB-Historienspeicherung.",
+          "mariadb_user": "Benutzername für die Verbindung zur MariaDB.",
+          "mariadb_password": "MariaDB-Passwort; leer lassen, um das gespeicherte Passwort beizubehalten.",
+          "retention_days": "Anzahl der Tage für die Aufbewahrung von Snapshots (0 = unbegrenzt mit MariaDB).",
+          "macro_scan_interval_days": "Intervall in Tagen zwischen Makro- und Zinsdaten-Aktualisierungen (Standard: 7).",
+          "destatis_api_token": "Optionales Destatis-GENESIS-API-Token (oder Benutzer:Passwort) für Inflationsdaten.",
+          "ff_backfill_enabled": "Opt-in zum Import von bis zu 42 Monaten deduplizierter Finanzfluss-Cashflow-Historie.",
+          "amortize_annual_in_stats": "Jährlich wiederkehrende Ausgaben in Statistiken gleichmäßig auf 12 Monate verteilen.",
+          "pwa_auth_mode": "Authentifizierungsmodus für die eigenständige PWA (Ingress empfohlen).",
+          "pwa_allowed_groups": "Kommagetrennte OIDC-Gruppen mit Zugriff auf die eigenständige PWA.",
+          "tr_auth_mode": "Authentifizierungsmodus für Trade Republic (Companion-Add-on empfohlen).",
+          "tr_addon_host": "Hostname oder IP-Adresse des Trade-Republic-Companion-Add-ons.",
+          "tr_addon_port": "HTTP-Port des Trade-Republic-Companion-Add-ons (Standard: 8095).",
+          "tr_keepalive_interval": "Sekunden zwischen Prüfungen zur Trade-Republic-Sitzungsrotation (60–300).",
+          "tr_ws_keepalive": "Eine persistente WebSocket-Keep-Alive-Verbindung für Trade Republic aufrechterhalten.",
+          "tr_addon_url": "Vollständige Basis-URL als Override für das Trade-Republic-Companion-Add-on.",
+          "tr_addon_token": "Optionales Bearer-Token für das Trade-Republic-Add-on; leer lassen zum Beibehalten.",
+          "yahoo_watchlist_symbols": "Kommagetrennte Yahoo-Finance-Tickersymbole zur Überwachung.",
+          "mcp_enabled": "Den Finance-Hub-MCP-Server-Endpunkt in Home Assistant aktivieren.",
+          "mcp_api_token": "Bearer-Token zum Schutz des MCP-Endpunkts; wird bei leerem Feld automatisch erzeugt.",
+          "mcp_read_only": "MCP-Tools auf reine Leseabfragen ohne Schreib- oder Orderaktionen beschränken.",
+          "mcp_allow_trading": "Explizites Opt-in für Echtgeld-Trading-212-Order-Tools über MCP."
         }
       }
     }
@@ -382,6 +455,9 @@
             "description": "Öffne den folgenden Bank-Autorisierungslink, bestätige den Zugriff und füge anschließend die vollständige Weiterleitungs-URL oder den `code`-Parameter ein:\n\n[{bank} autorisieren]({auth_url})",
             "data": {
               "eb_code": "Weiterleitungs-URL oder Autorisierungscode"
+            },
+            "data_description": {
+              "eb_code": "Vollständige Weiterleitungs-URL oder Autorisierungscode nach Freigabe der Bankeinwilligung."
             }
           },
           "renew_fints": {
@@ -390,6 +466,10 @@
             "data": {
               "pin": "PIN",
               "tan_medium": "TAN-Medium (optional)"
+            },
+            "data_description": {
+              "pin": "Online-Banking-PIN zur einmaligen Erneuerung des Zugriffs.",
+              "tan_medium": "Optionaler Name des TAN-Mediums (z. B. Smartphone) für Mehrfachgeräte-Freigaben."
             }
           },
           "renew_traderepublic": {
@@ -416,6 +496,9 @@
             "description": "Öffne den folgenden Link, um die Open-Banking-Freigabe um weitere 180 Tage zu verlängern, und füge anschließend die Weiterleitungs-URL oder den `code`-Parameter ein:\n\n[{bank} autorisieren]({auth_url})",
             "data": {
               "eb_code": "Weiterleitungs-URL oder Autorisierungscode"
+            },
+            "data_description": {
+              "eb_code": "Vollständige Weiterleitungs-URL oder Autorisierungscode nach Freigabe der Bankeinwilligung."
             }
           }
         },

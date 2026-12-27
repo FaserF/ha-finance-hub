@@ -27,12 +27,17 @@
         "data": {
           "tr_addon_host": "Add-on Hostname / IP",
           "tr_addon_port": "Add-on Port (default: 8095)"
+        },
+        "data_description": {
+          "tr_addon_host": "Hostname or IP address of the Trade Republic companion add-on.",
+          "tr_addon_port": "HTTP port exposed by the Trade Republic companion add-on (default 8095)."
         }
       },
       "tr_addon_scan": {
         "title": "Sign in via Trade Republic Add-on",
         "description": "The companion add-on is reachable (`{addon_url}`), but not signed in yet.\n\n1. Open the **Add-on Web UI (Ingress)** or use the QR login in the Finance Hub panel.\n2. Scan the QR code with your Trade Republic app.\n3. Click **Submit** below once signed in.",
-        "data": {}
+        "data": {},
+        "data_description": {}
       },
       "fints_setup": {
         "title": "Connect {bank_name} (FinTS 3.0)",
@@ -53,6 +58,12 @@
               "server": "FinTS Server URL (HTTPS required)",
               "customer_id": "Customer ID / Kunden-ID (leave empty unless required)",
               "product_id": "FinTS Product ID (leave default)"
+            },
+            "data_description": {
+              "bank_code": "8-digit German bank routing code (BLZ) if auto-discovery fails.",
+              "server": "HTTPS URL of the bank's FinTS 3.0 endpoint.",
+              "customer_id": "Optional customer ID (Kunden-ID) if different from your login ID.",
+              "product_id": "Optional FinTS product registration ID; leave default unless instructed by your bank."
             }
           }
         },
@@ -184,6 +195,9 @@
         "description": "Please enter the verification code from your Authenticator app.",
         "data": {
           "code": "Verification code"
+        },
+        "data_description": {
+          "code": "Verification code from your Trade Republic app or SMS."
         }
       },
       "trading212": {
@@ -196,7 +210,8 @@
         },
         "data_description": {
           "api_key": "API Key",
-          "api_secret": "API Secret"
+          "api_secret": "API Secret",
+          "environment": "Choose live or demo Trading 212 API environment."
         }
       },
       "alpaca": {
@@ -206,6 +221,11 @@
           "api_key_id": "API Key ID",
           "api_secret_key": "API Secret Key",
           "trading_mode": "Trading Mode"
+        },
+        "data_description": {
+          "api_key_id": "API key identifier issued by Alpaca for your account.",
+          "api_secret_key": "API secret key paired with your Alpaca API key ID (stored securely).",
+          "trading_mode": "Select paper (simulated) or live trading environment."
         }
       },
       "finanzfluss": {
@@ -214,6 +234,10 @@
         "data": {
           "email": "Email",
           "password": "Password"
+        },
+        "data_description": {
+          "email": "Account email address used to sign in.",
+          "password": "Account password (stored securely by Home Assistant)."
         }
       },
       "finanzfluss_otp": {
@@ -221,6 +245,9 @@
         "description": "Enter your Finanzfluss 2FA OTP code.",
         "data": {
           "otp_code": "OTP Code"
+        },
+        "data_description": {
+          "otp_code": "One-time verification code sent to your email or authenticator app."
         }
       },
       "privacy": {
@@ -232,7 +259,9 @@
           "sentinel_analytics_opt_in": "Optional: Share anonymous usage counters via HA Sentinel"
         },
         "data_description": {
-          "sentinel_issues_opt_in": "Enable sentinel issues opt-in"
+          "sentinel_issues_opt_in": "Enable sentinel issues opt-in",
+          "privacy_accepted": "Confirm that you reviewed how financial data is processed locally.",
+          "sentinel_analytics_opt_in": "Optionally share anonymous aggregate counters with HA Sentinel."
         }
       }
     },
@@ -325,8 +354,52 @@
             "description": "Optional GitHub API token for higher rate limits (5,000 req/h). If HA Sentinel is installed and connected to GitHub, it is used automatically.",
             "data": {
               "github_token": "GitHub Personal Access Token (optional override)"
+            },
+            "data_description": {
+              "github_token": "Optional GitHub Personal Access Token to raise API rate limits for update checks."
             }
           }
+        },
+        "data_description": {
+          "scan_interval": "Polling interval in seconds between automatic provider refreshes.",
+          "transaction_days": "How many days of past transactions to retrieve per refresh (default 30).",
+          "fetch_transactions": "Retrieve recent account transactions during coordinator updates.",
+          "product_id": "Optional FinTS product registration ID; leave default unless instructed by your bank.",
+          "tan_medium": "Optional TAN medium name (e.g. smartphone) for multi-device approvals.",
+          "keep_cached_on_unavailable": "Keep showing last known values while a provider is temporarily unreachable.",
+          "keep_cache_on_remove": "Retain cached historical data on disk when removing this config entry.",
+          "included_fints_entries": "Select which banking connections contribute to Finance Hub totals.",
+          "discover_traderepublic": "Automatically include configured Trade Republic entries in Finance Hub.",
+          "discover_trading212": "Automatically include configured Trading 212 entries in Finance Hub.",
+          "include_paper_trading": "Include simulated paper-trading balances in combined portfolio totals.",
+          "inflation_mode": "Source used for annual inflation adjustments (Destatis, ECB, or manual).",
+          "inflation_rate": "Fallback annual inflation percentage when automatic fetch is disabled or unavailable.",
+          "enable_granular_entities": "Create an individual sensor entity for every portfolio position.",
+          "mariadb_enabled": "Store long-term financial history in an external MariaDB database.",
+          "mariadb_host": "Hostname or IP address of the MariaDB server.",
+          "mariadb_port": "TCP port of the MariaDB server (default 3306).",
+          "mariadb_database": "Database name used for MariaDB history persistence.",
+          "mariadb_user": "Username for connecting to MariaDB.",
+          "mariadb_password": "MariaDB password; leave blank to keep the currently saved password.",
+          "retention_days": "Number of days to keep historical snapshots (0 keeps all data with MariaDB).",
+          "macro_scan_interval_days": "How many days between macroeconomic and interest rate refreshes (default 7).",
+          "destatis_api_token": "Optional Destatis GENESIS API token (or user:password) for inflation data.",
+          "ff_backfill_enabled": "Opt in to importing up to 42 months of deduplicated Finanzfluss cashflow history.",
+          "amortize_annual_in_stats": "Spread annual recurring expenses evenly across 12 months in statistics.",
+          "pwa_auth_mode": "Authentication mode required for the standalone PWA (Ingress recommended).",
+          "pwa_allowed_groups": "Comma-separated OIDC groups permitted to open the standalone PWA.",
+          "tr_auth_mode": "Authentication backend for Trade Republic (companion add-on recommended).",
+          "tr_addon_host": "Hostname or IP address of the Trade Republic companion add-on.",
+          "tr_addon_port": "HTTP port exposed by the Trade Republic companion add-on (default 8095).",
+          "tr_keepalive_interval": "Seconds between Trade Republic session rotation checks (60–300).",
+          "tr_ws_keepalive": "Maintain a persistent WebSocket keep-alive connection for Trade Republic.",
+          "tr_addon_url": "Full base URL override for the Trade Republic companion add-on.",
+          "tr_addon_token": "Optional Bearer token for the Trade Republic add-on; leave blank to keep existing.",
+          "yahoo_watchlist_symbols": "Comma-separated Yahoo Finance ticker symbols to track.",
+          "mcp_enabled": "Expose the Finance Hub MCP server endpoint inside Home Assistant.",
+          "mcp_api_token": "Bearer token protecting the MCP endpoint; auto-generated when left blank.",
+          "mcp_read_only": "Restrict MCP tools to read-only queries without modifying state or orders.",
+          "mcp_allow_trading": "Explicit opt-in allowing real-money Trading 212 order tools via MCP."
         }
       }
     }
@@ -382,6 +455,9 @@
             "description": "Open the bank authorization link below, approve access, and paste either the full redirect callback URL or the `code` parameter:\n\n[Authorize {bank}]({auth_url})",
             "data": {
               "eb_code": "Redirect URL or Authorization Code"
+            },
+            "data_description": {
+              "eb_code": "Full redirect URL or authorization code after approving bank consent."
             }
           },
           "renew_fints": {
@@ -390,6 +466,10 @@
             "data": {
               "pin": "PIN",
               "tan_medium": "TAN Medium (optional)"
+            },
+            "data_description": {
+              "pin": "Online banking PIN used once to renew access.",
+              "tan_medium": "Optional TAN medium name (e.g. smartphone) for multi-device approvals."
             }
           },
           "renew_traderepublic": {
@@ -416,6 +496,9 @@
             "description": "Open the bank authorization link below to extend access for another 180 days, then paste the redirect callback URL or `code` parameter:\n\n[Authorize {bank}]({auth_url})",
             "data": {
               "eb_code": "Redirect URL or Authorization Code"
+            },
+            "data_description": {
+              "eb_code": "Full redirect URL or authorization code after approving bank consent."
             }
           }
         },
