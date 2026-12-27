@@ -129,14 +129,10 @@ async def async_setup_tr_native_coordinator(
     tr_coord = TradeRepublicNativeCoordinator(hass, entry)
     await tr_coord.async_load_cache()
     tr_session = str(
-        entry.data.get(CONF_TR_SESSION_TOKEN)
-        or entry.data.get("session_token")
-        or ""
+        entry.data.get(CONF_TR_SESSION_TOKEN) or entry.data.get("session_token") or ""
     )
     tr_refresh = str(
-        entry.data.get(CONF_TR_REFRESH_TOKEN)
-        or entry.data.get("refresh_token")
-        or ""
+        entry.data.get(CONF_TR_REFRESH_TOKEN) or entry.data.get("refresh_token") or ""
     )
     tr_device_id = str(entry.data.get(CONF_TR_DEVICE_ID) or "")
     tr_addon_url = str(
@@ -144,9 +140,7 @@ async def async_setup_tr_native_coordinator(
         or ""
     )
     tr_addon_token = str(
-        entry.options.get(
-            CONF_TR_ADDON_TOKEN, entry.data.get(CONF_TR_ADDON_TOKEN, "")
-        )
+        entry.options.get(CONF_TR_ADDON_TOKEN, entry.data.get(CONF_TR_ADDON_TOKEN, ""))
         or ""
     )
     tr_keepalive_interval = int(
@@ -209,10 +203,7 @@ async def async_setup_tr_native_coordinator(
         try:
             await tr_coord.async_config_entry_first_refresh()
         except (ConfigEntryAuthFailed, UpdateFailed) as err:
-            if (
-                entry.options.get("keep_cached_on_unavailable", True)
-                and tr_coord.data
-            ):
+            if entry.options.get("keep_cached_on_unavailable", True) and tr_coord.data:
                 _LOGGER.warning(
                     "Trade Republic initial refresh failed (%s); keeping cached portfolio data",
                     err,
