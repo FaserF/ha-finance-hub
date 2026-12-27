@@ -17,8 +17,10 @@ from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from .const import (
     CONF_CONNECTION_TYPE,
+    CONF_TR_ADDON_HOST,
     CONF_TR_ADDON_TOKEN,
     CONF_TR_ADDON_URL,
+    CONF_TR_AUTH_MODE,
     CONF_TR_DEVICE_ID,
     CONF_TR_KEEPALIVE_INTERVAL,
     CONF_TR_PHONE_NUMBER,
@@ -28,9 +30,11 @@ from .const import (
     CONNECTION_TYPE_ENABLE_BANKING,
     CONNECTION_TYPE_HUB,
     CONNECTION_TYPE_TR_NATIVE,
+    DEFAULT_TR_AUTH_MODE,
     DEFAULT_TR_KEEPALIVE_INTERVAL,
     DEFAULT_TR_WS_KEEPALIVE,
     DOMAIN,
+    TR_AUTH_MODE_ADDON,
 )
 from .coordinator import FinTSDataUpdateCoordinator
 from .frontend import async_setup_frontend
@@ -280,8 +284,28 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 entry.data.get(CONF_TR_WS_KEEPALIVE, DEFAULT_TR_WS_KEEPALIVE),
             )
         )
+        tr_auth_mode = str(
+            entry.options.get(
+                CONF_TR_AUTH_MODE,
+                entry.data.get(CONF_TR_AUTH_MODE, DEFAULT_TR_AUTH_MODE),
+            )
+            or DEFAULT_TR_AUTH_MODE
+        )
+        tr_addon_host = str(
+            entry.options.get(
+                CONF_TR_ADDON_HOST,
+                entry.data.get(CONF_TR_ADDON_HOST, ""),
+            )
+            or ""
+        )
         keeper = None
-        if tr_session or tr_refresh or tr_addon_url:
+        if (
+            tr_session
+            or tr_refresh
+            or tr_addon_url
+            or tr_addon_host
+            or tr_auth_mode == TR_AUTH_MODE_ADDON
+        ):
             keeper = TradeRepublicWSKeeper(
                 hass,
                 str(entry.data.get(CONF_TR_PHONE_NUMBER, "")),

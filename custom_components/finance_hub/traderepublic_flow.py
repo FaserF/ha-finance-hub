@@ -192,7 +192,9 @@ class TradeRepublicFlowMixin:
             ),
             errors=errors,
             description_placeholders={
-                "addon_url": "https://my.home-assistant.io/redirect/supervisor_addon/?addon=605cee21_traderepublic"
+                "addon_url": "https://my.home-assistant.io/redirect/supervisor_addon/?addon=605cee21_traderepublic&repository_url=https://github.com/FaserF/hassio-addons",
+                "addon_docs_url": "https://github.com/FaserF/hassio-addons/blob/master/traderepublic/DOCS.md",
+                "addon_repo_url": "https://github.com/FaserF/hassio-addons/tree/master/traderepublic",
             },
         )
 
@@ -247,6 +249,8 @@ class TradeRepublicFlowMixin:
         """Handle reauthentication for native Trade Republic entries."""
         if self._reauth_entry is not None and not getattr(self, "_tr_phone", ""):
             self._tr_phone = str(self._reauth_entry.data.get(CONF_TR_PHONE_NUMBER, ""))
+        if user_input is None:
+            return await self.async_step_tr_hint()
         return await self.async_step_tr_native(user_input)
 
     def _get_or_create_tr_device_id(self) -> str:
@@ -290,6 +294,9 @@ class TradeRepublicFlowMixin:
                 new_data[CONF_PIN] = self._tr_pin
             if refresh_token:
                 new_data[CONF_TR_REFRESH_TOKEN] = refresh_token
+            self.hass.data.setdefault(DOMAIN, {}).setdefault(
+                "_ignore_next_reload", set()
+            ).add(self._reauth_entry.entry_id)
             self.hass.config_entries.async_update_entry(
                 self._reauth_entry, data=new_data
             )
@@ -371,7 +378,12 @@ class TradeRepublicFlowMixin:
                 self._tr_phone = phone
                 self._tr_pin = pin
                 if sess_tok:
-                    client = TradeRepublicAPIClient(phone, pin, session_token=sess_tok)
+                    client = TradeRepublicAPIClient(
+                        phone,
+                        pin,
+                        session_token=sess_tok,
+                        device_id=self._get_or_create_tr_device_id(),
+                    )
                     try:
                         await client.connect()
                         if await client.verify_session():

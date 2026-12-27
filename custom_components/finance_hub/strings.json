@@ -248,7 +248,7 @@
       },
       "tr_addon": {
         "title": "Connect Trade Republic Companion Add-on",
-        "description": "The add-on is auto-detected on the Docker network (port `8095`). If it is not installed yet, open: [Trade Republic Session Keeper]({addon_url}).",
+        "description": "The add-on is optional and auto-detected on the Docker network (port `8095`). Install via [My Home Assistant Add-on Store]({addon_url}) · [Documentation & Install Guide]({addon_docs_url}) · [GitHub Repository]({addon_repo_url}).",
         "data": {
           "tr_addon_host": "Add-on Hostname / IP",
           "tr_addon_port": "Add-on Port (default: 8095)"

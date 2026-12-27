@@ -32,6 +32,7 @@ from .const import (
     CONF_TR_ADDON_TOKEN,
     CONF_TR_ADDON_URL,
     CONF_TR_AUTH_MODE,
+    CONF_TR_DEVICE_ID,
     CONF_TR_INTEREST_RATE,
     CONF_TR_PHONE_NUMBER,
     CONF_TR_SESSION_TOKEN,
@@ -343,8 +344,16 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 return addon_data
 
             pin = str(self.config_entry.data.get(CONF_PIN, ""))
+            tr_device_id = (
+                keeper.device_id
+                if keeper is not None and keeper.device_id
+                else str(self.config_entry.data.get(CONF_TR_DEVICE_ID) or "")
+            )
             client = TradeRepublicAPIClient(
-                self.phone_number, pin, session_token=session_token
+                self.phone_number,
+                pin,
+                session_token=session_token,
+                device_id=tr_device_id or None,
             )
             try:
                 await client.connect()
@@ -400,6 +409,7 @@ class TradeRepublicNativeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                             self.phone_number,
                             pin,
                             session_token=keeper.session_token,
+                            device_id=keeper.device_id or tr_device_id or None,
                         )
                         await client.connect()
                         if await client.verify_session():

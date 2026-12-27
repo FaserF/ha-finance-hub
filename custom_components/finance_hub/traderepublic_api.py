@@ -47,11 +47,14 @@ class TradeRepublicAPIClient:
         phone_number: str,
         pin: str,
         session_token: str | None = None,
+        *,
+        device_id: str | None = None,
     ) -> None:
         """Initialize the client."""
         self.phone_number = phone_number
         self.pin = pin
         self.session_token = session_token
+        self.device_id = (device_id or "").strip() or None
         self.ws: Any = None
         self._msg_id = 1
 
