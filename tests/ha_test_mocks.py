@@ -160,7 +160,7 @@ class MockCoordinatorEntity(MockEntity):
     """Base class for coordinator entities."""
 
     @classmethod
-    def __class_getitem__(cls, _):
+    def __class_getitem__(cls, _: Any) -> type:
         return cls
 
     def __init__(self, coordinator: Any) -> None:
@@ -178,7 +178,7 @@ class MockDataUpdateCoordinator:
     """Mock DataUpdateCoordinator."""
 
     @classmethod
-    def __class_getitem__(cls, _):
+    def __class_getitem__(cls, _: Any) -> type:
         return cls
 
     def __init__(
@@ -216,6 +216,8 @@ class MockDataUpdateCoordinator:
 
 class MockConfigFlow:
     """Mock ConfigFlow."""
+
+    _domain: str | None = None
 
     def __init_subclass__(cls, domain: str | None = None, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
@@ -367,14 +369,15 @@ def install_homeassistant_mocks() -> None:
         "homeassistant.components.repairs",
         "homeassistant.components.file_upload",
         "homeassistant.components.http",
+        "homeassistant.components.diagnostics",
     ):
         mock_submodule(mod)
 
-    ha_typing = sys.modules["homeassistant.helpers.typing"]
+    ha_typing: Any = sys.modules["homeassistant.helpers.typing"]
     ha_typing.ConfigType = dict[str, Any]
     ha_typing.DiscoveryInfoType = dict[str, Any]
 
-    ha_const = sys.modules["homeassistant.const"]
+    ha_const: Any = sys.modules["homeassistant.const"]
     ha_const.Platform = types.SimpleNamespace(
         SENSOR="sensor",
         BINARY_SENSOR="binary_sensor",
@@ -382,7 +385,7 @@ def install_homeassistant_mocks() -> None:
         UPDATE="update",
     )
 
-    ha_core = sys.modules["homeassistant.core"]
+    ha_core: Any = sys.modules["homeassistant.core"]
     ha_core.HomeAssistant = MagicMock
     ha_core.ServiceCall = MagicMock
     ha_core.SupportsResponse = types.SimpleNamespace(
@@ -390,34 +393,37 @@ def install_homeassistant_mocks() -> None:
     )
     ha_core.callback = lambda fn: fn
 
-    ha_exc = sys.modules["homeassistant.exceptions"]
+    ha_exc: Any = sys.modules["homeassistant.exceptions"]
     ha_exc.HomeAssistantError = MockHomeAssistantError
     ha_exc.ConfigEntryAuthFailed = MockConfigEntryAuthFailed
 
-    coord_module = sys.modules["homeassistant.helpers.update_coordinator"]
+    coord_module: Any = sys.modules["homeassistant.helpers.update_coordinator"]
     coord_module.DataUpdateCoordinator = MockDataUpdateCoordinator
     coord_module.CoordinatorEntity = MockCoordinatorEntity
     coord_module.UpdateFailed = MockUpdateFailed
     coord_module.UpdateFailedUnreachable = MockUpdateFailed
 
-    sys.modules["homeassistant.helpers.entity"].Entity = MockEntity
+    entity_mod: Any = sys.modules["homeassistant.helpers.entity"]
+    entity_mod.Entity = MockEntity
 
-    dr_module = sys.modules["homeassistant.helpers.device_registry"]
+    dr_module: Any = sys.modules["homeassistant.helpers.device_registry"]
     dr_module.DeviceInfo = dict
     dr_module.ChildDeviceInfo = dict
 
-    sys.modules["homeassistant.helpers.storage"].Store = lambda *a, **kw: MagicMock(
+    storage_mod: Any = sys.modules["homeassistant.helpers.storage"]
+    storage_mod.Store = lambda *a, **kw: MagicMock(
         async_load=AsyncMock(return_value=None),
         async_save=AsyncMock(return_value=None),
     )
-    sys.modules["homeassistant.helpers.entity_registry"].async_get = MagicMock(
+    er_mod: Any = sys.modules["homeassistant.helpers.entity_registry"]
+    er_mod.async_get = MagicMock(
         return_value=MagicMock(
             async_get_entity_id=MagicMock(return_value=None),
             async_get=MagicMock(return_value=None),
         )
     )
 
-    config_val = sys.modules["homeassistant.helpers.config_validation"]
+    config_val: Any = sys.modules["homeassistant.helpers.config_validation"]
     config_val.string = str
     config_val.date = lambda val: val
     config_val.positive_int = int
@@ -426,7 +432,7 @@ def install_homeassistant_mocks() -> None:
     config_val.config_entry_only_config_schema = lambda domain: (lambda cfg: cfg)
     config_val.ensure_list = lambda x: [x] if not isinstance(x, list) else x
 
-    sensor_module = sys.modules["homeassistant.components.sensor"]
+    sensor_module: Any = sys.modules["homeassistant.components.sensor"]
     sensor_module.SensorEntity = MockSensorEntity
     sensor_module.SensorEntityDescription = MockEntityDescription
     sensor_module.SensorStateClass = types.SimpleNamespace(
@@ -434,14 +440,14 @@ def install_homeassistant_mocks() -> None:
     )
     sensor_module.SensorDeviceClass = types.SimpleNamespace(MONETARY="monetary")
 
-    bs_module = sys.modules["homeassistant.components.binary_sensor"]
+    bs_module: Any = sys.modules["homeassistant.components.binary_sensor"]
     bs_module.BinarySensorEntity = MockBinarySensorEntity
     bs_module.BinarySensorEntityDescription = MockEntityDescription
     bs_module.BinarySensorDeviceClass = types.SimpleNamespace(
         CONNECTIVITY="connectivity", PROBLEM="problem"
     )
 
-    btn_module = sys.modules["homeassistant.components.button"]
+    btn_module: Any = sys.modules["homeassistant.components.button"]
     btn_module.ButtonEntity = MockButtonEntity
     btn_module.ButtonEntityDescription = MockEntityDescription
     btn_module.ButtonDeviceClass = types.SimpleNamespace(UPDATE="update")
@@ -451,10 +457,24 @@ def install_homeassistant_mocks() -> None:
         url = ""
         name = ""
 
-    http_module = sys.modules["homeassistant.components.http"]
+    http_module: Any = sys.modules["homeassistant.components.http"]
     http_module.HomeAssistantView = _MockHomeAssistantView
 
-    cfg_module = sys.modules["homeassistant.config_entries"]
+    def _async_redact_data(data: Any, to_redact: Any) -> Any:
+        keys = {str(k).lower() for k in (to_redact or ())}
+        if isinstance(data, dict):
+            return {
+                k: ("**REDACTED**" if str(k).lower() in keys else _async_redact_data(v, keys))
+                for k, v in data.items()
+            }
+        if isinstance(data, list):
+            return [_async_redact_data(item, keys) for item in data]
+        return data
+
+    diag_module: Any = sys.modules["homeassistant.components.diagnostics"]
+    diag_module.async_redact_data = _async_redact_data
+
+    cfg_module: Any = sys.modules["homeassistant.config_entries"]
     cfg_module.ConfigFlow = MockConfigFlow
     cfg_module.OptionsFlow = MockOptionsFlow
     cfg_module.OptionsFlowWithReload = MockOptionsFlow
@@ -462,7 +482,7 @@ def install_homeassistant_mocks() -> None:
     cfg_module.ConfigFlowResult = dict
     cfg_module.SOURCE_IMPORT = "import"
 
-    selector_mod = sys.modules["homeassistant.helpers.selector"]
+    selector_mod: Any = sys.modules["homeassistant.helpers.selector"]
     selector_mod.TextSelector = lambda *args, **kwargs: MagicMock()
     selector_mod.TextSelectorConfig = lambda *args, **kwargs: MagicMock()
     selector_mod.TextSelectorType = MagicMock()

@@ -311,6 +311,6 @@ def test_device_info_deep_links() -> None:
         bank_entry, "DE89500105175407324931", "INGDDEFFXXX", "50010517"
     )
     assert (
-        acc_dev["configuration_url"]
-        == "homeassistant://navigate/finance-hub?tab=banking&bank=ING+DiBa"
+        dict(acc_dev)["configuration_url"]
+        == "homeassistant://navigate/finance-hub?tab=banking&bank=ING"
     )

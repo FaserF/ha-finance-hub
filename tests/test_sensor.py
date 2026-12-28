@@ -1,6 +1,7 @@
 """Test sensor platform in ha-fints."""
 
 from datetime import UTC, datetime
+from typing import Any
 from unittest.mock import MagicMock
 
 from custom_components.finance_hub.binary_sensor import FinTSConnectionBinarySensor
@@ -18,7 +19,9 @@ from custom_components.finance_hub.sensor import (
 )
 
 
-def create_sample_coordinator(mock_hass, mock_config_entry):
+def create_sample_coordinator(
+    mock_hass: Any, mock_config_entry: Any
+) -> FinTSDataUpdateCoordinator:
     """Helper to create coordinator with sample multi-account and depot data."""
     coord = FinTSDataUpdateCoordinator(mock_hass, mock_config_entry)
     coord.data = {
@@ -109,14 +112,14 @@ def create_sample_coordinator(mock_hass, mock_config_entry):
     return coord
 
 
-async def test_sensor_async_setup_entry(mock_hass, mock_config_entry):
+async def test_sensor_async_setup_entry(mock_hass: Any, mock_config_entry: Any) -> None:
     """Test setting up sensors from coordinator."""
     coord = create_sample_coordinator(mock_hass, mock_config_entry)
     mock_hass.data[DOMAIN] = {mock_config_entry.entry_id: coord}
 
-    added_entities = []
+    added_entities: list[Any] = []
 
-    def mock_add_entities(entities):
+    def mock_add_entities(entities: Any) -> None:
         added_entities.extend(entities)
 
     await async_setup_entry(mock_hass, mock_config_entry, mock_add_entities)
@@ -125,7 +128,7 @@ async def test_sensor_async_setup_entry(mock_hass, mock_config_entry):
     assert len(added_entities) == 8
 
 
-def test_total_balance_sensor(mock_hass, mock_config_entry):
+def test_total_balance_sensor(mock_hass: Any, mock_config_entry: Any) -> None:
     """Test total balance sensor properties."""
     coord = create_sample_coordinator(mock_hass, mock_config_entry)
     sensor = FinTSTotalBalanceSensor(coord, mock_config_entry, "1.0.0")
@@ -139,7 +142,7 @@ def test_total_balance_sensor(mock_hass, mock_config_entry):
     assert "2026-02-01" in attrs["last_update"]
 
 
-def test_total_holdings_sensor(mock_hass, mock_config_entry):
+def test_total_holdings_sensor(mock_hass: Any, mock_config_entry: Any) -> None:
     """Test total holdings sensor properties."""
     coord = create_sample_coordinator(mock_hass, mock_config_entry)
     sensor = FinTSTotalHoldingsSensor(coord, mock_config_entry, "1.0.0")
@@ -151,7 +154,7 @@ def test_total_holdings_sensor(mock_hass, mock_config_entry):
     assert attrs["bank_name"] == "Commerzbank AG"
 
 
-def test_net_worth_sensor(mock_hass, mock_config_entry):
+def test_net_worth_sensor(mock_hass: Any, mock_config_entry: Any) -> None:
     """Test combined net worth sensor properties."""
     coord = create_sample_coordinator(mock_hass, mock_config_entry)
     sensor = FinTSNetWorthSensor(coord, mock_config_entry, "1.0.0")
@@ -164,7 +167,7 @@ def test_net_worth_sensor(mock_hass, mock_config_entry):
     assert attrs["bank_name"] == "Commerzbank AG"
 
 
-def test_bank_name_and_tan_sensors(mock_hass, mock_config_entry):
+def test_bank_name_and_tan_sensors(mock_hass: Any, mock_config_entry: Any) -> None:
     """Test consolidated bank metadata and active TAN attributes on Bank Connection."""
     coord = create_sample_coordinator(mock_hass, mock_config_entry)
     conn_sensor = FinTSConnectionBinarySensor(coord, mock_config_entry, "1.0.0")
@@ -175,7 +178,7 @@ def test_bank_name_and_tan_sensors(mock_hass, mock_config_entry):
     assert "902: photoTAN" in attrs["available_tan_mechanisms"]
 
 
-def test_holdings_account_sensor(mock_hass, mock_config_entry):
+def test_holdings_account_sensor(mock_hass: Any, mock_config_entry: Any) -> None:
     """Test official FinTsHoldingsAccount compatibility attributes."""
     coord = create_sample_coordinator(mock_hass, mock_config_entry)
     sensor = FinTSHoldingsAccountSensor(coord, mock_config_entry, "9876543210", "1.0.0")
@@ -186,7 +189,7 @@ def test_holdings_account_sensor(mock_hass, mock_config_entry):
     assert attrs["account"] == "9876 **32 10"
     assert attrs["account_type"] == "holdings"
     assert attrs["bank"] == "Commerzbank AG"
-    assert attrs["owner_name"] == "Max Mustermann"
+    assert "owner_name" not in attrs
     assert attrs["product_name"] == "DirektDepot"
     assert attrs["holdings_count"] == 1
 
@@ -199,7 +202,7 @@ def test_holdings_account_sensor(mock_hass, mock_config_entry):
     assert attrs["iShares Core MSCI World profit_loss_pct"] == 19.05
 
 
-def test_account_balance_sensor(mock_hass, mock_config_entry):
+def test_account_balance_sensor(mock_hass: Any, mock_config_entry: Any) -> None:
     """Test account balance sensor properties and masking."""
     coord = create_sample_coordinator(mock_hass, mock_config_entry)
     iban = "DE89370501980000012345"
@@ -216,7 +219,7 @@ def test_account_balance_sensor(mock_hass, mock_config_entry):
     assert "0000" not in attrs["iban"]
 
 
-def test_last_transaction_sensor(mock_hass, mock_config_entry):
+def test_last_transaction_sensor(mock_hass: Any, mock_config_entry: Any) -> None:
     """Test last transaction sensor with and without transactions."""
     coord = create_sample_coordinator(mock_hass, mock_config_entry)
     iban1 = "DE89370501980000012345"
@@ -226,14 +229,14 @@ def test_last_transaction_sensor(mock_hass, mock_config_entry):
     assert sensor1.native_unit_of_measurement == "EUR"
     attrs1 = sensor1.extra_state_attributes
     assert attrs1["purpose"] == "Coffee Shop"
-    assert attrs1["applicant_name"] == "Espresso Bar"
+    assert "applicant_name" not in attrs1
 
     iban2 = "DE89370501980000099999"
     sensor2 = FinTSLastTransactionSensor(coord, mock_config_entry, iban2, "1.0.0")
     assert sensor2.native_value == 0.0
 
 
-async def test_sensor_async_setup_platform(mock_hass):
+async def test_sensor_async_setup_platform(mock_hass: Any) -> None:
     """Test importing legacy YAML platform setup."""
     mock_hass.async_create_task = MagicMock()
     await async_setup_platform(
@@ -250,7 +253,7 @@ async def test_sensor_async_setup_platform(mock_hass):
     assert mock_hass.async_create_task.called
 
 
-def test_psd2_account_sensor_naming_no_duplicate_iban(mock_hass):
+def test_psd2_account_sensor_naming_no_duplicate_iban(mock_hass: Any) -> None:
     """Ensure PSD2 sensors attached to account child devices omit duplicate IBANs and normalize enums."""
     tr_entry = MagicMock()
     tr_entry.entry_id = "tr_psd2_1"

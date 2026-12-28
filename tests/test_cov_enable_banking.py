@@ -86,26 +86,24 @@ def test_enable_banking_pure_helpers() -> None:
     assert jwt.get_unverified_header(token)["kid"] == _APP_ID
 
     assert eb.select_preferred_balance([]) is None
-    assert (
-        eb.select_preferred_balance(
-            [{"balance_type": "OPBD", "v": 1}, {"balance_type": "CLBD", "v": 2}]
-        )["v"]
-        == 2
+    sel1 = eb.select_preferred_balance(
+        [{"balance_type": "OPBD", "v": 1}, {"balance_type": "CLBD", "v": 2}]
     )
-    assert (
-        eb.select_preferred_balance(
-            [{"balance_type": "CLBD"}, {"balance_type": "ITAV"}]
-        )["balance_type"]
-        == "ITAV"
+    assert sel1 is not None and sel1["v"] == 2
+    sel2 = eb.select_preferred_balance(
+        [{"balance_type": "CLBD"}, {"balance_type": "ITAV"}]
     )
-    assert eb.select_preferred_balance([{"balance_type": "OTHER", "v": 9}])["v"] == 9
+    assert sel2 is not None and sel2["balance_type"] == "ITAV"
+    sel3 = eb.select_preferred_balance([{"balance_type": "OTHER", "v": 9}])
+    assert sel3 is not None and sel3["v"] == 9
 
     assert eb._compute_days_remaining(None) is None
     assert eb._compute_days_remaining("not-a-date") is None
     future_naive = (
         (datetime.now(UTC) + timedelta(days=5)).replace(tzinfo=None).isoformat()
     )
-    assert eb._compute_days_remaining(future_naive) >= 4
+    days = eb._compute_days_remaining(future_naive)
+    assert days is not None and days >= 4
     past_z = (datetime.now(UTC) - timedelta(days=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
     assert eb._compute_days_remaining(past_z) == 0
 
@@ -302,66 +300,63 @@ async def test_eb_flow_credentials_and_presets(
     assert (await flow.async_step_eb_credentials())["step_id"] == "eb_credentials"
 
     # Validation errors
+    res1 = await flow.async_step_eb_credentials(
+        {
+            CONF_EB_APP_ID: _APP_ID,
+            CONF_EB_PRIVATE_KEY: "bad",
+            "reuse_existing_key": False,
+        }
+    )
+    assert res1["errors"] is not None and res1["errors"]["base"] == "invalid_key"
+    res2 = await flow.async_step_eb_credentials(
+        {CONF_EB_APP_ID: "", CONF_EB_PRIVATE_KEY: _PEM}
+    )
+    assert res2["errors"] is not None and res2["errors"]["base"] == "missing_app_id"
+    res3 = await flow.async_step_eb_credentials(
+        {
+            CONF_EB_APP_ID: _APP_ID,
+            CONF_EB_PRIVATE_KEY: _PEM,
+            CONF_EB_REDIRECT_URL: "http://evil.com",
+        }
+    )
     assert (
-        await flow.async_step_eb_credentials(
-            {
-                CONF_EB_APP_ID: _APP_ID,
-                CONF_EB_PRIVATE_KEY: "bad",
-                "reuse_existing_key": False,
-            }
-        )
-    )["errors"]["base"] == "invalid_key"
-    assert (
-        await flow.async_step_eb_credentials(
-            {CONF_EB_APP_ID: "", CONF_EB_PRIVATE_KEY: _PEM}
-        )
-    )["errors"]["base"] == "missing_app_id"
-    assert (
-        await flow.async_step_eb_credentials(
-            {
-                CONF_EB_APP_ID: _APP_ID,
-                CONF_EB_PRIVATE_KEY: _PEM,
-                CONF_EB_REDIRECT_URL: "http://evil.com",
-            }
-        )
-    )["errors"]["base"] == "invalid_redirect_url"
+        res3["errors"] is not None and res3["errors"]["base"] == "invalid_redirect_url"
+    )
 
     # Discovery errors & sandbox guard
     probe = MagicMock()
     with patch.object(ebf, "EnableBankingClient", return_value=probe):
         probe.async_get_aspsps = AsyncMock(side_effect=ConfigEntryAuthFailed("no"))
-        assert (
-            await flow.async_step_eb_credentials(
-                {CONF_EB_APP_ID: _APP_ID, CONF_EB_PRIVATE_KEY: _PEM}
-            )
-        )["errors"]["base"] == "invalid_auth"
+        err1 = await flow.async_step_eb_credentials(
+            {CONF_EB_APP_ID: _APP_ID, CONF_EB_PRIVATE_KEY: _PEM}
+        )
+        assert err1["errors"] is not None and err1["errors"]["base"] == "invalid_auth"
         probe.async_get_aspsps = AsyncMock(side_effect=UpdateFailed("down"))
-        assert (
-            await flow.async_step_eb_credentials(
-                {CONF_EB_APP_ID: _APP_ID, CONF_EB_PRIVATE_KEY: _PEM}
-            )
-        )["errors"]["base"] == "cannot_connect"
+        err2 = await flow.async_step_eb_credentials(
+            {CONF_EB_APP_ID: _APP_ID, CONF_EB_PRIVATE_KEY: _PEM}
+        )
+        assert err2["errors"] is not None and err2["errors"]["base"] == "cannot_connect"
         probe.async_get_aspsps = AsyncMock(side_effect=RuntimeError("boom"))
-        assert (
-            await flow.async_step_eb_credentials(
-                {CONF_EB_APP_ID: _APP_ID, CONF_EB_PRIVATE_KEY: _PEM}
-            )
-        )["errors"]["base"] == "unknown"
+        err3 = await flow.async_step_eb_credentials(
+            {CONF_EB_APP_ID: _APP_ID, CONF_EB_PRIVATE_KEY: _PEM}
+        )
+        assert err3["errors"] is not None and err3["errors"]["base"] == "unknown"
         probe.async_get_aspsps = AsyncMock(
             return_value=[{"name": "Mock ASPSP", "country": "DE"}]
         )
+        err4 = await flow.async_step_eb_credentials(
+            {CONF_EB_APP_ID: _APP_ID, CONF_EB_PRIVATE_KEY: _PEM}
+        )
         assert (
-            await flow.async_step_eb_credentials(
-                {CONF_EB_APP_ID: _APP_ID, CONF_EB_PRIVATE_KEY: _PEM}
-            )
-        )["errors"]["base"] == "sandbox_no_bank"
+            err4["errors"] is not None and err4["errors"]["base"] == "sandbox_no_bank"
+        )
 
         # File upload + UUID filename + global fallback preset match
         pem_file = tmp_path / f"{_APP_ID}.pem"
         pem_file.write_text(_PEM, encoding="utf-8")
 
         @contextmanager
-        def fake_upload(_hass: Any, _uid: str):
+        def fake_upload(_hass: Any, _uid: str) -> Any:
             yield pem_file
 
         probe.async_get_aspsps = AsyncMock(
@@ -411,11 +406,11 @@ async def test_eb_flow_select_bank_and_authorize(mock_hass: MagicMock) -> None:
 
         client.async_start_auth = AsyncMock(side_effect=ConfigEntryAuthFailed("bad"))
         res = await flow.async_step_eb_select_bank({CONF_EB_ASPSP_NAME: "ING::DE"})
-        assert res["errors"]["base"] == "invalid_auth"
+        assert res["errors"] is not None and res["errors"]["base"] == "invalid_auth"
 
         client.async_start_auth = AsyncMock(side_effect=UpdateFailed("down"))
         res = await flow.async_step_eb_select_bank({CONF_EB_ASPSP_NAME: "DKB (AT)"})
-        assert res["errors"]["base"] == "cannot_connect"
+        assert res["errors"] is not None and res["errors"]["base"] == "cannot_connect"
         assert flow._eb_data[CONF_EB_ASPSP_NAME] == "DKB"
         assert flow._eb_data[CONF_EB_COUNTRY] == "AT"
 
@@ -430,25 +425,25 @@ async def test_eb_flow_select_bank_and_authorize(mock_hass: MagicMock) -> None:
         res = await flow.async_step_eb_authorize(
             {"auth_code": "https://cb/?code=x&state=wrong"}
         )
-        assert res["errors"]["base"] == "invalid_auth"
+        assert res["errors"] is not None and res["errors"]["base"] == "invalid_auth"
 
         client.async_create_session = AsyncMock(
             side_effect=ConfigEntryAuthFailed("bad")
         )
-        assert (await flow.async_step_eb_authorize({"auth_code": "code1"}))["errors"][
-            "base"
-        ] == "invalid_auth"
+        e_auth = await flow.async_step_eb_authorize({"auth_code": "code1"})
+        assert e_auth["errors"] is not None and e_auth["errors"]["base"] == "invalid_auth"
         client.async_create_session = AsyncMock(side_effect=UpdateFailed("down"))
-        assert (await flow.async_step_eb_authorize({"auth_code": "code1"}))["errors"][
-            "base"
-        ] == "cannot_connect"
+        e_conn = await flow.async_step_eb_authorize({"auth_code": "code1"})
+        assert (
+            e_conn["errors"] is not None and e_conn["errors"]["base"] == "cannot_connect"
+        )
 
         client.async_create_session = AsyncMock(return_value={"session_id": "sess-new"})
         res = await flow.async_step_eb_authorize(
             {"auth_code": f"https://cb/?code=ok&state={flow._eb_oauth_state}"}
         )
         assert res["type"] == "create_entry"
-        assert res["title"] == "GLS (PSD2)"
+        assert res["title"] == "GLS"
 
         # Reauth path
         reauth_entry = MagicMock(entry_id="re1")
