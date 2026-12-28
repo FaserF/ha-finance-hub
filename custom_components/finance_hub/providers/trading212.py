@@ -41,7 +41,11 @@ T212_URLS = {
 
 
 class Trading212AuthError(Exception):
-    """Invalid Trading 212 API credentials."""
+    """Invalid, revoked, expired, or IP-restricted Trading 212 API credentials (401)."""
+
+
+class Trading212PermissionError(Exception):
+    """Authenticated Trading 212 API key lacks required endpoint scope (403)."""
 
 
 class Trading212Client:
@@ -57,9 +61,15 @@ class Trading212Client:
         self._session = session
         self.env = env if env in T212_URLS else "live"
         self._base = T212_URLS[self.env]
-        token = base64.b64encode(f"{api_key}:{api_secret}".encode()).decode()
+        clean_key = (api_key or "").strip()
+        clean_secret = (api_secret or "").strip()
+        if clean_secret:
+            token = base64.b64encode(f"{clean_key}:{clean_secret}".encode()).decode()
+            auth_header = f"Basic {token}"
+        else:
+            auth_header = clean_key
         self._headers = {
-            "Authorization": f"Basic {token}",
+            "Authorization": auth_header,
             "Accept": "application/json",
         }
         self._instruments_cache: dict[str, dict[str, Any]] = {}
@@ -80,12 +90,22 @@ class Trading212Client:
                     json=json_body,
                     timeout=aiohttp.ClientTimeout(total=30),
                 ) as resp:
-                    if resp.status in (401, 403):
+                    if resp.status == 401:
                         raise Trading212AuthError(
-                            f"Trading 212 auth failed ({resp.status})"
+                            "Trading 212 HTTP 401 Unauthorized "
+                            "(invalid/revoked API key or IP allowlist restriction)"
+                        )
+                    if resp.status == 403:
+                        raise Trading212PermissionError(
+                            f"Trading 212 HTTP 403 Forbidden on {path} "
+                            "(missing API key scope)"
                         )
                     if resp.status == 429:
-                        raise UpdateFailed("Trading 212 rate limit (429)")
+                        reset_at = resp.headers.get("x-ratelimit-reset")
+                        suffix = f" (reset={reset_at})" if reset_at else ""
+                        raise UpdateFailed(
+                            f"Trading 212 rate limit (429) on {path}{suffix}"
+                        )
                     if resp.status >= 400:
                         raise UpdateFailed(f"Trading 212 HTTP {resp.status} on {path}")
                     if resp.content_length == 0:
@@ -117,23 +137,45 @@ class Trading212Client:
                     if isinstance(item, dict) and item.get("ticker")
                 }
                 self._instruments_updated_at = now
-        except (Trading212AuthError, UpdateFailed, TimeoutError, aiohttp.ClientError) as err:
+        except (
+            Trading212AuthError,
+            Trading212PermissionError,
+            UpdateFailed,
+            TimeoutError,
+            aiohttp.ClientError,
+        ) as err:
             _LOGGER.debug("Trading 212 instrument metadata skipped: %s", err)
         return self._instruments_cache
+
+    async def _fetch_optional(self, path: str, default: Any) -> Any:
+        try:
+            return await self._request("GET", path)
+        except Trading212PermissionError as err:
+            _LOGGER.debug("Trading 212 optional endpoint %s forbidden: %s", path, err)
+            return default
+        except (UpdateFailed, TimeoutError, aiohttp.ClientError) as err:
+            _LOGGER.debug("Trading 212 optional endpoint %s skipped: %s", path, err)
+            return default
 
     async def fetch_all(self) -> dict[str, Any]:
         """Fetch cash, summary, positions, pies & open orders."""
         cash_raw, pos_raw, orders_raw, pies_raw = await asyncio.gather(
             self._request("GET", "/api/v0/equity/account/cash"),
             self._request("GET", "/api/v0/equity/portfolio"),
-            self._request("GET", "/api/v0/equity/orders"),
-            self._request("GET", "/api/v0/equity/pies"),
+            self._fetch_optional("/api/v0/equity/orders", []),
+            self._fetch_optional("/api/v0/equity/pies", []),
         )
         try:
             info = await self.verify()
             if info.get("currencyCode"):
                 self._account_currency = str(info["currencyCode"]).upper()
-        except (Trading212AuthError, UpdateFailed, TimeoutError, aiohttp.ClientError) as err:
+        except (
+            Trading212AuthError,
+            Trading212PermissionError,
+            UpdateFailed,
+            TimeoutError,
+            aiohttp.ClientError,
+        ) as err:
             _LOGGER.debug("Trading 212 account info skipped: %s", err)
 
         cash = cash_raw if isinstance(cash_raw, dict) else {}
@@ -315,6 +357,13 @@ class Trading212Coordinator(DataUpdateCoordinator[dict[str, Any]]):
                 await self._store.async_save(data)
             return data
         except Trading212AuthError as err:
+            _LOGGER.warning(
+                "Trading 212 authentication failed (HTTP 401) for %s — check if the "
+                "API key was revoked/expired or restricted to an old IP address in "
+                "Trading 212 Settings -> API: %s",
+                self.config_entry.title,
+                err,
+            )
             self.config_entry.async_start_reauth(self.hass)
             if (
                 self.config_entry.options.get("keep_cached_on_unavailable", True)

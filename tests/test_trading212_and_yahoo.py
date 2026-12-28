@@ -2,11 +2,18 @@
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers.update_coordinator import UpdateFailed
 
-from custom_components.finance_hub.providers.trading212 import Trading212Client
+from custom_components.finance_hub.providers.trading212 import (
+    Trading212AuthError,
+    Trading212Client,
+    Trading212Coordinator,
+    Trading212PermissionError,
+)
 from custom_components.finance_hub.providers.yahoo import (
     _yahoo_get_json,
     async_fetch_yahoo_quote_and_chart,
@@ -113,3 +120,111 @@ async def test_yahoo_fallback_query2_to_query1_on_429() -> None:
     assert quote_res["symbol"] == "^GDAXI"
     assert quote_res["price"] == 26305.62
     assert quote_res["currency"] == "EUR"
+
+
+class _FakeT212Resp:
+    def __init__(
+        self,
+        status: int,
+        payload: object = None,
+        headers: dict[str, str] | None = None,
+    ) -> None:
+        self.status = status
+        self._payload = payload if payload is not None else {}
+        self.headers = headers or {}
+        self.content_length = None
+
+    async def __aenter__(self) -> _FakeT212Resp:
+        return self
+
+    async def __aexit__(self, *args: object) -> None:
+        return None
+
+    async def json(self) -> object:
+        return self._payload
+
+
+class _FakeT212Session:
+    def __init__(self, handler: object) -> None:
+        self._handler = handler
+
+    def request(self, method: str, url: str, **kwargs: object) -> _FakeT212Resp:
+        return self._handler(method, url, kwargs)  # type: ignore[operator]
+
+
+@pytest.mark.asyncio
+async def test_trading212_401_vs_403_and_429_reset() -> None:
+    session_401 = _FakeT212Session(lambda m, u, kw: _FakeT212Resp(401))
+    client_401 = Trading212Client(session_401, " k ", " s ", env="live")  # type: ignore[arg-type]
+    assert client_401._headers["Authorization"].startswith("Basic ")
+    with pytest.raises(Trading212AuthError, match="401"):
+        await client_401.verify()
+
+    session_raw = _FakeT212Session(lambda m, u, kw: _FakeT212Resp(403))
+    client_raw = Trading212Client(session_raw, "raw_key", "", env="live")  # type: ignore[arg-type]
+    assert client_raw._headers["Authorization"] == "raw_key"
+    with pytest.raises(Trading212PermissionError, match="403"):
+        await client_raw.verify()
+
+    session_429 = _FakeT212Session(
+        lambda m, u, kw: _FakeT212Resp(429, headers={"x-ratelimit-reset": "1799999999"})
+    )
+    client_429 = Trading212Client(session_429, "k", "s", env="live")  # type: ignore[arg-type]
+    with pytest.raises(UpdateFailed, match="1799999999"):
+        await client_429.verify()
+
+
+@pytest.mark.asyncio
+async def test_trading212_fetch_all_tolerates_optional_403_but_raises_401() -> None:
+    def _handler(method: str, url: str, kw: object) -> _FakeT212Resp:
+        if url.endswith("/account/cash"):
+            return _FakeT212Resp(200, {"free": 100.0, "invested": 200.0, "ppl": 25.0})
+        if url.endswith("/portfolio"):
+            return _FakeT212Resp(200, [])
+        if url.endswith("/orders") or url.endswith("/pies"):
+            return _FakeT212Resp(403)
+        if url.endswith("/account/info"):
+            return _FakeT212Resp(200, {"currencyCode": "EUR"})
+        return _FakeT212Resp(200, [])
+
+    client = Trading212Client(_FakeT212Session(_handler), "k", "s", env="live")  # type: ignore[arg-type]
+    data = await client.fetch_all()
+    assert data["total_value"] == 325.0
+    assert data["orders"] == []
+    assert data["pies"] == []
+
+    def _handler_401(method: str, url: str, kw: object) -> _FakeT212Resp:
+        if url.endswith("/orders"):
+            return _FakeT212Resp(401)
+        if url.endswith("/account/cash"):
+            return _FakeT212Resp(200, {"free": 0.0})
+        return _FakeT212Resp(200, [])
+
+    client_401 = Trading212Client(_FakeT212Session(_handler_401), "k", "s", env="live")  # type: ignore[arg-type]
+    with pytest.raises(Trading212AuthError):
+        await client_401.fetch_all()
+
+
+@pytest.mark.asyncio
+async def test_trading212_coordinator_logs_and_triggers_reauth_on_401(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    entry = MagicMock()
+    entry.entry_id = "t212_test"
+    entry.title = "Trading212 (Live)"
+    entry.data = {"api_key": "k", "api_secret": "s", "environment": "live"}
+    entry.options = {"keep_cached_on_unavailable": False}
+    hass = MagicMock()
+    coord = Trading212Coordinator.__new__(Trading212Coordinator)
+    coord.hass = hass
+    coord.config_entry = entry
+    coord.data = None
+    coord._store = MagicMock()
+    coord.client = MagicMock()
+    coord.client.fetch_all = AsyncMock(
+        side_effect=Trading212AuthError("HTTP 401")
+    )
+    with caplog.at_level("WARNING"), pytest.raises(ConfigEntryAuthFailed):
+        await coord._async_update_data()
+    entry.async_start_reauth.assert_called_once_with(hass)
+    assert "IP address" in caplog.text or "revoked" in caplog.text

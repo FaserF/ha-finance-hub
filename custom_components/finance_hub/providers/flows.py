@@ -37,7 +37,11 @@ from .moneymanager import (
     MoneyManagerApiClient,
     MoneyManagerAuthError,
 )
-from .trading212 import Trading212AuthError, Trading212Client
+from .trading212 import (
+    Trading212AuthError,
+    Trading212Client,
+    Trading212PermissionError,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -99,10 +103,17 @@ class ProvidersFlowMixin:
                 )
             except Trading212AuthError:
                 errors["base"] = "invalid_auth"
+            except Trading212PermissionError:
+                errors["base"] = "insufficient_permissions"
             except Exception as err:  # noqa: BLE001
                 _LOGGER.warning("Trading 212 setup error: %s", err)
                 errors["base"] = "cannot_connect"
 
+        default_env = (
+            str(self._reauth_entry.data.get("environment") or "live")
+            if self._reauth_entry is not None
+            else "live"
+        )
         return self.async_show_form(
             step_id="trading212",
             data_schema=vol.Schema(
@@ -113,7 +124,7 @@ class ProvidersFlowMixin:
                     vol.Required("api_secret"): TextSelector(
                         TextSelectorConfig(type=TextSelectorType.PASSWORD)
                     ),
-                    vol.Required("environment", default="live"): SelectSelector(
+                    vol.Required("environment", default=default_env): SelectSelector(
                         SelectSelectorConfig(
                             options=[
                                 SelectOptionDict(value="live", label="Live"),
