@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from .const import (
@@ -15,6 +16,74 @@ from .const import (
     DEFAULT_TR_ADDON_PORT,
     DOMAIN,
 )
+
+TR_QR_LOADING_SVG = (
+    "data:image/svg+xml;base64,"
+    "PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHdpZHRoPScyMjAnIGhlaWdodD0nMjIwJy"
+    "B2aWV3Qm94PScwIDAgMjIwIDIyMCc+PHJlY3Qgd2lkdGg9JzIyMCcgaGVpZ2h0PScyMjAnIGZpbGw9JyMxZTI5M2In"
+    "IHJ4PScxMicvPjx0ZXh0IHg9JzUwJScgeT0nNDUlJyBkb21pbmFudC1iYXNlbGluZT0nbWlkZGxlJy"
+    "B0ZXh0LWFuY2hvcj0nbWlkZGxlJyBmaWxsPScjOTRhM2I4JyBmYW1pbHktZmFtaWx5PSdzYW5zLXNlcmlmJy"
+    "Bmb250LXNpemU9JzE0Jz5Mb2FkaW5nIFFSIGNvZGUuLi48L3RleHQ+PHRleHQgeD0nNTAlJyB5PSc2MCUn"
+    "IGRvbWluYW50LWJhc2VsaW5lPSdtaWRkbGUnIHRleHQtYW5jaG9yPSdtaWRkbGUnIGZpbGw9JyM2NDc0OGIn"
+    "IGZhbWlseS1mYW1pbHk9J3NhbnMtc2VyaWYnIGZvbnQtc2l6ZT0nMTInPlBsZWFzZSB3YWl0IG9yIGNsaWNr"
+    "IFN1Ym1pdDwvdGV4dD48L3N2Zz4="
+)
+
+_ADDON_SLUG_RE = re.compile(r"^[a-f0-9]{6,12}[-_]traderepublic$", re.IGNORECASE)
+
+
+def normalize_tr_phone(raw_phone: str) -> tuple[str, bool]:
+    """Normalize phone number to E.164-like format and validate digit length."""
+    cleaned = (
+        (raw_phone or "")
+        .strip()
+        .replace(" ", "")
+        .replace("-", "")
+        .replace("/", "")
+    )
+    if cleaned.startswith("00"):
+        normalized = f"+{cleaned[2:]}"
+    elif cleaned.startswith("+"):
+        normalized = cleaned
+    elif cleaned.startswith("0") and len(cleaned) >= 9:
+        normalized = f"+49{cleaned[1:]}"
+    elif cleaned:
+        normalized = f"+{cleaned}"
+    else:
+        normalized = ""
+    digits_only = "".join(ch for ch in normalized if ch.isdigit())
+    is_valid = normalized.startswith("+") and 7 <= len(digits_only) <= 15
+    return normalized, is_valid
+
+
+def resolve_tr_addon_ingress_url(addon_host: str, addon_url: str) -> str:
+    """Return HA Ingress path for a Supervisor TR add-on host, or fall back to addon_url."""
+    host = (addon_host or "").strip()
+    if _ADDON_SLUG_RE.match(host):
+        return f"/hassio/ingress/{host.replace('-', '_')}"
+    return (addon_url or "").strip()
+
+
+def map_tr_addon_login_error(status: int, body: dict[str, Any] | None) -> str:
+    """Map add-on login HTTP status and JSON body to a config flow error key."""
+    if status == 0:
+        return "cannot_connect_addon"
+    if status == 426:
+        return "addon_api_outdated"
+    err_raw = ""
+    if isinstance(body, dict):
+        err_raw = f"{body.get('error', '')} {body.get('detail', '')}".lower()
+    if any(tok in err_raw for tok in ("timeout", "expired", "2 minutes")):
+        return "timeout_expired"
+    if status in (405, 422) or any(
+        tok in err_raw for tok in ("missing", "header", "waf")
+    ):
+        return "addon_api_error"
+    if status == 400:
+        return "invalid_auth"
+    if any(tok in err_raw for tok in ("invalid", "pin", "number")):
+        return "invalid_auth"
+    return "addon_api_error"
 
 
 def seed_tr_reauth_attrs(flow: Any, entry: Any) -> None:

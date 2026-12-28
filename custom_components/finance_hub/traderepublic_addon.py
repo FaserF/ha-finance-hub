@@ -300,16 +300,12 @@ class TradeRepublicAddonClient:
             _LOGGER.debug("TR add-on probe %s unreachable: %s", url, err)
             return None
 
-    async def _post_json(
-        self,
-        url: str,
-        payload: dict[str, Any],
-        *,
-        timeout_seconds: float = 20.0,
-    ) -> dict[str, Any] | None:
+    async def _post_json_with_status(
+        self, url: str, payload: dict[str, Any], *, timeout_seconds: float = 20.0
+    ) -> tuple[int, dict[str, Any] | None]:
         if not self._is_allowed_url(url):
             _LOGGER.warning("Blocked disallowed TR add-on POST URL: %s", url)
-            return None
+            return 0, None
         session = await self._get_session()
         headers = {**self._build_headers(url), "Content-Type": "application/json"}
         try:
@@ -319,16 +315,25 @@ class TradeRepublicAddonClient:
                 headers=headers,
                 timeout=aiohttp.ClientTimeout(total=timeout_seconds),
             ) as resp:
+                body: Any = None
+                try:
+                    body = await resp.json(content_type=None)
+                except ValueError:
+                    body = None
                 if resp.status >= 400:
-                    _LOGGER.debug(
-                        "TR add-on POST %s returned HTTP %s", url, resp.status
-                    )
-                    return None
-                body: Any = await resp.json(content_type=None)
-                return body if isinstance(body, dict) else None
-        except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+                    _LOGGER.debug("TR add-on POST %s returned HTTP %s", url, resp.status)
+                return resp.status, (body if isinstance(body, dict) else None)
+        except (aiohttp.ClientError, TimeoutError) as err:
             _LOGGER.debug("TR add-on POST %s failed: %s", url, err)
-            return None
+            return 0, None
+
+    async def _post_json(
+        self, url: str, payload: dict[str, Any], *, timeout_seconds: float = 20.0
+    ) -> dict[str, Any] | None:
+        status, body = await self._post_json_with_status(
+            url, payload, timeout_seconds=timeout_seconds
+        )
+        return body if 200 <= status < 400 else None
 
     async def async_probe_status(
         self,
@@ -461,20 +466,34 @@ class TradeRepublicAddonClient:
         )
         return base, data
 
-    async def async_init_login(
+    async def async_init_login_status(
         self, base_url: str, phone_number: str, pin: str
-    ) -> dict[str, Any] | None:
-        """Start Phone+PIN login inside the companion add-on's Chromium browser."""
-        return await self._post_json(
+    ) -> tuple[int, dict[str, Any] | None]:
+        """Start Phone+PIN login inside the add-on, preserving HTTP status."""
+        return await self._post_json_with_status(
             f"{base_url.rstrip('/')}/api/v1/login/init",
             {"phone_number": phone_number, "pin": pin},
-            timeout_seconds=25.0,
+            timeout_seconds=45.0,
         )
 
-    async def async_verify_2fa(self, base_url: str, code: str) -> dict[str, Any] | None:
-        """Submit 2FA code to the companion add-on's Chromium browser."""
-        return await self._post_json(
+    async def async_verify_2fa_status(
+        self, base_url: str, code: str
+    ) -> tuple[int, dict[str, Any] | None]:
+        """Submit 2FA code to the add-on, preserving HTTP status."""
+        return await self._post_json_with_status(
             f"{base_url.rstrip('/')}/api/v1/login/verify",
             {"code": code},
             timeout_seconds=25.0,
         )
+
+    async def async_init_login(
+        self, base_url: str, phone_number: str, pin: str
+    ) -> dict[str, Any] | None:
+        """Start Phone+PIN login inside the companion add-on's Chromium browser."""
+        status, body = await self.async_init_login_status(base_url, phone_number, pin)
+        return body if 200 <= status < 400 else None
+
+    async def async_verify_2fa(self, base_url: str, code: str) -> dict[str, Any] | None:
+        """Submit 2FA code to the companion add-on's Chromium browser."""
+        status, body = await self.async_verify_2fa_status(base_url, code)
+        return body if 200 <= status < 400 else None

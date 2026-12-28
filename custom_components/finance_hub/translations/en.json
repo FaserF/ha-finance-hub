@@ -34,10 +34,16 @@
         }
       },
       "tr_addon_scan": {
-        "title": "Sign in via Trade Republic Add-on",
-        "description": "The companion add-on is reachable (`{addon_url}`), but not signed in yet.\n\n1. Open the **Add-on Web UI (Ingress)** or use the QR login in the Finance Hub panel.\n2. Scan the QR code with your Trade Republic app.\n3. Click **Submit** below once signed in.",
-        "data": {},
-        "data_description": {}
+        "title": "Trade Republic Add-on Login",
+        "description": "Enter your phone number and PIN below (Recommended — sends a 1-tap App Push via the companion add-on at `{addon_url}`).\n\nAlternatively, leave PIN empty and click **Submit** for inline QR code login.\n\nFallback: [Open Add-on Web UI (Ingress)]({ingress_url})",
+        "data": {
+          "phone_number": "Phone Number (e.g. +491701234567)",
+          "pin": "PIN (4-6 digits, leave empty for QR login)"
+        },
+        "data_description": {
+          "phone_number": "Mobile number linked to your Trade Republic account in international format.",
+          "pin": "Optional 4-to-6-digit PIN to send an App Push via the add-on. Leave blank to open QR code login."
+        }
       },
       "fints_setup": {
         "title": "Connect {bank_name} (FinTS 3.0)",
@@ -202,7 +208,7 @@
       },
       "trading212": {
         "title": "Trading 212 (Native API)",
-        "description": "Connect your Trading 212 account using your API Key and Secret.",
+        "description": "Connect your Trading 212 account using an API Key and Secret generated in Trading 212 **Settings -> API**.\n\nIf you see HTTP 401 with unchanged credentials, check whether the key was revoked/expired or restricted to an older IP address.",
         "data": {
           "api_key": "API Key",
           "api_secret": "API Secret",
@@ -263,6 +269,38 @@
           "privacy_accepted": "Confirm that you reviewed how financial data is processed locally.",
           "sentinel_analytics_opt_in": "Optionally share anonymous aggregate counters with HA Sentinel."
         }
+      },
+      "tr_addon_qr": {
+        "title": "Trade Republic QR Code Login",
+        "description": "Scan this QR code with your smartphone camera, approve the login in the Trade Republic app, then click **Submit**.\n\n![QR Code]({qr_image})\n\n*Tip: Use your phone camera app (Trade Republic has no in-app QR scanner).*\n\nFallback: [Open Add-on Web UI (Ingress)]({ingress_url})",
+        "data": {},
+        "data_description": {}
+      },
+      "tr_addon_2fa": {
+        "title": "Confirm Login in Trade Republic App",
+        "description": "A login prompt was sent via the companion add-on (`{addon_url}`). Open your **Trade Republic app** and approve the request, or enter the 4-digit code if shown, then click **Submit**.\n\nFallback: [Open Add-on Web UI (Ingress)]({ingress_url})",
+        "data": {
+          "code": "4-digit Code (Optional)"
+        },
+        "data_description": {
+          "code": "Leave empty for 1-tap App Push confirmation, or enter the verification code if prompted."
+        }
+      },
+      "tr_addon_ingress": {
+        "title": "Trade Republic Add-on Web UI",
+        "description": "Open the companion add-on Web UI below, sign in there, then return and click **Submit**.\n\n[Open Trade Republic Add-on Web UI]({ingress_url})\n\nDirect URL: `{addon_url}`",
+        "data": {},
+        "data_description": {}
+      },
+      "tr_reauth_addon": {
+        "title": "Re-authenticate Trade Republic",
+        "description": "{addon_status}\n\nChoose how to renew your Trade Republic session:",
+        "data": {
+          "reauth_action": "Re-authentication Method"
+        },
+        "data_description": {
+          "reauth_action": "Select how to renew your session using the detected companion add-on or direct login."
+        }
       }
     },
     "error": {
@@ -284,7 +322,13 @@
       "privacy_required": "Please confirm the data processing notice to continue.",
       "timeout": "Connection timed out. Please try again.",
       "invalid_url": "Invalid URL format.",
-      "no_results": "No matching results found. Please adjust your search."
+      "no_results": "No matching results found. Please adjust your search.",
+      "invalid_phone": "Please enter a valid international phone number (e.g. +491701234567).",
+      "qr_not_confirmed": "The QR code has not been approved in the Trade Republic app yet or has expired. Scan it again and click Submit.",
+      "timeout_expired": "The login request timed out (2 minutes exceeded). Click Submit to send a new request to your phone.",
+      "addon_api_error": "Trade Republic rejected the add-on login request (WAF or missing header). Check add-on logs, restart it, or use QR/Ingress login.",
+      "addon_api_outdated": "Trade Republic returned HTTP 426 (client version outdated). Please update the Trade Republic companion add-on.",
+      "insufficient_permissions": "API key authenticated, but lacks required Trading 212 permissions/scopes. Check your API key scopes in Trading 212 Settings -> API."
     },
     "abort": {
       "already_configured": "This bank account / login is already configured.",

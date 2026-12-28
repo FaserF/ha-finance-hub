@@ -34,10 +34,16 @@
         }
       },
       "tr_addon_scan": {
-        "title": "Im Trade Republic Add-on anmelden",
-        "description": "Das Companion Add-on ist erreichbar (`{addon_url}`), aber noch nicht angemeldet.\n\n1. Öffne die **Add-on Web-UI (Ingress)** oder den QR-Login im Finance Hub Panel.\n2. Scanne den QR-Code in der Trade Republic App.\n3. Klicke anschließend unten auf **Absenden**.",
-        "data": {},
-        "data_description": {}
+        "title": "Trade Republic Add-on Login",
+        "description": "Gib Telefonnummer und PIN ein (Empfohlen — sendet eine App-Push-Anfrage über das Companion Add-on unter `{addon_url}`).\n\nAlternativ PIN leer lassen und **Absenden** klicken für den direkten QR-Code-Login.\n\nFallback: [Add-on Web-UI (Ingress) öffnen]({ingress_url})",
+        "data": {
+          "phone_number": "Telefonnummer (z. B. +491701234567)",
+          "pin": "PIN (4-6 Ziffern, leer lassen für QR-Login)"
+        },
+        "data_description": {
+          "phone_number": "Mit deinem Trade-Republic-Konto verknüpfte Mobilnummer im internationalen Format.",
+          "pin": "Optionale 4- bis 6-stellige PIN für App-Push über das Add-on. Leer lassen für QR-Code-Login."
+        }
       },
       "fints_setup": {
         "title": "{bank_name} verbinden (FinTS 3.0)",
@@ -202,16 +208,16 @@
       },
       "trading212": {
         "title": "Trading 212 (Native API)",
-        "description": "Verbinde dein Trading 212 Konto mit API-Key und Secret.",
+        "description": "Verbinde dein Trading-212-Konto mit API-Key und API-Secret aus **Einstellungen -> API**.\n\nBei HTTP 401 trotz unverändertem Passwort prüfe, ob der API-Key widerrufen/abgelaufen oder auf eine alte IP-Adresse beschränkt ist.",
         "data": {
           "api_key": "API-Key",
           "api_secret": "API-Secret",
           "environment": "Umgebung"
         },
         "data_description": {
-          "api_key": "API-Schlüssel",
-          "api_secret": "API-Geheimschlüssel",
-          "environment": "Wähle die Live- oder Demo-API-Umgebung von Trading 212."
+          "api_key": "Öffentlicher API-Schlüssel aus den Trading-212-Kontoeinstellungen.",
+          "api_secret": "Zugehöriger geheimer Schlüssel (wird sicher gespeichert).",
+          "environment": "Live- oder Demo-API-Umgebung von Trading 212 wählen."
         }
       },
       "alpaca": {
@@ -263,6 +269,38 @@
           "privacy_accepted": "Bestätige, dass du die lokale Verarbeitung deiner Finanzdaten geprüft hast.",
           "sentinel_analytics_opt_in": "Optional anonyme Aggregatzähler mit HA Sentinel teilen."
         }
+      },
+      "tr_addon_qr": {
+        "title": "Trade Republic QR-Code-Login",
+        "description": "Scanne den QR-Code mit deiner Smartphone-Kamera, bestätige den Login in der Trade-Republic-App und klicke danach auf **Absenden**.\n\n![QR Code]({qr_image})\n\n*Hinweis: Nutze die normale Kamera-App (Trade Republic hat keinen eigenen QR-Scanner).*\n\nFallback: [Add-on Web-UI (Ingress) öffnen]({ingress_url})",
+        "data": {},
+        "data_description": {}
+      },
+      "tr_addon_2fa": {
+        "title": "Login in der Trade-Republic-App bestätigen",
+        "description": "Über das Companion Add-on (`{addon_url}`) wurde eine Login-Anfrage gesendet. Öffne die **Trade-Republic-App** und bestätige den Login (oder gib den 4-stelligen Code ein), klicke dann auf **Absenden**.\n\nFallback: [Add-on Web-UI (Ingress) öffnen]({ingress_url})",
+        "data": {
+          "code": "4-stelliger Code (Optional)"
+        },
+        "data_description": {
+          "code": "Für App-Push-Bestätigung leer lassen oder den angezeigten Bestätigungscode eintragen."
+        }
+      },
+      "tr_addon_ingress": {
+        "title": "Trade Republic Add-on Web-UI",
+        "description": "Öffne die Web-UI des Companion Add-ons, melde dich dort an und klicke anschließend auf **Absenden**.\n\n[Trade Republic Add-on Web-UI öffnen]({ingress_url})\n\nDirekte URL: `{addon_url}`",
+        "data": {},
+        "data_description": {}
+      },
+      "tr_reauth_addon": {
+        "title": "Trade Republic neu anmelden",
+        "description": "{addon_status}\n\nWähle, wie die Trade-Republic-Sitzung erneuert werden soll:",
+        "data": {
+          "reauth_action": "Methode zur Neuanmeldung"
+        },
+        "data_description": {
+          "reauth_action": "Wähle die Erneuerung über das erkannte Companion Add-on oder den Direkt-Login."
+        }
       }
     },
     "error": {
@@ -284,7 +322,13 @@
       "privacy_required": "Bitte bestätige den Datenschutzhinweis, um fortzufahren.",
       "timeout": "Zeitüberschreitung bei der Verbindung. Bitte erneut versuchen.",
       "invalid_url": "Ungültiges URL-Format.",
-      "no_results": "Keine passenden Ergebnisse gefunden. Bitte Suche anpassen."
+      "no_results": "Keine passenden Ergebnisse gefunden. Bitte Suche anpassen.",
+      "invalid_phone": "Bitte eine gültige internationale Telefonnummer eingeben (z. B. +491701234567).",
+      "qr_not_confirmed": "Der QR-Code wurde in der Trade-Republic-App noch nicht bestätigt oder ist abgelaufen. Bitte erneut scannen und Absenden klicken.",
+      "timeout_expired": "Die Login-Anfrage ist abgelaufen (2 Minuten überschritten). Klicke auf Absenden, um eine neue Anfrage zu senden.",
+      "addon_api_error": "Trade Republic hat die Add-on-Login-Anfrage abgelehnt (WAF oder fehlender Header). Prüfe die Add-on-Logs, starte es neu oder nutze den QR-/Ingress-Login.",
+      "addon_api_outdated": "Trade Republic meldet HTTP 426 (Client-Version veraltet). Bitte aktualisiere das Trade-Republic-Add-on.",
+      "insufficient_permissions": "API-Key ist gültig, hat aber fehlende Trading-212-Berechtigungen. Prüfe die Scopes in Trading 212 unter Einstellungen -> API."
     },
     "abort": {
       "already_configured": "Dieses Bankkonto bzw. dieser Benutzer ist bereits eingerichtet.",

@@ -43,6 +43,7 @@ from .traderepublic_addon import (
     _extract_host_port,
     async_detect_addon_hint,
 )
+from .traderepublic_addon_flow import TradeRepublicAddonFlowMixin
 from .traderepublic_api import (
     CannotConnectError,
     InvalidAuthError,
@@ -57,14 +58,13 @@ from .traderepublic_auth import (
 )
 from .traderepublic_flow_helpers import (
     async_apply_tr_reauth_tokens,
-    seed_tr_reauth_attrs,
     tr_addon_error_for_state,
 )
 
 _LOGGER = logging.getLogger(__name__)
 
 
-class TradeRepublicFlowMixin:
+class TradeRepublicFlowMixin(TradeRepublicAddonFlowMixin):
     """Config and reauth flow steps for native Trade Republic API."""
 
     if TYPE_CHECKING:
@@ -220,60 +220,6 @@ class TradeRepublicFlowMixin:
                 "addon_state": addon_state,
             },
         )
-
-    async def async_step_tr_addon_scan(
-        self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.ConfigFlowResult:
-        """Complete Trade Republic login via the companion add-on (QR or Ingress UI)."""
-        errors: dict[str, str] = {}
-        host = str(getattr(self, "_tr_addon_host", DEFAULT_TR_ADDON_HOST))
-        port = int(getattr(self, "_tr_addon_port", DEFAULT_TR_ADDON_PORT))
-        url = str(getattr(self, "_tr_addon_url", "") or f"http://{host}:{port}")
-
-        if user_input is not None:
-            async with TradeRepublicAddonClient(
-                hass=self.hass, addon_url=url, addon_host=host, addon_port=port
-            ) as addon_client:
-                found_url, data = await addon_client.async_fetch_session(
-                    preferred_url=url
-                )
-            if (
-                found_url
-                and data
-                and data.get("session_token")
-                and data.get("is_logged_in", True)
-            ):
-                self._tr_phone = str(
-                    data.get("phone_number")
-                    or getattr(self, "_tr_phone", "")
-                    or "addon"
-                )
-                self._tr_pin = ""
-                return await self._async_finish_tr_native(
-                    str(data["session_token"]),
-                    str(data.get("refresh_token") or ""),
-                    auth_mode=TR_AUTH_MODE_ADDON,
-                    addon_url=found_url,
-                    addon_host=host,
-                    addon_port=port,
-                )
-            errors["base"] = "approval_pending"
-
-        return self.async_show_form(
-            step_id="tr_addon_scan",
-            data_schema=vol.Schema({}),
-            errors=errors,
-            description_placeholders={"addon_url": url},
-        )
-
-    async def async_step_reauth_confirm_tr_native(
-        self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.ConfigFlowResult:
-        """Handle reauthentication for native Trade Republic entries."""
-        seed_tr_reauth_attrs(self, self._reauth_entry)
-        if user_input is None:
-            return await self.async_step_tr_hint()
-        return await self.async_step_tr_native(user_input)
 
     def _get_or_create_tr_device_id(self) -> str:
         """Return existing device_id from reauth entry or generate a persistent one."""
