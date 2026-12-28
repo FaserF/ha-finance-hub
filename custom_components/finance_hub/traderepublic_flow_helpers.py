@@ -79,3 +79,12 @@ async def async_apply_tr_reauth_tokens(
 
     clear_auth_repair_issues(hass, entry.entry_id)
     await hass.config_entries.async_reload(entry.entry_id)
+
+
+def tr_addon_error_for_state(addon_state: str) -> str:
+    """Map detected Trade Republic companion add-on state to a config flow error key."""
+    if addon_state == "not_installed":
+        return "addon_not_installed"
+    if addon_state in ("stopped", "error"):
+        return "addon_stopped"
+    return "cannot_connect_addon"

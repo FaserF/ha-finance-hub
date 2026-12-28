@@ -211,3 +211,51 @@ def test_translations_have_no_duplicate_data_descriptions() -> None:
                         assert v.strip().lower() != dd[k].strip().lower(), (
                             f"{rel}: {sec}.step.{step_id}.{k} duplicates label"
                         )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("detected_state", "expected_error"),
+    [
+        ("not_installed", "addon_not_installed"),
+        ("stopped", "addon_stopped"),
+        ("error", "addon_stopped"),
+        ("unknown", "cannot_connect_addon"),
+    ],
+)
+async def test_tr_addon_submit_reports_detected_state_and_error(
+    detected_state: str, expected_error: str
+) -> None:
+    """Submitting tr_addon refreshes addon_state and returns a specific error key."""
+    from custom_components.finance_hub.traderepublic_flow import TradeRepublicFlowMixin
+
+    class _DummyFlow(TradeRepublicFlowMixin):
+        def __init__(self) -> None:
+            self.hass = MagicMock()
+            self._reauth_entry = None
+            self._tr_addon_host = "605cee21-traderepublic"
+            self.shown: dict = {}
+
+        def async_show_form(self, **kwargs: object) -> dict:  # type: ignore[override]
+            self.shown = dict(kwargs)
+            return self.shown
+
+    flow = _DummyFlow()
+    with (
+        patch(
+            "custom_components.finance_hub.traderepublic_flow.async_detect_addon_hint",
+            AsyncMock(return_value=("605cee21-traderepublic", 8095, detected_state)),
+        ),
+        patch.object(
+            TradeRepublicAddonClient,
+            "async_fetch_session",
+            AsyncMock(return_value=(None, None)),
+        ),
+    ):
+        res = await flow.async_step_tr_addon(
+            {"tr_addon_host": "605cee21-traderepublic", "tr_addon_port": 8095}
+        )
+        assert res["errors"]["base"] == expected_error
+        assert res["description_placeholders"]["addon_state"] == detected_state
+        reopen = await flow.async_step_tr_addon(None)
+        assert reopen["description_placeholders"]["addon_state"] == detected_state

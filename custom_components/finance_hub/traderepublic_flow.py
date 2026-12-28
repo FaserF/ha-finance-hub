@@ -58,6 +58,7 @@ from .traderepublic_auth import (
 from .traderepublic_flow_helpers import (
     async_apply_tr_reauth_tokens,
     seed_tr_reauth_attrs,
+    tr_addon_error_for_state,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -164,6 +165,7 @@ class TradeRepublicFlowMixin:
                 (user_input or {}).get(CONF_TR_ADDON_PORT)
                 or getattr(self, "_tr_addon_port", DEFAULT_TR_ADDON_PORT)
             )
+            _, _, addon_state = await async_detect_addon_hint(self.hass)
         self._tr_addon_host = host
         self._tr_addon_port = port
 
@@ -199,7 +201,8 @@ class TradeRepublicFlowMixin:
             return await self.async_step_tr_addon_scan()
 
         if user_input is not None:
-            errors["base"] = "cannot_connect_addon"
+            _LOGGER.warning("TR add-on unreachable at %s:%s (state=%s)", host, port, addon_state)
+            errors["base"] = tr_addon_error_for_state(addon_state)
 
         return self.async_show_form(
             step_id="tr_addon",

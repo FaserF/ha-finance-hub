@@ -278,6 +278,8 @@
       "invalid_pin": "PIN must be 4-6 digits.",
       "invalid_code": "Invalid verification code.",
       "cannot_connect_addon": "Could not reach the Trade Republic companion add-on. Ensure it is started or use the direct fallback login.",
+      "addon_not_installed": "The Trade Republic companion add-on is not installed. Install it via My Home Assistant App Store or use the direct fallback login.",
+      "addon_stopped": "The Trade Republic companion add-on is installed but not running. Start it in Home Assistant Apps and try again.",
       "approval_pending": "Login not yet approved in the Trade Republic app.",
       "privacy_required": "Please confirm the data processing notice to continue.",
       "timeout": "Connection timed out. Please try again.",
