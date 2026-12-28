@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -108,7 +109,7 @@ async def test_addon_scan_phone_pin_to_2fa_and_finish() -> None:
         mock_init.assert_awaited_once_with(
             "http://605cee21-traderepublic:8095", "+491701234567", "1234"
         )
-        done = await flow.async_step_tr_addon_2fa({"code": ""})
+        done: dict[str, Any] = dict(await flow.async_step_tr_addon_2fa({"code": ""}))
         assert done["session_token"] == "jwt-sess"
         assert done["auth_mode"] == "addon"
 
@@ -136,11 +137,10 @@ async def test_addon_scan_empty_pin_opens_inline_qr_and_finishes() -> None:
     ):
         qr_form = await flow.async_step_tr_addon_scan({"phone_number": "", "pin": ""})
         assert qr_form["step_id"] == "tr_addon_qr"
-        assert qr_form["description_placeholders"]["qr_image"] == qr_uri
-        assert (
-            qr_form["description_placeholders"]["ingress_url"]
-            == "/hassio/ingress/605cee21_traderepublic"
-        )
+        placeholders = qr_form["description_placeholders"]
+        assert placeholders is not None
+        assert placeholders["qr_image"] == qr_uri
+        assert placeholders["ingress_url"] == "/hassio/ingress/605cee21_traderepublic"
 
     with patch.object(
         TradeRepublicAddonClient,
@@ -157,7 +157,7 @@ async def test_addon_scan_empty_pin_opens_inline_qr_and_finishes() -> None:
             )
         ),
     ):
-        done = await flow.async_step_tr_addon_qr({})
+        done: dict[str, Any] = dict(await flow.async_step_tr_addon_qr({}))
         assert done["session_token"] == "qr-tok"
         assert done["auth_mode"] == "addon"
 
@@ -180,6 +180,7 @@ async def test_addon_2fa_timeout_reinit_and_session_fallback() -> None:
         ) as mock_reinit,
     ):
         res = await flow.async_step_tr_addon_2fa({"code": ""})
+        assert res["errors"] is not None
         assert res["errors"]["base"] == "timeout_expired"
         assert flow._tr_addon_2fa_timed_out is True
 
@@ -205,7 +206,7 @@ async def test_addon_2fa_timeout_reinit_and_session_fallback() -> None:
             ),
         ),
     ):
-        done = await flow.async_step_tr_addon_2fa({"code": ""})
+        done: dict[str, Any] = dict(await flow.async_step_tr_addon_2fa({"code": ""}))
         assert done["session_token"] == "fallback-tok"
 
 
@@ -238,7 +239,9 @@ async def test_status_aware_reauth_addon_modes() -> None:
     ):
         form = await flow.async_step_reauth_confirm_tr_native(None)
         assert form["step_id"] == "tr_reauth_addon"
-        done = await flow.async_step_tr_reauth_addon({"reauth_action": "addon_sync"})
+        done: dict[str, Any] = dict(
+            await flow.async_step_tr_reauth_addon({"reauth_action": "addon_sync"})
+        )
         assert done["session_token"] == "live-tok"
         assert done["auth_mode"] == "addon"
 

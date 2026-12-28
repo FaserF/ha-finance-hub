@@ -19,7 +19,7 @@ from .const import (
 )
 
 try:
-    from faserf_ha_templates.addon_discovery import (  # type: ignore[import-not-found]
+    from faserf_ha_templates.addon_discovery import (
         FASERF_STABLE_REPO_HASH,
         async_find_supervisor_addons,
         build_addon_candidate_hosts,

@@ -38,11 +38,11 @@ def test_parse_watchlist_symbols() -> None:
 
 @pytest.mark.asyncio
 async def test_trading212_order_guards_and_payloads() -> None:
-    live = Trading212Client(session=object(), api_key="k", api_secret="s", env="live")  # type: ignore[arg-type]
+    live = Trading212Client(session=object(), api_key="k", api_secret="s", env="live")
     with pytest.raises(Exception, match="confirm_live"):
         await live.place_market_order("AAPL_US_EQ", 1.0, confirm_live=False)
 
-    demo = Trading212Client(session=object(), api_key="k", api_secret="s", env="demo")  # type: ignore[arg-type]
+    demo = Trading212Client(session=object(), api_key="k", api_secret="s", env="demo")
     demo._request = AsyncMock(return_value={"id": 42, "status": "NEW"})  # type: ignore[method-assign]
     res = await demo.place_limit_order(
         "AAPL_US_EQ", 2.0, 180.5, time_validity="GOOD_TILL_CANCEL"
@@ -115,7 +115,7 @@ async def test_yahoo_fallback_query2_to_query1_on_429() -> None:
     session2 = _FakeSession([_FakeResp(429), _FakeResp(200, payload)])
     quote_res = await async_fetch_yahoo_quote_and_chart(
         session2, "^GDAXI", range_str="5d"
-    )  # type: ignore[arg-type]
+    )
     assert quote_res is not None
     assert quote_res["symbol"] == "^GDAXI"
     assert quote_res["price"] == 26305.62
@@ -155,13 +155,13 @@ class _FakeT212Session:
 @pytest.mark.asyncio
 async def test_trading212_401_vs_403_and_429_reset() -> None:
     session_401 = _FakeT212Session(lambda m, u, kw: _FakeT212Resp(401))
-    client_401 = Trading212Client(session_401, " k ", " s ", env="live")  # type: ignore[arg-type]
+    client_401 = Trading212Client(session_401, " k ", " s ", env="live")
     assert client_401._headers["Authorization"].startswith("Basic ")
     with pytest.raises(Trading212AuthError, match="401"):
         await client_401.verify()
 
     session_raw = _FakeT212Session(lambda m, u, kw: _FakeT212Resp(403))
-    client_raw = Trading212Client(session_raw, "raw_key", "", env="live")  # type: ignore[arg-type]
+    client_raw = Trading212Client(session_raw, "raw_key", "", env="live")
     assert client_raw._headers["Authorization"] == "raw_key"
     with pytest.raises(Trading212PermissionError, match="403"):
         await client_raw.verify()
@@ -169,7 +169,7 @@ async def test_trading212_401_vs_403_and_429_reset() -> None:
     session_429 = _FakeT212Session(
         lambda m, u, kw: _FakeT212Resp(429, headers={"x-ratelimit-reset": "1799999999"})
     )
-    client_429 = Trading212Client(session_429, "k", "s", env="live")  # type: ignore[arg-type]
+    client_429 = Trading212Client(session_429, "k", "s", env="live")
     with pytest.raises(UpdateFailed, match="1799999999"):
         await client_429.verify()
 
@@ -187,7 +187,7 @@ async def test_trading212_fetch_all_tolerates_optional_403_but_raises_401() -> N
             return _FakeT212Resp(200, {"currencyCode": "EUR"})
         return _FakeT212Resp(200, [])
 
-    client = Trading212Client(_FakeT212Session(_handler), "k", "s", env="live")  # type: ignore[arg-type]
+    client = Trading212Client(_FakeT212Session(_handler), "k", "s", env="live")
     data = await client.fetch_all()
     assert data["total_value"] == 325.0
     assert data["orders"] == []
@@ -200,7 +200,7 @@ async def test_trading212_fetch_all_tolerates_optional_403_but_raises_401() -> N
             return _FakeT212Resp(200, {"free": 0.0})
         return _FakeT212Resp(200, [])
 
-    client_401 = Trading212Client(_FakeT212Session(_handler_401), "k", "s", env="live")  # type: ignore[arg-type]
+    client_401 = Trading212Client(_FakeT212Session(_handler_401), "k", "s", env="live")
     with pytest.raises(Trading212AuthError):
         await client_401.fetch_all()
 
@@ -218,7 +218,7 @@ async def test_trading212_coordinator_logs_and_triggers_reauth_on_401(
     coord = Trading212Coordinator.__new__(Trading212Coordinator)
     coord.hass = hass
     coord.config_entry = entry
-    coord.data = None
+    coord.data = {}
     coord._store = MagicMock()
     coord.client = MagicMock()
     coord.client.fetch_all = AsyncMock(
