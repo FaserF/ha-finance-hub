@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
@@ -75,7 +76,7 @@ async def async_setup_hub_entry(
     hass: HomeAssistant,
     entry: ConfigEntry,
     hub_coord: FinTSPortfolioHubCoordinator,
-    update_listener,
+    update_listener: Any,
 ) -> bool:
     """Consolidate legacy portfolio_hub devices/entities and set up the Hub entry."""
     ent_reg = er.async_get(hass)

@@ -60,7 +60,7 @@ async function bootstrapStandalonePwa(): Promise<void> {
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Session unavailable";
     showBanner(`Sign-in required (${msg})`, "Sign in", () => {
-      window.location.href = "/oauth2/start";
+      window.location.assign("/oauth2/start");
     });
   }
 

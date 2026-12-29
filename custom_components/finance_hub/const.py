@@ -159,10 +159,10 @@ DEFAULT_TR_AUTH_MODE = TR_AUTH_MODE_ADDON
 DEFAULT_TR_ADDON_HOST = "127.0.0.1"
 DEFAULT_TR_ADDON_PORT = 8095
 try:
-    from faserf_ha_templates.addon_discovery import (  # type: ignore[import-not-found]
+    from faserf_ha_templates.addon_discovery import (
         build_addon_candidate_hosts as _build_addon_candidate_hosts,
     )
-    from faserf_ha_templates.addon_discovery import (  # type: ignore[import-not-found]
+    from faserf_ha_templates.addon_discovery import (
         build_addon_slugs as _build_addon_slugs,
     )
 except ImportError:

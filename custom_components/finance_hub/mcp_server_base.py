@@ -124,7 +124,7 @@ def make_ha_mcp_view(
         async def post(self, request: web.Request) -> web.Response:
             cfg, err = self._guard(request)
             if err is not None or cfg is None:
-                return err  # type: ignore[return-value]
+                return err
             try:
                 payload = await request.json()
             except Exception as exc:  # noqa: BLE001

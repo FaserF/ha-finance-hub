@@ -187,7 +187,9 @@ class FinanceHubCancellationDueBinarySensor(CoordinatorEntity[Any], BinarySensor
     def extra_state_attributes(self) -> dict[str, Any]:
         due = self._due_contracts()
         deadlines = sorted(
-            c.get("last_cancellation_date") for c in due if c.get("last_cancellation_date")
+            str(c.get("last_cancellation_date"))
+            for c in due
+            if c.get("last_cancellation_date")
         )
         days = sorted(
             int(c["days_until_cancellation"]) for c in due if c.get("days_until_cancellation") is not None

@@ -103,7 +103,7 @@ class FinTSOptionsFlowHandler(BaseOptionsFlow):
                         updated[secret_key] = existing_val
             try:
                 from faserf_ha_templates.mcp_server_base import (
-                    ensure_ha_mcp_token,  # type: ignore[import-not-found]
+                    ensure_ha_mcp_token,
                 )
             except ImportError:
                 from .mcp_server_base import ensure_ha_mcp_token
