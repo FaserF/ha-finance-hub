@@ -56,8 +56,16 @@ async def async_setup_entry(
             [MoneyManagerServerBinarySensor(hass.data[DOMAIN][entry.entry_id], entry)]
         )
         return
+    if ctype == CONNECTION_TYPE_HUB:
+        from .hub_coordinator import HUB_COORDINATOR_KEY
+
+        hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
+        if hub is not None:
+            async_add_entities(
+                [FinanceHubCancellationDueBinarySensor(hub, entry, get_integration_version(hass))]
+            )
+        return
     if ctype in (
-        CONNECTION_TYPE_HUB,
         CONNECTION_TYPE_TR_NATIVE,
         CONNECTION_TYPE_TRADING212,
         CONNECTION_TYPE_FINANZFLUSS,
@@ -148,4 +156,52 @@ class FinTSConnectionBinarySensor(
                 and v.strip().lower()
                 in ("unknown", "unavailable", "none", "null", "n/a")
             )
+        }
+
+
+class FinanceHubCancellationDueBinarySensor(CoordinatorEntity[Any], BinarySensorEntity):
+    """Binary sensor ON when any confirmed contract approaches its cancellation deadline."""
+
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+    _attr_icon = "mdi:calendar-alert"
+
+    def __init__(self, coordinator: Any, entry: ConfigEntry, version: str) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{entry.entry_id}_contract_cancellation_due"
+        self._attr_name = "Contract Cancellation Due"
+        self._attr_device_info = get_bank_device_info(entry, version)
+
+    def _due_contracts(self) -> list[dict[str, Any]]:
+        data = self.coordinator.data or {}
+        return [
+            c
+            for c in (data.get("contracts_lifecycle") or [])
+            if c.get("cancellation_reminder_level") in ("30d", "7d", "1d", "overdue")
+        ]
+
+    @property
+    def is_on(self) -> bool:
+        return bool(self._due_contracts())
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        due = self._due_contracts()
+        deadlines = sorted(
+            c.get("last_cancellation_date") for c in due if c.get("last_cancellation_date")
+        )
+        days = sorted(
+            int(c["days_until_cancellation"]) for c in due if c.get("days_until_cancellation") is not None
+        )
+        return {
+            "due_contracts": [
+                {
+                    "name": c.get("name"),
+                    "deadline": c.get("last_cancellation_date"),
+                    "days_left": c.get("days_until_cancellation"),
+                    "level": c.get("cancellation_reminder_level"),
+                }
+                for c in due
+            ],
+            "next_deadline_date": deadlines[0] if deadlines else None,
+            "days_until_deadline": days[0] if days else None,
         }

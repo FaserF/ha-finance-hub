@@ -21,6 +21,7 @@ except ImportError:  # pragma: no cover - test stub environment
 
 
 from ..const import DOMAIN
+from ..merchant_logos import FinanceHubLogoView
 from .dashboard_bundle import async_setup_dashboard_bundle
 from .panel import async_setup_panel
 from .standalone_pwa import async_setup_finance_standalone_pwa
@@ -91,6 +92,7 @@ async def async_setup_frontend(
             and getattr(hass, "http", None) is not None
         ):
             hass.http.register_view(FinanceHubManifestView())
+            hass.http.register_view(FinanceHubLogoView(hass))
             hass.data[DATA_MANIFEST_REG] = True
         await async_setup_finance_standalone_pwa(hass)
         if "frontend" not in components:

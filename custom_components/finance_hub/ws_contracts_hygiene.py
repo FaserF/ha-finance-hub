@@ -367,6 +367,24 @@ def async_register_contracts_hygiene_ws(hass: HomeAssistant, websocket_api: Any)
         await hub.async_recompute()
         connection.send_result(msg["id"], {"ok": True})
 
+    @websocket_api.websocket_command(
+        {
+            "type": "finance_hub/suggest_category",
+            vol.Required("text"): str,
+            vol.Optional("tx_type", default="expense"): vol.In(["expense", "income", "transfer"]),
+        }
+    )
+    @websocket_api.async_response
+    async def ws_suggest_category(
+        _hass: HomeAssistant,
+        connection: websocket_api.ActiveConnection,
+        msg: dict[str, Any],
+    ) -> None:
+        from .merchant_logos import suggest_everyday_category
+
+        cat = suggest_everyday_category(msg["text"], msg.get("tx_type", "expense"))
+        connection.send_result(msg["id"], {"category": cat})
+
     for cmd in (
         ws_contract_update,
         ws_contract_merge,
@@ -377,5 +395,6 @@ def async_register_contracts_hygiene_ws(hass: HomeAssistant, websocket_api: Any)
         ws_life_area_upsert,
         ws_life_area_delete,
         ws_tax_override,
+        ws_suggest_category,
     ):
         websocket_api.async_register_command(hass, cmd)

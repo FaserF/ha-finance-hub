@@ -3,6 +3,7 @@ import { renderSafeToSpendGauge } from "@faserf/ha-ui";
 import { renderDonutChart, renderIncomeExpenseBars } from "../charts";
 import { tr } from "../i18n";
 import { fmtDate, fmtEur } from "../utils/format";
+import { renderCashflowAreasView, renderCashflowTaxView } from "./cashflow-areas-tax";
 import { renderCashflowContractsView } from "./cashflow-contracts";
 import type { PanelViewContext } from "./types";
 
@@ -18,6 +19,12 @@ export function renderCashflowView(ctx: PanelViewContext): TemplateResult {
   `;
   if (cfSub === "contracts") {
     return html`${renderSubTabs()}${renderCashflowContractsView(ctx)}`;
+  }
+  if (cfSub === "areas") {
+    return html`${renderSubTabs()}${renderCashflowAreasView(ctx)}`;
+  }
+  if (cfSub === "tax") {
+    return html`${renderSubTabs()}${renderCashflowTaxView(ctx)}`;
   }
   const a = snap.analytics;
   const inc30 = Number(a?.income_30d ?? a?.monthly_income ?? 0);
@@ -175,7 +182,7 @@ export function renderCashflowView(ctx: PanelViewContext): TemplateResult {
             ? html`
                 <div class="card">
                   <div class="card-head">
-                    <h3 class="card-title">${tr(lang, "payday_forecast_title")}</h3>
+                    <h3 class="card-title">${tr(lang, "payday_forecast_title")} <span class="fh-info-tip" title="90d non-contract/non-savings pace minus reimbursements">i</span></h3>
                     <span class="pill">${tr(lang, "payday_next_lbl")}: ${fmtDate(snap.plus.payday_cycle.next_payday, locale)} (${snap.plus.payday_cycle.days_until_payday}d)</span>
                   </div>
                   <div class="grid" style="grid-template-columns:repeat(3,minmax(0,1fr));">

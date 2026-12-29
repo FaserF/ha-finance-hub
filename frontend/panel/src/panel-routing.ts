@@ -34,12 +34,16 @@ export function saveDefaultsToStorage(defaults: SavedDefaults): boolean {
   }
 }
 
-export function syncLocationUrl(tab: TabId, moreTab: MoreSubTab): void {
+export function syncLocationUrl(tab: TabId, moreTab: MoreSubTab, sub?: string, bank?: string): void {
   try {
     const url = new URL(window.location.href);
     const p = url.searchParams;
     if (tab === "overview") p.delete("tab");
     else p.set("tab", tab === "more" && moreTab === "settings" ? "settings" : tab);
+    if (sub && sub !== "overview" && sub !== "transactions") p.set("sub", sub);
+    else p.delete("sub");
+    if (bank) p.set("bank", bank);
+    else p.delete("bank");
     const next = `${url.pathname}${p.toString() ? `?${p.toString()}` : ""}${url.hash}`;
     if (next !== `${window.location.pathname}${window.location.search}${window.location.hash}`) {
       window.history.replaceState(window.history.state, "", next);
@@ -53,6 +57,7 @@ export interface RouteResolution {
   globalBank?: string;
   tab?: TabId;
   moreTab?: MoreSubTab;
+  sub?: string;
   sysSubTab?: "config" | "about";
   preferredEntryId?: string;
 }
@@ -63,7 +68,9 @@ export function resolveRouteState(isInitial: boolean): RouteResolution {
     const params = new URLSearchParams(window.location.search || "");
     const tab = (params.get("tab") || params.get("view") || "").toLowerCase();
     const bank = params.get("bank");
+    const sub = params.get("sub");
     if (bank) res.globalBank = bank;
+    if (sub) res.sub = sub;
     if (params.get("config_entry") || tab === "settings" || tab === "config") {
       res.tab = "more";
       res.moreTab = "settings";

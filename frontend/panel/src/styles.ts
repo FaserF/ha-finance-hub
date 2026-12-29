@@ -311,6 +311,13 @@ export const panelStyles = [
     font-size: 0.7rem; font-weight: 700; overflow: hidden; border: 1px solid var(--border);
   }
   .asset-logo-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; background: var(--surface); }
+  .fh-info-tip {
+    display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px;
+    border-radius: 50%; border: 1px solid var(--border); font-size: 0.65rem; font-weight: 700;
+    color: var(--muted); cursor: help; vertical-align: middle;
+  }
+  .fh-skel { border-radius: 8px; background: var(--surface-2); opacity: 0.65; animation: fh-pulse 1.4s ease-in-out infinite; }
+  @keyframes fh-pulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 0.85; } }
   .clickable-row { cursor: pointer; border-radius: 8px; }
   .clickable-row:hover { background: var(--surface-2); }
   .ha-desktop-action { display: none !important; }

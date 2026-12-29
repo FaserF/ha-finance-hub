@@ -11,6 +11,7 @@ from .analytics import (
     compute_cashflow_analytics,
 )
 from .contracts_lifecycle import enrich_contracts_lifecycle
+from .life_areas_tax import compute_life_areas, compute_tax_summary
 from .smart_recurring import normalize_merchant_key
 from .transfer_pairing import build_unclear_queue, compute_transfer_pairing
 
@@ -123,14 +124,49 @@ def compute_hub_analytics_and_hygiene(
     }
     _ = known_with_active
 
+    life_areas = compute_life_areas(active_txs, contracts, list(store_data.get("life_areas") or []), months=6, today=ref)
+    tax_summary = compute_tax_summary(active_txs, contracts, dict(store_data.get("tax_overrides") or {}), today=ref)
+
     return {
         "analytics": analytics,
         "contracts_lifecycle": contracts,
         "contract_merge_candidates": merge_candidates,
         "insurances_summary": insurances_summary,
         "unclear_queue": unclear_queue,
+        "life_areas": life_areas,
+        "tax_summary": tax_summary,
         "auto_transfer_pairs": pairing["auto_pairs"],
         "paired_transfer_ids": paired_ids,
         "hidden_accounts": sorted(hidden_accounts),
         "reimbursements": reimbursements,
     }
+
+
+def dispatch_cancellation_events(
+    hass: Any,
+    contracts: list[dict[str, Any]],
+    sent_alerts: set[tuple[str, str]],
+) -> list[dict[str, Any]]:
+    """Fire deduplicated HA bus events for contracts within 30d/7d/1d of cancellation deadline."""
+    bus = getattr(hass, "bus", None)
+    fired: list[dict[str, Any]] = []
+    for c in contracts:
+        level = c.get("cancellation_reminder_level")
+        mkey = str(c.get("merchant_key") or "")
+        if not mkey or level not in ("30d", "7d", "1d", "overdue"):
+            continue
+        token = (mkey, str(level))
+        if token in sent_alerts:
+            continue
+        sent_alerts.add(token)
+        event_data = {
+            "merchant_key": mkey,
+            "name": str(c.get("name") or mkey),
+            "reminder_level": str(level),
+            "last_cancellation_date": c.get("last_cancellation_date"),
+            "days_until_cancellation": c.get("days_until_cancellation"),
+        }
+        if bus is not None and hasattr(bus, "async_fire"):
+            bus.async_fire("finance_hub_contract_cancellation_due", event_data)
+        fired.append(event_data)
+    return fired

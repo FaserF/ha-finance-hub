@@ -66,7 +66,7 @@ from .hub_coordinator_helpers import (
     hydrate_store_from_db,
     update_hub_device_metadata,
 )
-from .hub_hygiene import compute_hub_analytics_and_hygiene
+from .hub_hygiene import compute_hub_analytics_and_hygiene, dispatch_cancellation_events
 from .local_db import async_load_history_from_local_db
 from .macro_client import MacroDataClient
 from .mail_hub_source import async_fetch_mail_hub_documents
@@ -487,8 +487,13 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "contract_merge_candidates": hygiene["contract_merge_candidates"],
             "insurances_summary": hygiene["insurances_summary"],
             "unclear_queue": hygiene["unclear_queue"],
+            "life_areas": hygiene["life_areas"],
+            "tax_summary": hygiene["tax_summary"],
             "hidden_accounts": hygiene["hidden_accounts"],
             "reimbursements": hygiene["reimbursements"],
         }
+        if not hasattr(self, "_sent_cancel_alerts"):
+            self._sent_cancel_alerts: set[tuple[str, str]] = set()
+        dispatch_cancellation_events(self.hass, hygiene["contracts_lifecycle"], self._sent_cancel_alerts)
         self.async_set_updated_data(payload)
         return payload

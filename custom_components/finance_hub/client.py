@@ -26,6 +26,7 @@ except ImportError:
     UpdateFailedUnreachable = UpdateFailed
 
 from .client_sync import (
+    extract_fints_bank_messages,
     fetch_balance_account_data,
     fetch_holdings_account_data,
     sync_get_account_holdings,
@@ -352,6 +353,10 @@ class FinTSClient:
             raise UpdateFailedUnreachable(f"FinTS server connection error: {err}") from err
         except FinTSError as err:
             detail = f"{err} ({err.__cause__})" if err.__cause__ else str(err)
+            bank_msg = extract_fints_bank_messages(err)
+            if bank_msg:
+                self.last_bank_message = bank_msg
+                detail = f"{detail} | Bank message: {bank_msg}"
             _LOGGER.error("FinTS library error: %s", detail)
             raise UpdateFailed(f"FinTS library error: {detail}") from err
         except Exception as err:

@@ -345,6 +345,8 @@ def build_copilot_snapshot(hass: HomeAssistant, hub: Any) -> dict[str, Any]:
         "contract_merge_candidates": list(data.get("contract_merge_candidates") or []),
         "insurances_summary": dict(data.get("insurances_summary") or {}),
         "unclear_queue": dict(data.get("unclear_queue") or {}),
+        "life_areas": dict(data.get("life_areas") or {}),
+        "tax_summary": dict(data.get("tax_summary") or {}),
         "hidden_accounts": list(hub.history_store.data.get("hidden_accounts") or []),
         "reimbursements": dict(hub.history_store.data.get("reimbursements") or {}),
     }

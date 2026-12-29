@@ -19,6 +19,50 @@ from .helpers import mask_iban, normalize_fints_tx
 _LOGGER = logging.getLogger(__name__)
 
 
+def extract_fints_bank_messages(obj: Any) -> str:
+    """Safely extract redacted HIRMG/HIRMS bank response codes and texts from a FinTS object."""
+    import re
+
+    messages: list[str] = []
+    # Support FinTS client objects exposing _pending_responses, response, or find_segments
+    sources = [obj]
+    for attr in ("response", "init_tan_response", "_last_response"):
+        val = getattr(obj, attr, None)
+        if val is not None:
+            sources.append(val)
+    seen: set[str] = set()
+    for src in sources:
+        find_segs = getattr(src, "find_segments", None)
+        if callable(find_segs):
+            for seg_name in ("HIRMG", "HIRMS"):
+                try:
+                    segs = find_segs(seg_name)
+                except Exception:  # noqa: BLE001
+                    continue
+                for seg in segs or []:
+                    for resp in getattr(seg, "responses", None) or []:
+                        code = str(getattr(resp, "code", "") or "").strip()
+                        text = str(getattr(resp, "text", "") or "").strip()
+                        if not code and not text:
+                            continue
+                        # Redact IBANs before exposing bank messages
+                        redacted = re.sub(r"\b[A-Z]{2}\d{2}[A-Z0-9]{10,26}\b", "[IBAN]", text)
+                        entry = f"[{code}] {redacted}".strip()
+                        if entry not in seen:
+                            seen.add(entry)
+                            messages.append(entry)
+        elif hasattr(src, "responses"):
+            for resp in getattr(src, "responses", None) or []:
+                code = str(getattr(resp, "code", "") or "").strip()
+                text = str(getattr(resp, "text", "") or "").strip()
+                redacted = re.sub(r"\b[A-Z]{2}\d{2}[A-Z0-9]{10,26}\b", "[IBAN]", text)
+                entry = f"[{code}] {redacted}".strip()
+                if entry and entry not in seen:
+                    seen.add(entry)
+                    messages.append(entry)
+    return "; ".join(messages[:5])
+
+
 def fetch_holdings_account_data(
     client: Any,
     acc: Any,

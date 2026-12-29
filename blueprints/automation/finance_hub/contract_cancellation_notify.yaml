@@ -1,0 +1,45 @@
+blueprint:
+  name: "Finance Hub: Contract Cancellation Deadline Alert"
+  description: >
+    Send a Home Assistant notification when a confirmed contract approaches its cancellation deadline (30d, 7d, or 1d).
+  domain: automation
+  input:
+    notify_service:
+      name: Home Assistant Notify Service
+      default: "notify.persistent_notification"
+      selector:
+        text:
+    quiet_hours_entity:
+      name: Quiet Hours Binary Sensor (Optional)
+      description: "Optional binary_sensor; skips notifications while this entity is 'on'."
+      default: ""
+      selector:
+        text:
+
+mode: queued
+
+triggers:
+  - trigger: event
+    event_type: finance_hub_contract_cancellation_due
+
+variables:
+  notify_service: !input notify_service
+  quiet_hours_entity: !input quiet_hours_entity
+  contract_name: "{{ trigger.event.data.name | default('Contract') }}"
+  deadline: "{{ trigger.event.data.last_cancellation_date | default('') }}"
+  days_left: "{{ trigger.event.data.days_until_cancellation | default('?') }}"
+
+conditions:
+  - condition: template
+    value_template: >
+      {{ quiet_hours_entity | length == 0 or not is_state(quiet_hours_entity, 'on') }}
+
+actions:
+  - if:
+      - condition: template
+        value_template: "{{ notify_service | length > 0 }}"
+    then:
+      - action: "{{ notify_service }}"
+        data:
+          title: "Cancellation deadline: {{ contract_name }}"
+          message: "Cancel by {{ deadline }} ({{ days_left }} days left)."

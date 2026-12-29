@@ -357,4 +357,48 @@ ANALYTICS_SENSOR_DESCRIPTIONS: tuple[FinTSAnalyticsSensorDescription, ...] = (
             "window_count": d.get("analytics", {}).get("month_transaction_count"),
         },
     ),
+    FinTSAnalyticsSensorDescription(
+        key="payday_forecast",
+        name="Payday Forecast Balance",
+        icon="mdi:cash-clock",
+        device_class=SensorDeviceClass.MONETARY,
+        state_class=SensorStateClass.TOTAL,
+        native_unit_of_measurement="EUR",
+        entity_registry_enabled_default=True,
+        value_fn=lambda d: (d.get("plus") or {}).get("payday_cycle", {}).get("projected_balance_at_payday"),
+        attrs_fn=lambda d: {
+            k: (d.get("plus") or {}).get("payday_cycle", {}).get(k)
+            for k in ("next_payday", "days_until_payday", "daily_pace_90d", "free_to_spend", "pattern_description_en")
+        },
+    ),
+    FinTSAnalyticsSensorDescription(
+        key="unclear_transactions_count",
+        name="Unclear Transactions Review Count",
+        icon="mdi:help-circle-outline",
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_registry_enabled_default=True,
+        value_fn=lambda d: int((d.get("unclear_queue") or {}).get("total_count") or 0),
+        attrs_fn=lambda d: {
+            "uncertain_transfers": len((d.get("unclear_queue") or {}).get("uncertain_transfers") or []),
+            "uncategorized_merchants": len((d.get("unclear_queue") or {}).get("uncategorized_merchants") or []),
+        },
+    ),
+    FinTSAnalyticsSensorDescription(
+        key="next_cancellation_deadline_days",
+        name="Next Contract Cancellation Deadline",
+        icon="mdi:calendar-clock",
+        native_unit_of_measurement="d",
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_registry_enabled_default=True,
+        value_fn=lambda d: min(
+            (
+                int(c["days_until_cancellation"])
+                for c in (d.get("contracts_lifecycle") or [])
+                if c.get("status") == "confirmed"
+                and c.get("days_until_cancellation") is not None
+                and int(c["days_until_cancellation"]) >= 0
+            ),
+            default=None,
+        ),
+    ),
 )
