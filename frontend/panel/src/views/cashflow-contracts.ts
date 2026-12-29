@@ -152,6 +152,7 @@ export function renderCashflowContractsView(ctx: PanelViewContext): TemplateResu
         <div class="row-item" style="border-bottom:none;padding:0;">
           <span style="min-width:0;flex:1;">
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              ${c.logo_url ? ctx.renderLogo(c.name || c.merchant, c.logo_url) : nothing}
               <strong>${c.name || c.merchant}</strong>
               <span class="pill ${status === "confirmed" ? "ok" : status === "cancelled" ? "neg" : ""}">${tr(lang, `contract_${status}`)}</span>
               ${Number(c.share_pct ?? 100) < 100 ? html`<span class="pill">${Number(c.share_pct)}%</span>` : nothing}

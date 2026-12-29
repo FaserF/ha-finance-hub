@@ -15,6 +15,7 @@ import repoMeta from "virtual:ha-repo-meta";
 import type { CopilotSnapshot, PositionItem } from "../../types";
 import { type Lang, tr } from "./i18n";
 import { renderAssetLogo, renderBankBadgeEl } from "./panel-modals";
+import { syncLocationUrl } from "./panel-routing";
 import { fmtEur } from "./utils/format";
 import type { MoreSubTab, PanelViewContext, TabId } from "./views/types";
 
@@ -103,7 +104,7 @@ export function renderPanelFilterBar(host: any, lang: Lang, activeFilters: numbe
   return html`
     <div class="filter-bar">
       <div class="filter-group">
-        <select aria-label=${tr(lang, "all_banks")} .value=${host._globalBank} @change=${(e: Event) => (host._globalBank = (e.target as HTMLSelectElement).value)}>
+        <select aria-label=${tr(lang, "all_banks")} .value=${host._globalBank} @change=${(e: Event) => { host._globalBank = (e.target as HTMLSelectElement).value; syncLocationUrl(host._tab, host._moreTab, host._tab === "cashflow" ? host._ui?.cashflowSub : host._tab === "banking" ? host._ui?.bankingSub : undefined, host._globalBank); }}>
           <option value="">${tr(lang, "all_banks")}</option>
           ${host._allBanks().map((b: string) => html`<option value=${b}>${b}</option>`)}
         </select>
@@ -116,7 +117,7 @@ export function renderPanelFilterBar(host: any, lang: Lang, activeFilters: numbe
         </select>
       </div>
       <div class="filter-group">
-        <button type="button" class="sm" @click=${() => { host._globalBank = ""; host._globalClass = ""; }}>${tr(lang, "reset_filter")}</button>
+        <button type="button" class="sm" @click=${() => { host._globalBank = ""; host._globalClass = ""; syncLocationUrl(host._tab, host._moreTab, host._tab === "cashflow" ? host._ui?.cashflowSub : host._tab === "banking" ? host._ui?.bankingSub : undefined, ""); }}>${tr(lang, "reset_filter")}</button>
         <button type="button" class="sm" @click=${() => (host._filterOpen = false)}>${tr(lang, "done")}</button>
       </div>
     </div>
@@ -255,7 +256,12 @@ export function buildPanelViewContext(host: any, lang: Lang, locale: string): Pa
     loadConfig: (eid?: string) => void host._loadConfig(eid),
     setState: (patch: Record<string, unknown>) => { Object.assign(host, patch); },
     uiState: host._ui ?? {},
-    setUiState: (patch: Record<string, unknown>) => { host._ui = { ...(host._ui ?? {}), ...patch }; },
+    setUiState: (patch: Record<string, unknown>) => {
+      host._ui = { ...(host._ui ?? {}), ...patch };
+      if ("cashflowSub" in patch || "bankingSub" in patch) {
+        syncLocationUrl(host._tab, host._moreTab, String(patch.cashflowSub ?? patch.bankingSub ?? ""), host._globalBank);
+      }
+    },
     callAction: (payload, okMsg) => host._callAction(payload, okMsg),
     openSecurityDetail: (pos) => void host._openSecurityDetail(pos),
     openAddBooking: (tx) => host._openAddBooking(tx),

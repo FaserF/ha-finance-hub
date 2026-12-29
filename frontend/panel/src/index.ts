@@ -36,7 +36,7 @@ import {
   renderPanelFilterBar,
   renderPanelHeaderActions,
 } from "./panel-chrome";
-import { renderBookingModal, renderDetailModal, renderPwaModal } from "./panel-modals";
+import { renderBookingModal, renderDetailModal, renderPwaModal, scheduleCategorySuggest } from "./panel-modals";
 import {
   loadSavedDefaults,
   resolveRouteState,
@@ -268,7 +268,7 @@ export class FinTSCopilotPanel extends LitElement {
     if (tab === "more" && this._moreTab === "settings" && this._sysSubTab === "config" && this.hass?.callApi && !this._cfg.entries) {
       void this._loadConfig(this._preferredEntryId);
     }
-    syncLocationUrl(this._tab, this._moreTab);
+    syncLocationUrl(this._tab, this._moreTab, this._tab === "cashflow" ? this._ui.cashflowSub : this._tab === "banking" ? this._ui.bankingSub : undefined, this._globalBank);
   }
 
   private _applyRouteFromLocation(isInitial = false): void {
@@ -276,6 +276,7 @@ export class FinTSCopilotPanel extends LitElement {
     if (r.globalBank) this._globalBank = r.globalBank;
     if (r.tab) this._tab = r.tab;
     if (r.moreTab) this._moreTab = r.moreTab;
+    if (r.sub) this._ui = { ...this._ui, [r.tab === "banking" ? "bankingSub" : "cashflowSub"]: r.sub };
     if (r.sysSubTab) this._sysSubTab = r.sysSubTab;
     if (r.preferredEntryId !== undefined) this._preferredEntryId = r.preferredEntryId;
   }
@@ -465,7 +466,7 @@ export class FinTSCopilotPanel extends LitElement {
       ${renderBookingModal({
         open: this._bookingModalOpen, lang, busy: this._busy, txEditId: this._txEditId, txType: this._txType,
         txAmt: this._txAmt, txDate: this._txDate, txCat: this._txCat, txAcc: this._txAcc, txPaymentMethod: this._txPaymentMethod, txNote: this._txNote,
-        onClose: () => (this._bookingModalOpen = false), onPatch: (patch) => Object.assign(this, patch),
+        onClose: () => (this._bookingModalOpen = false), onPatch: (patch) => Object.assign(this, patch), onNoteInput: (v) => scheduleCategorySuggest(this, v),
         onSave: async () => {
           const ok = await this._callAction({ type: "finance_hub/add_manual_transaction", id: this._txEditId, tx_type: this._txType, amount: Number(this._txAmt), date: this._txDate, category: this._txCat, account: this._txAcc, payment_method: this._txPaymentMethod || this._txAcc, note: this._txNote }, tr(lang, "save_lbl"));
           if (ok) this._bookingModalOpen = false;

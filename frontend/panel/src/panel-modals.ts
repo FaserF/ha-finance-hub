@@ -28,7 +28,20 @@ export interface BookingModalProps {
   txNote: string;
   onClose: () => void;
   onPatch: (patch: Record<string, unknown>) => void;
+  onNoteInput?: (note: string) => void;
   onSave: () => Promise<void>;
+}
+
+let _suggestTimer: number | undefined;
+export function scheduleCategorySuggest(host: any, text: string): void {
+  if (_suggestTimer) window.clearTimeout(_suggestTimer);
+  const q = text.trim();
+  if (q.length < 3 || !host?.hass?.callWS || host._txEditId) return;
+  _suggestTimer = window.setTimeout(() => {
+    void host.hass.callWS({ type: "finance_hub/suggest_category", text: q, tx_type: host._txType })
+      .then((res: { category?: string | null }) => { if (res?.category && !host._txEditId) host._txCat = res.category; })
+      .catch(() => undefined);
+  }, 250);
 }
 
 export function renderBookingModal(p: BookingModalProps): TemplateResult | typeof nothing {
@@ -59,7 +72,7 @@ export function renderBookingModal(p: BookingModalProps): TemplateResult | typeo
           </div>
           <input aria-label=${catLbl} placeholder=${catLbl} .value=${p.txCat} @input=${(e: Event) => p.onPatch({ _txCat: (e.target as HTMLInputElement).value })} />
           <input aria-label=${accLbl} placeholder=${accLbl} .value=${p.txAcc} @input=${(e: Event) => p.onPatch({ _txAcc: (e.target as HTMLInputElement).value })} />
-          <input aria-label=${noteLbl} placeholder=${noteLbl} .value=${p.txNote} @input=${(e: Event) => p.onPatch({ _txNote: (e.target as HTMLInputElement).value })} />
+          <input aria-label=${noteLbl} placeholder=${noteLbl} .value=${p.txNote} @input=${(e: Event) => { const v = (e.target as HTMLInputElement).value; p.onPatch({ _txNote: v }); p.onNoteInput?.(v); }} />
           <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:4px;">
             <button type="button" class="sm" @click=${p.onClose}>${tr(lang, "cancel")}</button>
             <button type="button" class="primary sm" ?disabled=${p.busy || !p.txAmt} @click=${p.onSave}>${tr(lang, "save_lbl")}</button>

@@ -113,9 +113,12 @@ export function renderBankingView(ctx: PanelViewContext): TemplateResult {
                 ? html`<div class="empty">${lang === "de" ? "Keine Buchungen für dieses Konto." : "No transactions for this account."}</div>`
                 : accTxs.slice(0, 20).map((t) => html`
                 <div class="row-item">
-                  <span style="min-width:0;">
-                    <div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${t.display_name || t.applicant_name || t.purpose || "—"}</div>
-                    <div class="sub">${fmtDate(t.date, locale)} · <span class="pill">${t.category || tr(lang, "other")}</span></div>
+                  <span style="display:flex;align-items:center;gap:9px;min-width:0;flex:1;">
+                    ${t.logo_url ? ctx.renderLogo(t.display_name || t.applicant_name || "", t.logo_url) : nothing}
+                    <span style="min-width:0;">
+                      <div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${t.display_name || t.applicant_name || t.purpose || "—"}</div>
+                      <div class="sub">${fmtDate(t.date, locale)} · <span class="pill">${t.category || tr(lang, "other")}</span></div>
+                    </span>
                   </span>
                   <span class="row-amount ${Number(t.amount || 0) >= 0 ? "pos" : "neg"} privacy-val">
                     <strong>${fmtEur(t.amount, 2, locale)}</strong>
@@ -228,9 +231,12 @@ export function renderBankingView(ctx: PanelViewContext): TemplateResult {
           const isReimb = Boolean(t.id && snap.reimbursements?.[t.id]);
           return html`
           <div class="row-item">
-            <span style="min-width:0;flex:1;">
-              <div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${t.display_name || t.applicant_name || t.purpose || "—"}</div>
-              <div class="sub">${fmtDate(t.date, locale)} · <span class="pill">${t.category || tr(lang, "other")}</span>${isReimb ? html` <span class="pill ok">${tr(lang, "reimbursement_toggle")}</span>` : nothing}</div>
+            <span style="display:flex;align-items:center;gap:9px;min-width:0;flex:1;">
+              ${t.logo_url ? ctx.renderLogo(t.display_name || t.applicant_name || "", t.logo_url) : nothing}
+              <span style="min-width:0;">
+                <div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${t.display_name || t.applicant_name || t.purpose || "—"}</div>
+                <div class="sub">${fmtDate(t.date, locale)} · <span class="pill">${t.category || tr(lang, "other")}</span>${isReimb ? html` <span class="pill ok">${tr(lang, "reimbursement_toggle")}</span>` : nothing}</div>
+              </span>
             </span>
             <span style="display:flex;align-items:center;gap:6px;">
               ${isIn && t.id ? html`<button type="button" class="sm ${isReimb ? "active" : ""}" @click=${() => void ctx.callAction({ type: "finance_hub/tx_reimbursement", tx_id: t.id, enabled: !isReimb, category: t.category || "Other" }, tr(lang, "reimbursement_toggle"))}>↩</button>` : nothing}

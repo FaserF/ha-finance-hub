@@ -12,6 +12,7 @@ from .analytics import (
 )
 from .contracts_lifecycle import enrich_contracts_lifecycle
 from .life_areas_tax import compute_life_areas, compute_tax_summary
+from .merchant_logos import build_logo_url
 from .smart_recurring import normalize_merchant_key
 from .transfer_pairing import build_unclear_queue, compute_transfer_pairing
 
@@ -86,6 +87,9 @@ def compute_hub_analytics_and_hygiene(
         reimbursements,
         today=ref,
     )
+    for c in (*contracts, *(insurances_summary.get("items") or [])):
+        if logo := build_logo_url(str(c.get("name") or c.get("merchant") or "")):
+            c["logo_url"] = logo
     # Replace subscriptions with enriched lifecycle items (excluding rejected)
     analytics["subscriptions"] = contracts
     analytics["subscriptions_count"] = len(contracts)

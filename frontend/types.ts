@@ -375,5 +375,6 @@ export interface CopilotSnapshot {
     currency?: string;
     category?: string;
     is_internal?: boolean;
+    logo_url?: string;
   }>;
 }

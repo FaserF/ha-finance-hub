@@ -25,6 +25,7 @@ from .const import (
 )
 from .discovery import is_paper_trading_entry
 from .helpers import mask_iban, mask_phone, sanitize_connection_title
+from .merchant_logos import build_logo_url
 from .providers import (
     CONNECTION_TYPE_ALPACA,
     CONNECTION_TYPE_FINANZFLUSS,
@@ -241,6 +242,16 @@ def build_copilot_snapshot(hass: HomeAssistant, hub: Any) -> dict[str, Any]:
         own_names=own_names,
         custom_rules=custom_rules,
     )
+    for tx in txs:
+        if logo := build_logo_url(
+            str(
+                tx.get("display_name")
+                or tx.get("applicant_name")
+                or tx.get("purpose")
+                or ""
+            )
+        ):
+            tx["logo_url"] = logo
     now_utc = datetime.now(UTC)
     cache_key = (
         len(all_raw_txs),
