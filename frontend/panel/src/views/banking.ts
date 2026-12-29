@@ -1,10 +1,25 @@
 import { html, nothing, type TemplateResult } from "lit";
 import { tr } from "../i18n";
 import { fmtDate, fmtEur, fmtPct, formatAccountCategory } from "../utils/format";
+import { renderBankingReviewView } from "./banking-review";
 import type { PanelViewContext } from "./types";
 
 export function renderBankingView(ctx: PanelViewContext): TemplateResult {
   const { snap, lang, locale } = ctx;
+  const bkSub = String(ctx.uiState.bankingSub || "transactions");
+  const reviewCount = Number(snap.unclear_queue?.total_count ?? 0);
+  const renderSubTabs = () => html`
+    <div class="chip-strip" style="margin-bottom:10px;">
+      <button type="button" class="sm ${bkSub === "transactions" ? "active" : ""}" @click=${() => ctx.setUiState({ bankingSub: "transactions" })}>${tr(lang, "bk_sub_tx")}</button>
+      <button type="button" class="sm ${bkSub === "review" ? "active" : ""}" @click=${() => ctx.setUiState({ bankingSub: "review" })}>
+        ${tr(lang, "bk_sub_review")}${reviewCount > 0 ? html` <span class="pill warn">${reviewCount}</span>` : nothing}
+      </button>
+    </div>
+  `;
+  if (bkSub === "review") {
+    return html`${renderSubTabs()}${renderBankingReviewView(ctx)}`;
+  }
+  const hiddenSet = new Set((snap.hidden_accounts ?? []).map(String));
   const p = snap.portfolio;
   const banks = ctx.allBanks();
   const cashAccs = (p?.cash_accounts ?? []).filter((a) => ctx.matchesBank(a.broker || a.name));
@@ -57,6 +72,7 @@ export function renderBankingView(ctx: PanelViewContext): TemplateResult {
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
           <button type="button" class="primary sm" @click=${() => ctx.openAddBooking()}>${tr(lang, "add_booking")}</button>
           <button type="button" class="sm" @click=${() => ctx.setTab("more", "interest")}>% ${tr(lang, "interest")}</button>
+          ${accId ? html`<button type="button" class="sm" @click=${() => void ctx.callAction({ type: "finance_hub/toggle_account_hidden", account_id: accId, hidden: !hiddenSet.has(accId) }, tr(lang, hiddenSet.has(accId) ? "unhide_account" : "hide_account"))}>${tr(lang, hiddenSet.has(accId) ? "unhide_account" : "hide_account")}</button>` : nothing}
           <button type="button" class="sm" @click=${() => ctx.setState({ _bankingAcc: null })}>${tr(lang, "close")}</button>
         </div>
       </div>
@@ -156,6 +172,7 @@ export function renderBankingView(ctx: PanelViewContext): TemplateResult {
   `;
 
   return html`
+    ${renderSubTabs()}
     <div class="chip-strip">
       <button type="button" class="sm ${!ctx.globalBank ? "active" : ""}" @click=${() => ctx.setState({ _globalBank: "" })}>
         ${tr(lang, "all_banks_short")}
@@ -206,17 +223,24 @@ export function renderBankingView(ctx: PanelViewContext): TemplateResult {
           <h3 class="card-title">${tr(lang, "recent_transfers")}</h3>
           <button type="button" class="sm" @click=${() => ctx.setTab("cashflow")}>${tr(lang, "open_label")} ›</button>
         </div>
-        ${txs.slice(0, 12).map((t) => html`
+        ${txs.slice(0, 12).map((t) => {
+          const isIn = Number(t.amount || 0) > 0;
+          const isReimb = Boolean(t.id && snap.reimbursements?.[t.id]);
+          return html`
           <div class="row-item">
-            <span style="min-width:0;">
+            <span style="min-width:0;flex:1;">
               <div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${t.display_name || t.applicant_name || t.purpose || "—"}</div>
-              <div class="sub">${fmtDate(t.date, locale)} · <span class="pill">${t.category || tr(lang, "other")}</span></div>
+              <div class="sub">${fmtDate(t.date, locale)} · <span class="pill">${t.category || tr(lang, "other")}</span>${isReimb ? html` <span class="pill ok">${tr(lang, "reimbursement_toggle")}</span>` : nothing}</div>
             </span>
-            <span class="row-amount ${Number(t.amount || 0) >= 0 ? "pos" : "neg"} privacy-val">
-              <strong>${fmtEur(t.amount, 2, locale)}</strong>
+            <span style="display:flex;align-items:center;gap:6px;">
+              ${isIn && t.id ? html`<button type="button" class="sm ${isReimb ? "active" : ""}" @click=${() => void ctx.callAction({ type: "finance_hub/tx_reimbursement", tx_id: t.id, enabled: !isReimb, category: t.category || "Other" }, tr(lang, "reimbursement_toggle"))}>↩</button>` : nothing}
+              <span class="row-amount ${isIn ? "pos" : "neg"} privacy-val">
+                <strong>${fmtEur(t.amount, 2, locale)}</strong>
+              </span>
             </span>
           </div>
-        `)}
+        `;
+        })}
       </div>
     </div>
   `;

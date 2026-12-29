@@ -4,6 +4,8 @@ import type { ChartRange, NetWorthSeriesToggle } from "../charts";
 import type { Lang } from "../i18n";
 
 export type TabId = "overview" | "banking" | "portfolio" | "cashflow" | "more";
+export type CashflowSubTab = "overview" | "contracts" | "areas" | "tax";
+export type BankingSubTab = "transactions" | "review";
 export type MoreSubTab = "moneymanager" | "interest" | "goals" | "connections" | "settings";
 export type XRayDim = "regions" | "countries" | "sectors" | "currencies" | "top_holdings";
 export type SortKey = "value" | "pnl" | "pnl_pct" | "name";
@@ -98,6 +100,8 @@ export interface PanelViewContext {
   hubDestatisTok: string;
   configContent: TemplateResult;
   aboutContent: TemplateResult;
+  uiState: Record<string, any>;
+  setUiState: (patch: Record<string, unknown>) => void;
 
   // Helpers & Callbacks
   setTab: (tab: TabId, moreSub?: MoreSubTab) => void;

@@ -7,6 +7,7 @@ from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from .payday import compute_payday_cycle_forecast
 from .plus_features_breakdown import (
     _norm_constituent,
     build_personal_briefing,
@@ -147,6 +148,8 @@ def compute_plus_analytics(
     goals: list[dict[str, Any]],
     snapshots: list[dict[str, Any]],
     safe_to_spend_config: dict[str, Any] | None = None,
+    reimbursements: dict[str, Any] | None = None,
+    excluded_tx_ids: set[str] | None = None,
 ) -> dict[str, Any]:
     """Compute Finanzguru forecast Safe-to-Spend, benchmarks, calendar, goals, real estate, and briefing."""
     from statistics import median
@@ -165,6 +168,15 @@ def compute_plus_analytics(
         else None
     )
     salary_day = int(cfg.get("salary_day") or 28)
+    payday_cycle_enabled = bool(cfg.get("payday_cycle_enabled", False))
+    payday_cycle = compute_payday_cycle_forecast(
+        transactions,
+        list(analytics.get("subscriptions") or []),
+        today=now.date(),
+        reimbursements=reimbursements,
+        excluded_tx_ids=excluded_tx_ids,
+        salary_day_fallback=salary_day,
+    )
 
     # Finanzguru forecast: expected monthly income (override > median completed months > 30d income)
     income_source = "received"
@@ -197,6 +209,10 @@ def compute_plus_analytics(
     )
     avail_to_month_end = round(expected_income - cur_exp - upcoming_fixed, 2)
     daily_budget = round(avail_to_month_end / days_remaining, 2)
+    if payday_cycle_enabled and payday_cycle.get("last_payday") and payday_cycle.get("next_payday"):
+        avail_to_month_end = float(payday_cycle["free_to_spend"])
+        days_remaining = int(payday_cycle["days_until_payday"])
+        daily_budget = round(avail_to_month_end / max(1, days_remaining), 2)
 
     # Benchmark comparison scaled to snapshot span
     perf = xray.get("performance") or xray.get("performance_risk") or {}
@@ -312,11 +328,13 @@ def compute_plus_analytics(
         "days_remaining": days_remaining,
         "daily_budget": daily_budget,
         "salary_day": salary_day,
+        "payday_cycle_enabled": payday_cycle_enabled,
         "monthly_income_override": override_inc,
-        "income_source": income_source,
+        "income_source": "payday_cycle" if payday_cycle_enabled else income_source,
     }
     return {
         "available_income": available_income_payload,
+        "payday_cycle": payday_cycle,
         "benchmarks": benchmarks,
         "dividend_interest_calendar": {
             "received_dividends_total": round(received_divs, 2),

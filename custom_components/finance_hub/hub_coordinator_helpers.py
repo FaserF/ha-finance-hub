@@ -56,6 +56,14 @@ _KV_KEYS = (
     "recurring_rules",
     "position_tags",
     "safe_to_spend_config",
+    "contracts_meta",
+    "reimbursements",
+    "transfer_pairs",
+    "rejected_transfer_pairs",
+    "hidden_merchants",
+    "life_areas",
+    "tax_overrides",
+    "hidden_accounts",
 )
 
 

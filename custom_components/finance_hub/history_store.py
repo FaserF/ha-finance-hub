@@ -174,6 +174,14 @@ class FinTSHistoryStore:
             "asset_overrides": {},
             "interest_rate_overrides": {},
             "budgets": {},
+            "contracts_meta": {},
+            "reimbursements": {},
+            "transfer_pairs": [],
+            "rejected_transfer_pairs": [],
+            "hidden_merchants": [],
+            "life_areas": [],
+            "tax_overrides": {},
+            "hidden_accounts": [],
         }
 
     async def async_load(self) -> None:

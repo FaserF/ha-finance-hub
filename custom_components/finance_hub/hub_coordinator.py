@@ -10,7 +10,6 @@ from typing import Any
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
-from .analytics import compute_auto_budgets, compute_cashflow_analytics
 from .const import (
     CONF_AMORTIZE_ANNUAL_IN_STATS,
     CONF_CONNECTION_TYPE,
@@ -67,6 +66,7 @@ from .hub_coordinator_helpers import (
     hydrate_store_from_db,
     update_hub_device_metadata,
 )
+from .hub_hygiene import compute_hub_analytics_and_hygiene
 from .local_db import async_load_history_from_local_db
 from .macro_client import MacroDataClient
 from .mail_hub_source import async_fetch_mail_hub_documents
@@ -372,30 +372,17 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             for e in exclusions_list
             if e.get("item_type") == "account" and e.get("status") == "excluded"
         }
-        auto_budgets = compute_auto_budgets(
-            all_txs,
-            self.history_store.data.get("budgets", {}),
+        hygiene = compute_hub_analytics_and_hygiene(
+            all_txs=all_txs,
+            portfolio=portfolio,
+            store_data=self.history_store.data,
             own_ibans=own_ibans,
             own_names=own_names,
-            custom_rules=self.history_store.data.get("category_rules", []),
+            amortize_annual_in_stats=bool(options.get(CONF_AMORTIZE_ANNUAL_IN_STATS, True)),
             excluded_tx_ids=excluded_tx_ids,
             excluded_accounts=excluded_accounts,
         )
-        if auto_budgets and auto_budgets != self.history_store.data.get("budgets", {}):
-            self.history_store.data["budgets"] = auto_budgets
-        analytics = compute_cashflow_analytics(
-            all_txs,
-            own_ibans=own_ibans,
-            own_names=own_names,
-            custom_rules=self.history_store.data.get("category_rules", []),
-            budgets=self.history_store.data.get("budgets", {}),
-            amortize_annual_in_stats=bool(
-                options.get(CONF_AMORTIZE_ANNUAL_IN_STATS, True)
-            ),
-            excluded_tx_ids=excluded_tx_ids,
-            excluded_accounts=excluded_accounts,
-            recurring_rules=list(store_data.get("recurring_rules") or []),
-        )
+        analytics = hygiene["analytics"]
         analytics["multi_year_summary"] = compute_multi_year_summary(
             all_txs, own_ibans, own_names
         )
@@ -467,6 +454,8 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             goals=list(self.history_store.data.get("financial_goals") or []),
             snapshots=snapshots_365d,
             safe_to_spend_config=self.history_store.data.get("safe_to_spend_config"),
+            reimbursements=hygiene["reimbursements"],
+            excluded_tx_ids=excluded_tx_ids,
         )
         plus_payload["breakdown"] = compute_portfolio_breakdown(
             portfolio.get("all_positions", []),
@@ -494,6 +483,12 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "provider_health": cache_mgr.provider_health,
             "quarantine_queue": dict(store_data.get("quarantine_queue") or {}),
             "exclusions": list(store_data.get("exclusions") or []),
+            "contracts_lifecycle": hygiene["contracts_lifecycle"],
+            "contract_merge_candidates": hygiene["contract_merge_candidates"],
+            "insurances_summary": hygiene["insurances_summary"],
+            "unclear_queue": hygiene["unclear_queue"],
+            "hidden_accounts": hygiene["hidden_accounts"],
+            "reimbursements": hygiene["reimbursements"],
         }
         self.async_set_updated_data(payload)
         return payload

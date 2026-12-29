@@ -76,6 +76,7 @@ export class FinTSCopilotPanel extends LitElement {
 
   @state() private _tab: TabId = "overview";
   @state() private _moreTab: MoreSubTab = "interest";
+  @state() private _ui: Record<string, any> = { cashflowSub: "overview", bankingSub: "transactions", contractsMode: "contracts", lifeAreaMonths: 6, taxYear: new Date().getFullYear(), showHiddenAccs: false };
   @state() private _sysSubTab: "config" | "about" = "config";
   @state() private _preferredEntryId?: string;
   @state() private _about: AboutViewState = { subTab: "overview", readmeSectionId: repoMeta.readmeSections[0]?.id ?? "overview" };

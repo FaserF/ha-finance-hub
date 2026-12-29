@@ -22,6 +22,7 @@ from .analytics_rules import (
     is_internal_transfer,
 )
 from .smart_recurring import apply_annual_amortization
+from .transfer_pairing import apply_reimbursement_adjustment
 
 __all__ = [
     "DEFAULT_CATEGORY_RULES",
@@ -307,6 +308,8 @@ def compute_cashflow_analytics(
     excluded_tx_ids: set[str] | None = None,
     excluded_accounts: set[str] | None = None,
     recurring_rules: list[dict[str, Any]] | None = None,
+    reimbursements: dict[str, Any] | None = None,
+    paired_transfer_ids: set[str] | None = None,
 ) -> dict[str, Any]:
     """Compute rolling 30-day & monthly income, expenses, savings rate, budgets, and subscriptions."""
     now = datetime.now(UTC)
@@ -321,7 +324,7 @@ def compute_cashflow_analytics(
         and str(tx.get("account_id") or "") not in ex_acc
         and str(tx.get("source") or "").lower() != "paperless_pending"
     ]
-    matched_ids = _find_matched_transfer_ids(active_txs)
+    matched_ids = _find_matched_transfer_ids(active_txs) | (paired_transfer_ids or set())
 
     income_30d = 0.0
     expenses_30d = 0.0
@@ -359,20 +362,21 @@ def compute_cashflow_analytics(
             tx_count_30d += 1
             if internal:
                 excluded_30d += 1
+            elif (r_info := apply_reimbursement_adjustment(tx, reimbursements, by_category=by_category_30d, default_category=category))[0]:
+                expenses_30d = max(0.0, expenses_30d - r_info[1])
             elif amount >= 0:
                 income_30d += amount
             else:
-                abs_amt = abs(amount)
-                expenses_30d += abs_amt
-                by_category_30d[category] += abs_amt
-
+                expenses_30d += abs(amount)
+                by_category_30d[category] += abs(amount)
         if in_month and not internal:
-            if amount >= 0:
+            if (rm_info := apply_reimbursement_adjustment(tx, reimbursements, by_category=by_category_month, default_category=category))[0]:
+                month_expenses = max(0.0, month_expenses - rm_info[1])
+            elif amount >= 0:
                 month_income += amount
             else:
-                abs_amt = abs(amount)
-                month_expenses += abs_amt
-                by_category_month[category] += abs_amt
+                month_expenses += abs(amount)
+                by_category_month[category] += abs(amount)
 
     balance_30d = income_30d - expenses_30d
     savings_rate_30d = (balance_30d / income_30d * 100.0) if income_30d > 0 else 0.0

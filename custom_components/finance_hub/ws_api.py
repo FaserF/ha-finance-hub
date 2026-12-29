@@ -14,6 +14,7 @@ from .history_store import parse_csv_transactions
 from .hub_coordinator import HUB_COORDINATOR_KEY
 from .providers.informer import async_resolve_informer
 from .providers.yahoo import async_fetch_yahoo_quote_and_chart
+from .ws_contracts_hygiene import async_register_contracts_hygiene_ws
 from .ws_moneymanager import async_register_moneymanager_ws
 from .ws_options import async_register_options_ws
 from .ws_snapshot import _jwt_ttl, build_copilot_snapshot
@@ -311,6 +312,7 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
                 vol.Coerce(int), vol.Range(min=1, max=31)
             ),
             vol.Optional("monthly_income_override"): vol.Any(vol.Coerce(float), None),
+            vol.Optional("payday_cycle_enabled"): bool,
         }
     )
     @websocket_api.require_admin
@@ -333,6 +335,8 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
             cfg["monthly_income_override"] = (
                 float(val) if val is not None and float(val) > 0 else None
             )
+        if "payday_cycle_enabled" in msg:
+            cfg["payday_cycle_enabled"] = bool(msg["payday_cycle_enabled"])
         hub.history_store.data["safe_to_spend_config"] = cfg
         await hub.history_store.async_save()
         await hub.async_recompute()
@@ -350,5 +354,6 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_import_transactions)
     async_register_tr_ws(hass, websocket_api)
     async_register_moneymanager_ws(hass, websocket_api)
+    async_register_contracts_hygiene_ws(hass, websocket_api)
     async_register_options_ws(hass, websocket_api)
     hass.data[DATA_WS_REGISTERED] = True

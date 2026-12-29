@@ -93,6 +93,7 @@ export interface PersonalBriefingItem {
 export interface SafeToSpendConfig {
   salary_day?: number;
   monthly_income_override?: number | null;
+  payday_cycle_enabled?: boolean;
 }
 
 export interface XRayDimensionItem {
@@ -212,6 +213,7 @@ export interface CopilotSnapshot {
     categories?: Record<string, number>;
     category_stats?: CategoryStatsSummary;
     monthly_fixed_total?: number;
+    subscriptions_monthly_cost?: number;
     upcoming_fixed_this_month?: number;
     excluded_internal_transfers?: number;
     monthly_series?: Array<{ month: string; income: number; expenses: number }>;
@@ -259,8 +261,26 @@ export interface CopilotSnapshot {
       days_remaining: number;
       daily_budget: number;
       salary_day?: number;
+      payday_cycle_enabled?: boolean;
       monthly_income_override?: number | null;
       income_source?: string;
+    };
+    payday_cycle?: {
+      detected_pattern?: Array<string | number | boolean> | null;
+      pattern_description_de?: string | null;
+      pattern_description_en?: string | null;
+      last_payday?: string;
+      next_payday?: string;
+      days_until_payday?: number;
+      income?: number;
+      contracts_paid?: number;
+      contracts_upcoming?: number;
+      savings?: number;
+      other_spending?: number;
+      free_to_spend?: number;
+      daily_pace_90d?: number;
+      projected_discretionary_remaining?: number;
+      projected_balance_at_payday?: number;
     };
     benchmarks?: Array<{ name: string; annual_pct: number; period_pct: number; alpha_pct: number }>;
     dividend_interest_calendar?: {
@@ -327,6 +347,19 @@ export interface CopilotSnapshot {
   traderepublic?: TRStatus | null;
   degraded_providers?: Array<{ name: string; reason: string; cached_at?: string }>;
   reviewed_tx_ids?: string[];
+  contracts_lifecycle?: Array<Record<string, any>>;
+  contract_merge_candidates?: Array<Record<string, any>>;
+  insurances_summary?: Record<string, any>;
+  unclear_queue?: {
+    uncertain_transfers?: Array<Record<string, any>>;
+    uncategorized_merchants?: Array<Record<string, any>>;
+    hidden_merchants?: string[];
+    total_count?: number;
+  };
+  hidden_accounts?: string[];
+  reimbursements?: Record<string, { category?: string; contract_key?: string | null }>;
+  life_areas?: Record<string, any>;
+  tax_summary?: Record<string, any>;
   transactions: Array<{
     id?: string;
     date?: string;

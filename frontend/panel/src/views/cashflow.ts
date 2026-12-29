@@ -3,10 +3,22 @@ import { renderSafeToSpendGauge } from "@faserf/ha-ui";
 import { renderDonutChart, renderIncomeExpenseBars } from "../charts";
 import { tr } from "../i18n";
 import { fmtDate, fmtEur } from "../utils/format";
+import { renderCashflowContractsView } from "./cashflow-contracts";
 import type { PanelViewContext } from "./types";
 
 export function renderCashflowView(ctx: PanelViewContext): TemplateResult {
   const { snap, lang, locale } = ctx;
+  const cfSub = String(ctx.uiState.cashflowSub || "overview");
+  const renderSubTabs = () => html`
+    <div class="chip-strip" style="margin-bottom:10px;">
+      ${(["overview", "contracts", "areas", "tax"] as const).map(
+        (id) => html`<button type="button" class="sm ${cfSub === id ? "active" : ""}" @click=${() => ctx.setUiState({ cashflowSub: id })}>${tr(lang, `cf_sub_${id}`)}</button>`,
+      )}
+    </div>
+  `;
+  if (cfSub === "contracts") {
+    return html`${renderSubTabs()}${renderCashflowContractsView(ctx)}`;
+  }
   const a = snap.analytics;
   const inc30 = Number(a?.income_30d ?? a?.monthly_income ?? 0);
   const exp30 = Number(a?.expenses_30d ?? a?.monthly_expenses ?? 0);
@@ -95,6 +107,7 @@ export function renderCashflowView(ctx: PanelViewContext): TemplateResult {
   `;
 
   return html`
+    ${renderSubTabs()}
     <div class="card-head" style="margin-bottom:10px;">
       <h2 class="ha-greeting-title" style="font-size:1.18rem;">${tr(lang, "nav_cashflow")}</h2>
       <button type="button" class="primary sm" @click=${() => ctx.openAddBooking()}>${tr(lang, "add_booking")}</button>
@@ -144,14 +157,38 @@ export function renderCashflowView(ctx: PanelViewContext): TemplateResult {
                             type: "finance_hub/set_safe_to_spend_config",
                             salary_day: Math.max(1, Math.min(31, Number(ctx.stsSalaryDay || 28))),
                             monthly_income_override: ctx.stsIncomeOverride.trim() ? Number(ctx.stsIncomeOverride) : null,
+                            payday_cycle_enabled: Boolean(ctx.uiState.paydayCycleDraft ?? avail.payday_cycle_enabled ?? false),
                           }, tr(lang, "save_lbl"));
                           if (ok) ctx.setState({ _stsEditOpen: false });
                         }}>${tr(lang, "save_lbl")}</button>
                     </div>
+                    <label class="sub" style="display:flex;align-items:center;gap:6px;margin-top:8px;">
+                      <input type="checkbox" .checked=${Boolean(ctx.uiState.paydayCycleDraft ?? avail.payday_cycle_enabled ?? false)}
+                        @change=${(e: Event) => ctx.setUiState({ paydayCycleDraft: (e.target as HTMLInputElement).checked })} />
+                      ${tr(lang, "payday_cycle_toggle")}
+                    </label>
                   </div>
                 `
               : nothing}
           </div>
+          ${snap.plus?.payday_cycle
+            ? html`
+                <div class="card">
+                  <div class="card-head">
+                    <h3 class="card-title">${tr(lang, "payday_forecast_title")}</h3>
+                    <span class="pill">${tr(lang, "payday_next_lbl")}: ${fmtDate(snap.plus.payday_cycle.next_payday, locale)} (${snap.plus.payday_cycle.days_until_payday}d)</span>
+                  </div>
+                  <div class="grid" style="grid-template-columns:repeat(3,minmax(0,1fr));">
+                    <div class="kpi"><div class="k">${tr(lang, "payday_free_lbl")}</div><div class="v privacy-val">${fmtEur(snap.plus.payday_cycle.free_to_spend ?? 0, 2, locale)}</div></div>
+                    <div class="kpi"><div class="k">${tr(lang, "payday_pace_90d")}</div><div class="v privacy-val">${fmtEur(snap.plus.payday_cycle.daily_pace_90d ?? 0, 2, locale)}</div></div>
+                    <div class="kpi"><div class="k">${tr(lang, "payday_projected_end")}</div><div class="v ${Number(snap.plus.payday_cycle.projected_balance_at_payday ?? 0) >= 0 ? "pos" : "neg"} privacy-val">${fmtEur(snap.plus.payday_cycle.projected_balance_at_payday ?? 0, 2, locale)}</div></div>
+                  </div>
+                  ${(lang === "de" ? snap.plus.payday_cycle.pattern_description_de : snap.plus.payday_cycle.pattern_description_en)
+                    ? html`<div class="sub" style="margin-top:6px;">${lang === "de" ? snap.plus.payday_cycle.pattern_description_de : snap.plus.payday_cycle.pattern_description_en}</div>`
+                    : nothing}
+                </div>
+              `
+            : nothing}
         `
       : nothing}
 

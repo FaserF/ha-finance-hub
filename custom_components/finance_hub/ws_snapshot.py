@@ -341,4 +341,10 @@ def build_copilot_snapshot(hass: HomeAssistant, hub: Any) -> dict[str, Any]:
         "transactions": txs,
         "degraded_providers": sanitized_degraded,
         "reviewed_tx_ids": list(hub.history_store.data.get("reviewed_tx_ids") or []),
+        "contracts_lifecycle": list(data.get("contracts_lifecycle") or []),
+        "contract_merge_candidates": list(data.get("contract_merge_candidates") or []),
+        "insurances_summary": dict(data.get("insurances_summary") or {}),
+        "unclear_queue": dict(data.get("unclear_queue") or {}),
+        "hidden_accounts": list(hub.history_store.data.get("hidden_accounts") or []),
+        "reimbursements": dict(hub.history_store.data.get("reimbursements") or {}),
     }

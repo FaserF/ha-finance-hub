@@ -254,6 +254,8 @@ export function buildPanelViewContext(host: any, lang: Lang, locale: string): Pa
     setTab: (t: TabId, sub?: MoreSubTab) => host._setTab(t, sub),
     loadConfig: (eid?: string) => void host._loadConfig(eid),
     setState: (patch: Record<string, unknown>) => { Object.assign(host, patch); },
+    uiState: host._ui ?? {},
+    setUiState: (patch: Record<string, unknown>) => { host._ui = { ...(host._ui ?? {}), ...patch }; },
     callAction: (payload, okMsg) => host._callAction(payload, okMsg),
     openSecurityDetail: (pos) => void host._openSecurityDetail(pos),
     openAddBooking: (tx) => host._openAddBooking(tx),

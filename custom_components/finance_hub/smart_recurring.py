@@ -16,6 +16,22 @@ _MERCHANT_CARD_SUFFIX_RE = re.compile(r"\*{2,}\d+\*?$")
 _IBAN_PREFIX_RE = re.compile(r"^(?:DE\d{20}|[A-Z]{2}\d{2}\d{10,24})\s*")
 _PAREN_NOTE_RE = re.compile(r"\s*\([^)]*\)")
 _NON_SUBSCRIPTION_CATEGORIES = frozenset({"Groceries", "Dining"})
+_EVERYDAY_CARD_KEYWORDS = (
+    "bäcker",
+    "backwerk",
+    "kamps",
+    "tankstelle",
+    "aral",
+    "shell",
+    "esso",
+    "totalenergies",
+    "jet tank",
+    "parkschein",
+    "parkhaus",
+    "kiosk",
+    "späti",
+    "fahrschein",
+)
 
 
 def normalize_merchant_key(tx: dict[str, Any]) -> str:
@@ -47,13 +63,24 @@ def infer_merchant_categories(
     return {k: cnt.most_common(1)[0][0] for k, cnt in votes.items() if cnt}
 
 
-def _detect_cadence(avg_interval: float) -> tuple[str, float] | None:
+def _detect_cadence(
+    avg_interval: float, dates: list[datetime] | None = None
+) -> tuple[str, float] | None:
     if 5 <= avg_interval <= 9:
         return "weekly", 52.0 / 12.0
     if 12 <= avg_interval <= 16:
         return "biweekly", 26.0 / 12.0
+    if 26 <= avg_interval <= 30 and dates and len(dates) >= 3:
+        intervals = [(dates[i] - dates[i - 1]).days for i in range(1, len(dates))]
+        dom_spread = len({d.day for d in dates[-4:]})
+        if dom_spread >= 3 and sum(1 for iv in intervals if 26 <= iv <= 30) >= max(
+            2, len(intervals) - 1
+        ):
+            return "four_weekly", 13.0 / 12.0
     if 25 <= avg_interval <= 35:
         return "monthly", 1.0
+    if 55 <= avg_interval <= 66:
+        return "bimonthly", 0.5
     if 80 <= avg_interval <= 100:
         return "quarterly", 1.0 / 3.0
     if 170 <= avg_interval <= 195:
@@ -61,6 +88,41 @@ def _detect_cadence(avg_interval: float) -> tuple[str, float] | None:
     if 350 <= avg_interval <= 380:
         return "yearly", 1.0 / 12.0
     return None
+
+
+def _cluster_entries(
+    raw_entries: list[tuple[datetime, float, dict[str, Any]]],
+) -> list[list[tuple[datetime, float, dict[str, Any]]]]:
+    """Split concurrent policies/subscriptions under one merchant or SEPA mandate."""
+    has_same_day = any(
+        raw_entries[i][0] == raw_entries[i - 1][0] for i in range(1, len(raw_entries))
+    )
+    distinct_clusters: list[list[tuple[datetime, float, dict[str, Any]]]] = []
+    for entry in raw_entries:
+        placed = False
+        for cl in distinct_clusters:
+            mean_a = sum(c[1] for c in cl) / len(cl)
+            if mean_a > 0 and abs(entry[1] - mean_a) / mean_a <= 0.15:
+                cl.append(entry)
+                placed = True
+                break
+        if not placed:
+            distinct_clusters.append([entry])
+    valid_multi = [c for c in distinct_clusters if len(c) >= 2]
+    if has_same_day or len(valid_multi) >= 2:
+        return valid_multi
+    return [raw_entries]
+
+
+def _is_everyday_card_merchant(norm_merchant: str, entries: list[tuple[datetime, float, dict[str, Any]]]) -> bool:
+    """Skip recurring everyday card purchases (bakeries, fuel, parking) unless confirmed."""
+    if not any(kw in norm_merchant for kw in _EVERYDAY_CARD_KEYWORDS):
+        return False
+    has_mandate = any(
+        str(e[2].get("creditor_id") or e[2].get("mandate_id") or "").strip()
+        for e in entries
+    )
+    return not has_mandate
 
 
 def detect_smart_subscriptions(
@@ -93,25 +155,9 @@ def detect_smart_subscriptions(
         if len(raw_entries) < 2:
             continue
         raw_entries.sort(key=lambda e: e[0])
-        # Split concurrent policies under one merchant (e.g., same-day distinct policy amounts)
-        sub_groups: list[list[tuple[datetime, float, dict[str, Any]]]] = [raw_entries]
-        has_same_day = any(
-            raw_entries[i][0] == raw_entries[i - 1][0]
-            for i in range(1, len(raw_entries))
-        )
-        if has_same_day:
-            clusters: list[list[tuple[datetime, float, dict[str, Any]]]] = []
-            for entry in raw_entries:
-                placed = False
-                for cl in clusters:
-                    mean_a = sum(c[1] for c in cl) / len(cl)
-                    if mean_a > 0 and abs(entry[1] - mean_a) / mean_a <= 0.15:
-                        cl.append(entry)
-                        placed = True
-                        break
-                if not placed:
-                    clusters.append([entry])
-            sub_groups = [c for c in clusters if len(c) >= 2]
+        if _is_everyday_card_merchant(norm_merchant, raw_entries):
+            continue
+        sub_groups = _cluster_entries(raw_entries)
 
         for entries in sub_groups:
             if len(entries) < 2:
@@ -127,7 +173,7 @@ def detect_smart_subscriptions(
                 continue
             # Use median interval to resist single delayed/duplicate bookings
             med_interval = median(intervals)
-            cadence_info = _detect_cadence(med_interval)
+            cadence_info = _detect_cadence(med_interval, dates)
             if cadence_info is None:
                 continue
             cadence, monthly_factor = cadence_info
