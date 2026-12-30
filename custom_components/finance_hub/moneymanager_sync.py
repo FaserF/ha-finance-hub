@@ -266,7 +266,7 @@ def apply_manual_tx_mutation(
     import secrets
 
     tx_map = history_store.data.setdefault("transactions", {})
-    req_id = str(msg.get("id") or "").strip()
+    req_id = str(msg.get("tx_id") or "").strip()
     existing = tx_map.get(req_id) if (req_id and isinstance(tx_map, dict)) else None
     category = str(msg.get("category") or "Other").strip() or "Other"
     note = str(msg.get("note") or "").strip()

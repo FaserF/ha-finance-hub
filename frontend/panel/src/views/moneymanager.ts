@@ -155,7 +155,7 @@ export function renderMoneyManagerView(ctx: PanelViewContext): TemplateResult {
                           ${tx.source === "manual" && tx.id
                             ? html`<button type="button" class="sm" title="Delete" @click=${(e: Event) => {
                                 e.stopPropagation();
-                                void ctx.callAction({ type: "finance_hub/delete_manual_transaction", id: tx.id }, lang === "de" ? "Gelöscht" : "Deleted");
+                                void ctx.callAction({ type: "finance_hub/delete_manual_transaction", tx_id: tx.id }, lang === "de" ? "Gelöscht" : "Deleted");
                               }}>🗑</button>`
                             : nothing}
                         </span>
@@ -213,7 +213,7 @@ export function renderMoneyManagerView(ctx: PanelViewContext): TemplateResult {
               @click=${() => {
                 void ctx.callAction({
                   type: "finance_hub/set_recurring_rule",
-                  id: `rec_${Date.now()}`,
+                  rule_id: `rec_${Date.now()}`,
                   name: ctx.recName,
                   tx_type: "expense",
                   amount: Number(ctx.recAmt),
@@ -234,7 +234,7 @@ export function renderMoneyManagerView(ctx: PanelViewContext): TemplateResult {
                   <strong class="privacy-val">${fmtEur(Number(r.amount || 0), 2, locale)}</strong>
                   <button type="button" class="sm" aria-label=${tr(lang, "delete_confirm")}
                     @click=${() => {
-                      if (r.id) void ctx.callAction({ type: "finance_hub/delete_recurring_rule", id: String(r.id) }, tr(lang, "delete_confirm"));
+                      if (r.id) void ctx.callAction({ type: "finance_hub/delete_recurring_rule", rule_id: String(r.id) }, tr(lang, "delete_confirm"));
                     }}>🗑</button>
                 </span>
               </div>

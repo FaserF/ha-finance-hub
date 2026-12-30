@@ -30,7 +30,7 @@ export function renderCashflowAreasView(ctx: PanelViewContext): TemplateResult {
             <div class="card">
               <div class="card-head">
                 <h3 class="card-title">${a.emoji || "📌"} ${a.name}</h3>
-                <button type="button" class="sm" @click=${() => void ctx.callAction({ type: "finance_hub/life_area_delete", id: a.id }, tr(lang, "cancel"))}>✕</button>
+                <button type="button" class="sm" @click=${() => void ctx.callAction({ type: "finance_hub/life_area_delete", area_id: a.id }, tr(lang, "cancel"))}>✕</button>
               </div>
               <div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:8px;">
                 <div class="kpi"><div class="k">${tr(lang, "areas_avg_mo")}</div><div class="v privacy-val">${fmtEur(a.monthly_avg ?? 0, 2, locale)}</div></div>

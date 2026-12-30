@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import secrets
 from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
@@ -49,7 +50,7 @@ def async_register_moneymanager_ws(hass: HomeAssistant, websocket_api: Any) -> N
             vol.Optional("note", default=""): str,
             vol.Optional("detail", default=""): str,
             vol.Optional("purpose", default=""): str,
-            vol.Optional("id", default=""): str,
+            vol.Optional("tx_id", default=""): str,
         }
     )
     @websocket_api.require_admin
@@ -74,7 +75,7 @@ def async_register_moneymanager_ws(hass: HomeAssistant, websocket_api: Any) -> N
     @websocket_api.websocket_command(
         {
             "type": "finance_hub/delete_manual_transaction",
-            vol.Required("id"): str,
+            vol.Required("tx_id"): str,
         }
     )
     @websocket_api.require_admin
@@ -89,7 +90,7 @@ def async_register_moneymanager_ws(hass: HomeAssistant, websocket_api: Any) -> N
             connection.send_error(msg["id"], "not_ready", "Finance Hub is not loaded")
             return
         await hub.history_store.async_load()
-        if not delete_manual_tx(hub.history_store, str(msg["id"])):
+        if not delete_manual_tx(hub.history_store, str(msg["tx_id"])):
             connection.send_error(
                 msg["id"], "not_manual", "Only manual transactions can be deleted"
             )
@@ -101,7 +102,7 @@ def async_register_moneymanager_ws(hass: HomeAssistant, websocket_api: Any) -> N
     @websocket_api.websocket_command(
         {
             "type": "finance_hub/set_recurring_rule",
-            vol.Required("id"): str,
+            vol.Optional("rule_id", default=""): str,
             vol.Required("name"): str,
             vol.Required("tx_type"): vol.In(["expense", "income", "transfer"]),
             vol.Required("amount"): vol.Coerce(float),
@@ -126,14 +127,15 @@ def async_register_moneymanager_ws(hass: HomeAssistant, websocket_api: Any) -> N
             connection.send_error(msg["id"], "not_ready", "Finance Hub is not loaded")
             return
         await hub.history_store.async_load()
+        rule_id = str(msg.get("rule_id") or "").strip() or f"rec_{secrets.token_hex(4)}"
         rules = [
             r
             for r in (hub.history_store.data.get("recurring_rules") or [])
-            if r.get("id") != msg["id"]
+            if r.get("id") != rule_id
         ]
         rules.append(
             {
-                "id": str(msg["id"]),
+                "id": rule_id,
                 "name": str(msg["name"]),
                 "tx_type": str(msg["tx_type"]),
                 "amount": round(abs(float(msg["amount"])), 2),
@@ -158,8 +160,9 @@ def async_register_moneymanager_ws(hass: HomeAssistant, websocket_api: Any) -> N
             return
         hub.history_store.data["recurring_rules"] = rules
         materialize_recurring_transactions(hub.history_store, dry_run=False)
+        await hub.history_store.async_save()
         await hub.async_recompute()
-        connection.send_result(msg["id"], {"ok": True, "dry_run": False})
+        connection.send_result(msg["id"], {"ok": True, "dry_run": False, "id": rule_id})
 
     @websocket_api.websocket_command(
         {
@@ -306,7 +309,7 @@ def async_register_moneymanager_ws(hass: HomeAssistant, websocket_api: Any) -> N
     @websocket_api.websocket_command(
         {
             "type": "finance_hub/delete_recurring_rule",
-            vol.Required("id"): str,
+            vol.Required("rule_id"): str,
         }
     )
     @websocket_api.require_admin
@@ -324,8 +327,9 @@ def async_register_moneymanager_ws(hass: HomeAssistant, websocket_api: Any) -> N
         hub.history_store.data["recurring_rules"] = [
             r
             for r in (hub.history_store.data.get("recurring_rules") or [])
-            if r.get("id") != msg["id"]
+            if r.get("id") != msg["rule_id"]
         ]
+        await hub.history_store.async_save()
         await hub.async_recompute()
         connection.send_result(msg["id"], {"ok": True})
 
@@ -354,15 +358,17 @@ def async_register_moneymanager_ws(hass: HomeAssistant, websocket_api: Any) -> N
         else:
             tags.pop(str(msg["identifier"]), None)
         hub.history_store.data["position_tags"] = tags
+        await hub.history_store.async_save()
         await hub.async_recompute()
         connection.send_result(msg["id"], {"ok": True})
 
     @websocket_api.websocket_command(
         {
             "type": "finance_hub/set_goal",
-            vol.Required("id"): str,
+            vol.Optional("goal_id", default=""): str,
             vol.Required("name"): str,
             vol.Required("target_amount"): vol.Coerce(float),
+            vol.Optional("current_amount", default=0.0): vol.Coerce(float),
             vol.Optional("target_date", default=""): str,
         }
     )
@@ -377,25 +383,28 @@ def async_register_moneymanager_ws(hass: HomeAssistant, websocket_api: Any) -> N
         if hub is None:
             connection.send_error(msg["id"], "not_ready", "Finance Hub is not loaded")
             return
+        goal_id = str(msg.get("goal_id") or "").strip() or f"goal_{secrets.token_hex(4)}"
         goals = [
             g
             for g in (hub.history_store.data.get("financial_goals") or [])
-            if g.get("id") != msg["id"]
+            if g.get("id") != goal_id
         ]
         goals.append(
             {
-                "id": str(msg["id"]),
+                "id": goal_id,
                 "name": str(msg["name"]),
                 "target_amount": round(float(msg["target_amount"]), 2),
+                "current_amount": round(float(msg.get("current_amount") or 0.0), 2),
                 "target_date": str(msg.get("target_date") or ""),
             }
         )
         hub.history_store.data["financial_goals"] = goals
+        await hub.history_store.async_save()
         await hub.async_recompute()
-        connection.send_result(msg["id"], {"ok": True})
+        connection.send_result(msg["id"], {"ok": True, "id": goal_id})
 
     @websocket_api.websocket_command(
-        {"type": "finance_hub/delete_goal", vol.Required("id"): str}
+        {"type": "finance_hub/delete_goal", vol.Required("goal_id"): str}
     )
     @websocket_api.require_admin
     @websocket_api.async_response
@@ -411,8 +420,9 @@ def async_register_moneymanager_ws(hass: HomeAssistant, websocket_api: Any) -> N
         hub.history_store.data["financial_goals"] = [
             g
             for g in (hub.history_store.data.get("financial_goals") or [])
-            if g.get("id") != msg["id"]
+            if g.get("id") != msg["goal_id"]
         ]
+        await hub.history_store.async_save()
         await hub.async_recompute()
         connection.send_result(msg["id"], {"ok": True})
 

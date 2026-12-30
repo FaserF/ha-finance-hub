@@ -468,7 +468,7 @@ export class FinTSCopilotPanel extends LitElement {
         txAmt: this._txAmt, txDate: this._txDate, txCat: this._txCat, txAcc: this._txAcc, txPaymentMethod: this._txPaymentMethod, txNote: this._txNote,
         onClose: () => (this._bookingModalOpen = false), onPatch: (patch) => Object.assign(this, patch), onNoteInput: (v) => scheduleCategorySuggest(this, v),
         onSave: async () => {
-          const ok = await this._callAction({ type: "finance_hub/add_manual_transaction", id: this._txEditId, tx_type: this._txType, amount: Number(this._txAmt), date: this._txDate, category: this._txCat, account: this._txAcc, payment_method: this._txPaymentMethod || this._txAcc, note: this._txNote }, tr(lang, "save_lbl"));
+          const ok = await this._callAction({ type: "finance_hub/add_manual_transaction", tx_id: this._txEditId, tx_type: this._txType, amount: Number(this._txAmt), date: this._txDate, category: this._txCat, account: this._txAcc, payment_method: this._txPaymentMethod || this._txAcc, note: this._txNote }, tr(lang, "save_lbl"));
           if (ok) this._bookingModalOpen = false;
         },
       })}

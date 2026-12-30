@@ -188,7 +188,7 @@ def test_manual_tx_guards_bank_entries_and_preserves_category() -> None:
 
     ret_id, meta_bank = apply_manual_tx_mutation(
         store,
-        {"id": "bank_1", "tx_type": "income", "amount": 999.0, "date": "2026-01-01", "category": "Dining", "note": "Lunch"},
+        {"tx_id": "bank_1", "tx_type": "income", "amount": 999.0, "date": "2026-01-01", "category": "Dining", "note": "Lunch"},
     )
     assert ret_id == "bank_1" and meta_bank is True
     bank = store.data["transactions"]["bank_1"]
@@ -246,3 +246,48 @@ def test_tr_web_headers_identify_home_assistant_chrome() -> None:
     assert info["model"] == "Linux x86_64"
     assert info["browser"] == "Chrome"
     assert info["os"] == "Linux"
+
+
+def test_ws_schemas_never_define_reserved_id_key() -> None:
+    """No WS command schema may define 'id' (reserved by Home Assistant RPC)."""
+    from custom_components.finance_hub.ws_contracts_hygiene import (
+        async_register_contracts_hygiene_ws,
+    )
+    from custom_components.finance_hub.ws_moneymanager import (
+        async_register_moneymanager_ws,
+    )
+
+    schemas: dict[str, dict[Any, Any]] = {}
+
+    class _FakeWS:
+        @staticmethod
+        def websocket_command(schema: dict[Any, Any]) -> Any:
+            def _dec(fn: Any) -> Any:
+                fn._schema = schema
+                return fn
+
+            return _dec
+
+        @staticmethod
+        def require_admin(fn: Any) -> Any:
+            return fn
+
+        @staticmethod
+        def async_response(fn: Any) -> Any:
+            return fn
+
+        @staticmethod
+        def async_register_command(hass: Any, fn: Any) -> None:
+            sc = getattr(fn, "_schema", {})
+            schemas[str(sc.get("type"))] = sc
+
+    fake_hass = MagicMock()
+    async_register_moneymanager_ws(fake_hass, _FakeWS())
+    async_register_contracts_hygiene_ws(fake_hass, _FakeWS())
+    assert len(schemas) >= 10
+    for cmd_type, sc in schemas.items():
+        keys = {
+            k.schema if hasattr(k, "schema") else k
+            for k in sc
+        }
+        assert "id" not in keys, f"{cmd_type} defines reserved WS key 'id'"

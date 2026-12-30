@@ -275,7 +275,7 @@ def async_register_contracts_hygiene_ws(hass: HomeAssistant, websocket_api: Any)
     @websocket_api.websocket_command(
         {
             "type": "finance_hub/life_area_upsert",
-            vol.Optional("id"): str,
+            vol.Optional("area_id"): str,
             vol.Required("name"): str,
             vol.Optional("emoji"): str,
             vol.Optional("categories"): list,
@@ -295,7 +295,7 @@ def async_register_contracts_hygiene_ws(hass: HomeAssistant, websocket_api: Any)
             return
         await hub.history_store.async_load()
         areas: list[dict[str, Any]] = list(hub.history_store.data.get("life_areas") or [])
-        area_id = str(msg.get("id") or f"area_{uuid.uuid4().hex[:8]}")
+        area_id = str(msg.get("area_id") or f"area_{uuid.uuid4().hex[:8]}")
         item = {
             "id": area_id,
             "name": str(msg["name"]).strip()[:60],
@@ -317,7 +317,7 @@ def async_register_contracts_hygiene_ws(hass: HomeAssistant, websocket_api: Any)
         connection.send_result(msg["id"], {"ok": True, "area": item})
 
     @websocket_api.websocket_command(
-        {"type": "finance_hub/life_area_delete", vol.Required("id"): str}
+        {"type": "finance_hub/life_area_delete", vol.Required("area_id"): str}
     )
     @websocket_api.require_admin
     @websocket_api.async_response
@@ -331,7 +331,7 @@ def async_register_contracts_hygiene_ws(hass: HomeAssistant, websocket_api: Any)
             connection.send_error(msg["id"], "not_ready", "Finance Hub is not loaded")
             return
         await hub.history_store.async_load()
-        areas = [a for a in (hub.history_store.data.get("life_areas") or []) if a.get("id") != msg["id"]]
+        areas = [a for a in (hub.history_store.data.get("life_areas") or []) if a.get("id") != msg["area_id"]]
         hub.history_store.data["life_areas"] = areas
         await hub.history_store.async_save()
         await hub.async_recompute()

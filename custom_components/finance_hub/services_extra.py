@@ -196,7 +196,10 @@ def register_extended_services(hass: HomeAssistant) -> None:
             stats["reset_removed"] = reset_removed
         if (stats.pop("needs_save", False) or reset_removed > 0) and not dry_run:
             await hub.history_store.async_save()
-            hub.async_update_listeners()
+            if hasattr(hub, "async_recompute"):
+                await hub.async_recompute()
+            else:
+                hub.async_update_listeners()
         return stats
 
     async def async_handle_generate_ai_insights(call: ServiceCall) -> dict[str, Any]:

@@ -7,6 +7,7 @@ import json
 import time
 from datetime import UTC, datetime
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from custom_components.finance_hub.const import (
@@ -42,33 +43,33 @@ class _FakeWS:
     ActiveConnection = object
 
     def __init__(self) -> None:
-        self.commands: dict[str, object] = {}
+        self.commands: dict[str, Any] = {}
 
-    def websocket_command(self, schema):
+    def websocket_command(self, schema: dict[Any, Any]) -> Any:
         cmd_type = schema["type"]
 
-        def _dec(fn):
+        def _dec(fn: Any) -> Any:
             fn._ws_type = cmd_type
             return fn
 
         return _dec
 
-    def require_admin(self, fn):
+    def require_admin(self, fn: Any) -> Any:
         return fn
 
-    def async_response(self, fn):
+    def async_response(self, fn: Any) -> Any:
         return fn
 
-    def async_register_command(self, hass, fn) -> None:
+    def async_register_command(self, hass: Any, fn: Any) -> None:
         self.commands[fn._ws_type] = fn
 
 
 class _FakeConn:
     def __init__(self) -> None:
-        self.results: list[tuple[int, object]] = []
+        self.results: list[tuple[int, Any]] = []
         self.errors: list[tuple[int, str, str]] = []
 
-    def send_result(self, msg_id: int, payload: object = None) -> None:
+    def send_result(self, msg_id: int, payload: Any = None) -> None:
         self.results.append((msg_id, payload))
 
     def send_error(self, msg_id: int, code: str, message: str) -> None:
@@ -82,7 +83,10 @@ def _make_jwt(exp: int) -> str:
     return f"h.{payload}.s"
 
 
-def _make_hub(txs: list[dict] | None = None, monthly: list[dict] | None = None):
+def _make_hub(
+    txs: list[dict[str, Any]] | None = None,
+    monthly: list[dict[str, Any]] | None = None,
+) -> Any:
     tx_list = txs if txs is not None else []
     store = MagicMock()
     store.async_load = AsyncMock()
@@ -135,8 +139,14 @@ def test_jwt_ttl_and_downsample() -> None:
     assert len(ds) == 50 and ds[0]["i"] == 0 and ds[-1]["i"] == 999
 
 
-def test_build_copilot_snapshot_all_providers(mock_hass) -> None:
-    def _entry(eid, title, ctype, disabled=None, extra=None):
+def test_build_copilot_snapshot_all_providers(mock_hass: Any) -> None:
+    def _entry(
+        eid: str,
+        title: str,
+        ctype: str,
+        disabled: str | None = None,
+        extra: dict[str, Any] | None = None,
+    ) -> Any:
         e = MagicMock()
         e.entry_id = eid
         e.title = title
@@ -226,7 +236,7 @@ def test_build_copilot_snapshot_all_providers(mock_hass) -> None:
 # --- ws_moneymanager ---
 
 
-async def test_ws_moneymanager_commands(mock_hass) -> None:
+async def test_ws_moneymanager_commands(mock_hass: Any) -> None:
     ws = _FakeWS()
     async_register_moneymanager_ws(mock_hass, ws)
     conn = _FakeConn()
@@ -275,13 +285,14 @@ async def test_ws_moneymanager_commands(mock_hass) -> None:
         },
     )
     await ws.commands["finance_hub/delete_manual_transaction"](
-        mock_hass, conn, {"id": "t1"}
+        mock_hass, conn, {"id": 3, "tx_id": "t1"}
     )
     await ws.commands["finance_hub/set_recurring_rule"](
         mock_hass,
         conn,
         {
             "id": 4,
+            "rule_id": "r1",
             "name": "Gym",
             "tx_type": "expense",
             "amount": 30,
@@ -295,6 +306,7 @@ async def test_ws_moneymanager_commands(mock_hass) -> None:
         conn,
         {
             "id": 5,
+            "rule_id": "r1",
             "name": "Gym",
             "tx_type": "expense",
             "amount": 30,
@@ -302,7 +314,9 @@ async def test_ws_moneymanager_commands(mock_hass) -> None:
             "start_date": "2026-01-01",
         },
     )
-    await ws.commands["finance_hub/delete_recurring_rule"](mock_hass, conn, {"id": 6})
+    await ws.commands["finance_hub/delete_recurring_rule"](
+        mock_hass, conn, {"id": 6, "rule_id": "r1"}
+    )
     await ws.commands["finance_hub/set_position_tag"](
         mock_hass, conn, {"id": 7, "identifier": "IE1", "tag": "Core"}
     )
@@ -310,9 +324,11 @@ async def test_ws_moneymanager_commands(mock_hass) -> None:
         mock_hass, conn, {"id": 8, "identifier": "IE1", "tag": ""}
     )
     await ws.commands["finance_hub/set_goal"](
-        mock_hass, conn, {"id": 9, "name": "Car", "target_amount": 10000}
+        mock_hass, conn, {"id": 9, "goal_id": "g1", "name": "Car", "target_amount": 10000}
     )
-    await ws.commands["finance_hub/delete_goal"](mock_hass, conn, {"id": 10})
+    await ws.commands["finance_hub/delete_goal"](
+        mock_hass, conn, {"id": 10, "goal_id": "g1"}
+    )
     await ws.commands["finance_hub/mark_tx_reviewed"](
         mock_hass, conn, {"id": 11, "tx_ids": ["a"], "mark_all": True}
     )
