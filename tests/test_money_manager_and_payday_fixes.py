@@ -291,3 +291,40 @@ def test_ws_schemas_never_define_reserved_id_key() -> None:
             for k in sc
         }
         assert "id" not in keys, f"{cmd_type} defines reserved WS key 'id'"
+
+
+def test_fints_empty_initial_sync_does_not_seal_delta() -> None:
+    """Empty initial FinTS fetch must keep initial_full_sync_done False so backfill retries."""
+    import asyncio
+    from unittest.mock import AsyncMock
+
+    from custom_components.finance_hub.coordinator import FinTSDataUpdateCoordinator
+
+    async def _run() -> None:
+        coord = object.__new__(FinTSDataUpdateCoordinator)
+        coord.hass = MagicMock()
+        coord.entry = MagicMock(entry_id="fints_e2", title="ING", options={}, data={})
+        coord.connection_type = "fints"
+        coord._delta_meta = {}
+        coord._delta_store = MagicMock()
+        coord._delta_store.async_save = AsyncMock()
+        coord._psd2_store = None
+        coord._force_full_sync = False
+        coord._configured_tx_days = 90
+        coord._clear_auth_repair_issue = MagicMock()  # type: ignore[method-assign]
+        coord.client = MagicMock()
+        coord.client.fetch_transactions = True
+        coord.client.async_fetch_all_data = AsyncMock(
+            return_value={
+                "accounts": {
+                    "DE00000000000000000001": {"balance": 100.0, "transactions": []}
+                },
+                "tan_required": False,
+            }
+        )
+
+        await coord._async_update_data()
+        assert coord._delta_meta["initial_full_sync_done"] is False
+        assert coord._delta_meta["last_tx_date"] == ""
+
+    asyncio.run(_run())

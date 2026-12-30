@@ -323,8 +323,8 @@ class FinTSDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     }
                 else:
                     new_delta_meta = {
-                        "initial_full_sync_done": True,
-                        "last_tx_date": (now - timedelta(days=7)).strftime("%Y-%m-%d"),
+                        "initial_full_sync_done": False,
+                        "last_tx_date": "",
                     }
                 delta_changed = new_delta_meta != self._delta_meta
                 self._delta_meta = new_delta_meta

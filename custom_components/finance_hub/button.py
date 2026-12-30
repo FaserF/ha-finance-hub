@@ -10,6 +10,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import (
     CONF_CONNECTION_TYPE,
+    CONNECTION_TYPE_FINTS,
     CONNECTION_TYPE_HUB,
     CONNECTION_TYPE_TR_NATIVE,
     DOMAIN,
@@ -76,4 +77,6 @@ class FinTSSyncButton(CoordinatorEntity[FinTSDataUpdateCoordinator], ButtonEntit
 
     async def async_press(self) -> None:
         """Handle button press to refresh data."""
+        if self.coordinator.connection_type == CONNECTION_TYPE_FINTS:
+            self.coordinator._force_full_sync = True
         await self.coordinator.async_request_refresh()
