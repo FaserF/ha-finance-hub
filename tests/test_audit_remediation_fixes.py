@@ -247,6 +247,26 @@ def test_paperless_reconcile_prunes_non_tx_pending_rows() -> None:
     assert stats["stale_removed"] == 1
 
 
+def test_paperless_normalize_next_url_preserves_scheme_and_host() -> None:
+    """Upgrades http->https pagination URLs on matching host and blocks cross-host URLs."""
+    from custom_components.finance_hub.paperless_reconcile import _normalize_next_url
+
+    base = "https://paperless.example.invalid"
+    assert (
+        _normalize_next_url(
+            base,
+            "http://paperless.example.invalid/api/documents/?page=2&page_size=100",
+        )
+        == "https://paperless.example.invalid/api/documents/?page=2&page_size=100"
+    )
+    assert (
+        _normalize_next_url(base, "/api/documents/?page=3")
+        == "https://paperless.example.invalid/api/documents/?page=3"
+    )
+    assert _normalize_next_url(base, "https://other.example.invalid/api/documents/") is None
+    assert _normalize_next_url(base, None) is None
+
+
 def test_history_store_live_snapshot_reconciles_depot_to_asset_classes() -> None:
     """record_daily_snapshot must reconcile inconsistent live total_depot to asset-class sum."""
     hass = MagicMock()

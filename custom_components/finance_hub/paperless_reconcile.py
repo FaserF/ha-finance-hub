@@ -6,6 +6,7 @@ import logging
 import re
 from datetime import date, timedelta
 from typing import Any
+from urllib.parse import urlsplit, urlunsplit
 
 import aiohttp
 
@@ -370,6 +371,35 @@ def resolve_document_lookups(
     return out
 
 
+def _normalize_next_url(base: str, next_url: str | None) -> str | None:
+    """Keep Paperless pagination on the configured scheme/host to preserve Authorization."""
+    if not next_url:
+        return None
+    base_parts = urlsplit(base)
+    next_parts = urlsplit(next_url)
+    if not next_parts.netloc:
+        return urlunsplit(
+            (
+                base_parts.scheme,
+                base_parts.netloc,
+                next_parts.path,
+                next_parts.query,
+                "",
+            )
+        )
+    if (next_parts.hostname or "").lower() != (base_parts.hostname or "").lower():
+        return None
+    return urlunsplit(
+        (
+            base_parts.scheme,
+            base_parts.netloc,
+            next_parts.path,
+            next_parts.query,
+            "",
+        )
+    )
+
+
 async def async_fetch_paperless_documents(
     base_url: str,
     api_token: str,
@@ -397,6 +427,6 @@ async def async_fetch_paperless_documents(
                 resp.raise_for_status()
                 data = await resp.json()
             docs.extend(data.get("results", []))
-            url = data.get("next")
+            url = _normalize_next_url(base, data.get("next"))
             pages += 1
     return docs
