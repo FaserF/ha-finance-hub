@@ -11,7 +11,9 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from .const import CONF_CONNECTION_TYPE, DOMAIN
 from .hub_coordinator import HUB_COORDINATOR_KEY
 from .moneymanager_sync import (
+    apply_manual_tx_mutation,
     async_fetch_all_moneymanager_history,
+    delete_manual_tx,
     export_moneymanager_tsv,
     import_moneymanager_to_history_store,
     materialize_recurring_transactions,
@@ -62,36 +64,12 @@ def async_register_moneymanager_ws(hass: HomeAssistant, websocket_api: Any) -> N
             connection.send_error(msg["id"], "not_ready", "Finance Hub is not loaded")
             return
         await hub.history_store.async_load()
-        raw_amt = abs(float(msg["amount"]))
-        signed_amt = raw_amt if msg["tx_type"] == "income" else -raw_amt
-        tx_id = str(msg.get("id") or "").strip() or (
-            f"man_{msg['date'][:10]}_{int(raw_amt * 100)}_{len(hub.history_store.get_all_transactions())}"
-        )
-        account = str(msg.get("account") or "Bargeld").strip() or "Bargeld"
-        payment_method = str(msg.get("payment_method") or account).strip() or account
-        note = str(msg.get("note") or "").strip()
-        detail = str(msg.get("detail") or "").strip()
-        purpose = str(
-            msg.get("purpose")
-            or (f"{note} ({detail})".strip(" ()") if detail else note)
-        )
-        tx = {
-            "id": tx_id,
-            "date": str(msg["date"])[:10],
-            "amount": round(signed_amt, 2),
-            "applicant_name": note or str(msg.get("category") or "Manual"),
-            "purpose": purpose,
-            "account_id": f"manual:{account}",
-            "payment_method": payment_method,
-            "note": note,
-            "detail": detail,
-            "source": "manual",
-            "mm_category": str(msg.get("category") or "Other"),
-            "is_internal": msg["tx_type"] == "transfer",
-        }
-        hub.history_store.upsert_transactions(tx["account_id"], [tx], source="manual")
+        tx_id, metadata_only = apply_manual_tx_mutation(hub.history_store, msg)
+        await hub.history_store.async_save()
         await hub.async_recompute()
-        connection.send_result(msg["id"], {"ok": True, "id": tx_id})
+        connection.send_result(
+            msg["id"], {"ok": True, "id": tx_id, "metadata_only": metadata_only}
+        )
 
     @websocket_api.websocket_command(
         {
@@ -111,9 +89,12 @@ def async_register_moneymanager_ws(hass: HomeAssistant, websocket_api: Any) -> N
             connection.send_error(msg["id"], "not_ready", "Finance Hub is not loaded")
             return
         await hub.history_store.async_load()
-        txs = hub.history_store.data.get("transactions")
-        if isinstance(txs, dict):
-            txs.pop(str(msg["id"]), None)
+        if not delete_manual_tx(hub.history_store, str(msg["id"])):
+            connection.send_error(
+                msg["id"], "not_manual", "Only manual transactions can be deleted"
+            )
+            return
+        await hub.history_store.async_save()
         await hub.async_recompute()
         connection.send_result(msg["id"], {"ok": True})
 

@@ -9,6 +9,7 @@ from .analytics import (
     categorize_transaction,
     compute_auto_budgets,
     compute_cashflow_analytics,
+    enrich_transactions,
 )
 from .contracts_lifecycle import enrich_contracts_lifecycle
 from .life_areas_tax import compute_life_areas, compute_tax_summary
@@ -130,6 +131,16 @@ def compute_hub_analytics_and_hygiene(
 
     life_areas = compute_life_areas(active_txs, contracts, list(store_data.get("life_areas") or []), months=6, today=ref)
     tax_summary = compute_tax_summary(active_txs, contracts, dict(store_data.get("tax_overrides") or {}), today=ref)
+    enriched_txs = enrich_transactions(
+        active_txs,
+        own_ibans=own_ibans,
+        own_names=own_names,
+        custom_rules=custom_rules,
+    )
+    for tx in enriched_txs:
+        if str(tx.get("id") or "") in paired_ids:
+            tx["is_internal"] = True
+            tx["category"] = "Internal"
 
     return {
         "analytics": analytics,
@@ -140,7 +151,8 @@ def compute_hub_analytics_and_hygiene(
         "life_areas": life_areas,
         "tax_summary": tax_summary,
         "auto_transfer_pairs": pairing["auto_pairs"],
-        "paired_transfer_ids": paired_ids,
+        "paired_transfer_ids": sorted(paired_ids),
+        "enriched_txs": enriched_txs,
         "hidden_accounts": sorted(hidden_accounts),
         "reimbursements": reimbursements,
     }

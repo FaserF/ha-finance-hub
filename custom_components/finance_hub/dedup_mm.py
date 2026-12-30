@@ -30,6 +30,12 @@ _DROP_UNMATCHED_MARKERS = (
     "trade republic",
 )
 _SALARY_KEYWORDS = ("gehalt", "lohn", "salary", "entgelt", "bezüge")
+_SECURITIES_MARKERS = (
+    "wp.abrechnung",
+    "wertpapierabrechnung",
+    "verkauf isin",
+    "kauf isin",
+)
 _CARD_MARKERS = ("kreditkarte", "credit", "visa", "mastercard")
 _CARD_BANK_MARKERS = ("card", "revolut", "visa", "mastercard")
 
@@ -215,6 +221,7 @@ def find_mm_primary_match(
     mm_pay = f"{tx.get('account_id', '')} {tx.get('payment_method', '')}".lower()
     is_mm_card = any(m in mm_pay for m in _CARD_MARKERS)
     mm_txt_low = f"{mm_name} {mm_note}".lower()
+    mm_has_sec = any(m in mm_txt_low for m in _SECURITIES_MARKERS)
     mm_is_salary = amt > 500 and any(kw in mm_txt_low for kw in _SALARY_KEYWORDS)
 
     window_cands: list[tuple[int, float, str, dict[str, Any]]] = []
@@ -225,11 +232,29 @@ def find_mm_primary_match(
     if is_mm_paypal and len(window_cands) > 1:
         window_cands.sort(key=lambda item: item[0])
 
+    # Prefer explicit salary bookings before generic inflows when matching salary MM rows
+    if mm_is_salary:
+        for _, c_amt, c_txt, cand in window_cands:
+            if not mm_has_sec and any(m in c_txt for m in _SECURITIES_MARKERS):
+                continue
+            c_dt = str(cand.get("date") or "")[:10]
+            dd = _kaufumsatz_diff(c_dt, c_txt, date_str, date_diff_fn)
+            if (
+                c_amt > 500
+                and dd <= 4
+                and abs(c_amt - amt) <= abs(amt) * 0.03
+                and any(kw in c_txt for kw in _SALARY_KEYWORDS)
+            ):
+                return cand
+
     for _, c_amt, c_txt, cand in window_cands:
+        is_sec_cand = not mm_has_sec and any(m in c_txt for m in _SECURITIES_MARKERS)
         c_dt = str(cand.get("date") or "")[:10]
         dd = _kaufumsatz_diff(c_dt, c_txt, date_str, date_diff_fn)
         if abs(c_amt - amt) <= 0.01 and dd <= 4:
             return cand
+        if is_sec_cand:
+            continue
         if abs(c_amt - amt) <= 0.50 and dd <= 4 and mm_tokens:
             if any(tok in c_txt for tok in mm_tokens):
                 return cand
@@ -245,7 +270,7 @@ def find_mm_primary_match(
                 dd <= 2 and any(m in c_txt for m in _CARD_BANK_MARKERS)
             ):
                 return cand
-        # Fuzzy salary match (+-3%, +-4d)
+        # Fuzzy salary match (+-3%, +-4d) — never match securities settlements
         if (
             amt > 500
             and c_amt > 500

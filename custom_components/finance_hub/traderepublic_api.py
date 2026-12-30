@@ -240,7 +240,7 @@ class TradeRepublicAPIClient:
             self._msg_id += 1
 
             # Sub to timeline
-            await self._send(f"sub {self._msg_id} " + json.dumps({"type": "timeline"}))
+            await self._send(f"sub {self._msg_id} " + json.dumps({"type": "timelineTransactions"}))
             sub_timeline_id = self._msg_id
             self._msg_id += 1
 

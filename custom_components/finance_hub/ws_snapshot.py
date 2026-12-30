@@ -232,17 +232,47 @@ def build_copilot_snapshot(hass: HomeAssistant, hub: Any) -> dict[str, Any]:
             )
 
     snapshots = _downsample_snapshots(hub.history_store.get_recent_snapshots(3650), 400)
-    all_raw_txs = data.get("transactions") or hub.history_store.get_all_transactions()
+    raw_unsorted = list(
+        data.get("transactions") or hub.history_store.get_all_transactions()
+    )
+    all_raw_txs = sorted(
+        raw_unsorted,
+        key=lambda t: (str(t.get("date") or "")[:10], str(t.get("id") or "")),
+        reverse=True,
+    )
     own_ibans = set(data.get("own_ibans") or [])
     own_names = set(data.get("own_names") or [])
     custom_rules = list(hub.history_store.data.get("category_rules") or [])
+    paired_ids = {str(x) for x in (data.get("paired_transfer_ids") or [])}
+    exclusions = list(hub.history_store.data.get("exclusions") or [])
+    excluded_tx_ids = {
+        str(e.get("item_id"))
+        for e in exclusions
+        if e.get("item_type") == "tx" and e.get("status") == "excluded"
+    }
+    excluded_accounts = {
+        str(e.get("item_id"))
+        for e in exclusions
+        if e.get("item_type") == "account" and e.get("status") == "excluded"
+    } | {str(a) for a in (hub.history_store.data.get("hidden_accounts") or []) if str(a)}
+    reimbursements = dict(hub.history_store.data.get("reimbursements") or {})
+
+    # Keep newest 1500 transactions plus all manual bookings for Haushaltsbuch history
+    tx_slice = all_raw_txs[:1500]
+    slice_ids = {str(t.get("id") or "") for t in tx_slice}
+    for t in all_raw_txs[1500:]:
+        if str(t.get("source") or "") == "manual" and str(t.get("id") or "") not in slice_ids:
+            tx_slice.append(t)
     txs = enrich_transactions(
-        all_raw_txs[:250],
+        tx_slice,
         own_ibans=own_ibans,
         own_names=own_names,
         custom_rules=custom_rules,
     )
     for tx in txs:
+        if str(tx.get("id") or "") in paired_ids:
+            tx["is_internal"] = True
+            tx["category"] = "Internal"
         if logo := build_logo_url(
             str(
                 tx.get("display_name")
@@ -257,6 +287,10 @@ def build_copilot_snapshot(hass: HomeAssistant, hub: Any) -> dict[str, Any]:
         len(all_raw_txs),
         str(all_raw_txs[0].get("id") or "") if all_raw_txs else "",
         len(custom_rules),
+        len(paired_ids),
+        len(excluded_tx_ids),
+        len(excluded_accounts),
+        len(reimbursements),
         now_utc.strftime("%Y-%m-%d"),
     )
     cached_cf = getattr(hub, "_snapshot_cf_cache", None)
@@ -288,12 +322,22 @@ def build_copilot_snapshot(hass: HomeAssistant, hub: Any) -> dict[str, Any]:
             inc = 0.0
             exp = 0.0
             for t in enriched_all:
-                if t.get("is_internal"):
+                tid = str(t.get("id") or "")
+                aid = str(t.get("account_id") or "")
+                if (
+                    t.get("is_internal")
+                    or tid in paired_ids
+                    or tid in excluded_tx_ids
+                    or aid in excluded_accounts
+                    or str(t.get("source") or "").lower() == "paperless_pending"
+                ):
                     continue
                 if cutoff and str(t.get("date") or "") < cutoff:
                     continue
                 amt = float(t.get("amount") or 0.0)
-                if amt > 0:
+                if tid in reimbursements and amt > 0:
+                    exp = max(0.0, exp - amt)
+                elif amt > 0:
                     inc += amt
                 elif amt < 0:
                     exp += abs(amt)

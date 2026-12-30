@@ -21,6 +21,12 @@ _SALARY_KEYWORDS = (
     "payroll",
 )
 _SAVINGS_CATEGORIES = frozenset({"Investments", "Savings", "Sparen"})
+_SECURITIES_MARKERS = (
+    "wp.abrechnung",
+    "wertpapierabrechnung",
+    "verkauf isin",
+    "kauf isin",
+)
 
 
 def _add_months(d: date, months: int) -> date:
@@ -183,13 +189,17 @@ def _parse_iso_date(val: Any) -> date | None:
 
 
 def _is_salary_tx(tx: dict[str, Any]) -> bool:
+    if str(tx.get("source") or "").lower() == "paperless_pending":
+        return False
     amt = float(tx.get("amount") or 0.0)
     if amt < 250.0 or bool(tx.get("is_internal")):
+        return False
+    hay = f"{tx.get('applicant_name', '')} {tx.get('purpose', '')}".lower()
+    if any(m in hay for m in _SECURITIES_MARKERS):
         return False
     cat = str(tx.get("category") or "").lower()
     if cat in ("salary", "gehalt", "lohn / gehalt"):
         return True
-    hay = f"{tx.get('applicant_name', '')} {tx.get('purpose', '')}".lower()
     return any(kw in hay for kw in _SALARY_KEYWORDS)
 
 
@@ -267,11 +277,16 @@ def compute_payday_cycle_forecast(
         tx_id = str(tx.get("id") or "")
         if tx_id in ex_tx or bool(tx.get("is_internal")):
             continue
+        if str(tx.get("source") or "").lower() == "paperless_pending":
+            continue
         dt = _parse_iso_date(tx.get("date"))
         if dt is None or dt > ref:
             continue
         amt = float(tx.get("amount") or 0.0)
         cat = str(tx.get("category") or "")
+        hay = f"{tx.get('applicant_name', '')} {tx.get('purpose', '')}".lower()
+        if any(m in hay for m in _SECURITIES_MARKERS):
+            continue
         mkey = normalize_merchant_key(tx)
         is_reimb = tx_id in reimb
         is_contract = mkey in active_sub_keys

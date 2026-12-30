@@ -173,6 +173,35 @@ def _sync_to_mariadb(
                     tx_rows[i : i + 1000],
                 )
 
+            for managed_src in ("manual", "paperless_pending"):
+                keep_ids = {
+                    str(tx.get("id") or "")[:64]
+                    for tx in transactions
+                    if tx.get("id")
+                    and tx.get("date")
+                    and str(tx.get("source") or "") == managed_src
+                }
+                if not keep_ids:
+                    cur.execute(
+                        "DELETE FROM fints_transactions WHERE source = %s",
+                        (managed_src,),
+                    )
+                else:
+                    cur.execute(
+                        "SELECT tx_id FROM fints_transactions WHERE source = %s",
+                        (managed_src,),
+                    )
+                    stale_ids = [
+                        str(r[0]) for r in cur.fetchall() if str(r[0]) not in keep_ids
+                    ]
+                    for i in range(0, len(stale_ids), 500):
+                        chunk = stale_ids[i : i + 500]
+                        placeholders = ",".join(["%s"] * len(chunk))
+                        cur.execute(
+                            f"DELETE FROM fints_transactions WHERE source = %s AND tx_id IN ({placeholders})",
+                            (managed_src, *chunk),
+                        )
+
             if retention_days > 0:
                 cur.execute(
                     "DELETE FROM fints_transactions WHERE tx_date < DATE_SUB(CURDATE(), INTERVAL %s DAY)",

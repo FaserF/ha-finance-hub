@@ -144,6 +144,11 @@ def categorize_transaction(
     custom_rules: list[dict[str, str]] | None = None,
 ) -> str:
     """Assign a category to a transaction using custom rules first, then defaults."""
+    if str(tx.get("source") or "").strip().lower() == "manual":
+        explicit_cat = str(tx.get("mm_category") or tx.get("category") or "").strip()
+        if explicit_cat:
+            return _MM_CATEGORY_MAP.get(explicit_cat.lower(), explicit_cat)
+
     haystack = f"{tx.get('applicant_name', '')} {tx.get('purpose', '')}".lower().strip()
 
     for rule in custom_rules or []:

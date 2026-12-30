@@ -256,3 +256,76 @@ def export_moneymanager_tsv(transactions: list[dict[str, Any]]) -> str:
             ]
         )
     return buf.getvalue()
+
+
+def apply_manual_tx_mutation(
+    history_store: Any,
+    msg: dict[str, Any],
+) -> tuple[str, bool]:
+    """Create/update a manual booking or update metadata only on an existing bank tx."""
+    import secrets
+
+    tx_map = history_store.data.setdefault("transactions", {})
+    req_id = str(msg.get("id") or "").strip()
+    existing = tx_map.get(req_id) if (req_id and isinstance(tx_map, dict)) else None
+    category = str(msg.get("category") or "Other").strip() or "Other"
+    note = str(msg.get("note") or "").strip()
+    detail = str(msg.get("detail") or "").strip()
+    account = str(msg.get("account") or "Bargeld").strip() or "Bargeld"
+    payment_method = str(msg.get("payment_method") or account).strip() or account
+    purpose = str(
+        msg.get("purpose") or (f"{note} ({detail})".strip(" ()") if detail else note)
+    )
+
+    # Never overwrite core bank/PSD2 transaction fields when editing metadata in Haushaltsbuch
+    if isinstance(existing, dict) and str(existing.get("source") or "") != "manual":
+        updated = dict(existing)
+        updated["mm_category"] = category
+        updated["category"] = category
+        if note:
+            updated["display_name"] = note
+            updated["mm_note"] = purpose or note
+        if detail:
+            updated["detail"] = detail
+        if msg.get("payment_method"):
+            updated["payment_method"] = payment_method
+        if msg.get("tx_type") == "transfer":
+            updated["is_internal"] = True
+        tx_map[req_id] = updated
+        return req_id, True
+
+    date_str = str(msg["date"])[:10]
+    raw_amt = abs(float(msg["amount"]))
+    signed_amt = raw_amt if msg["tx_type"] == "income" else -raw_amt
+    tx_id = req_id or (
+        f"man_{date_str}_{int(round(raw_amt * 100))}_{secrets.token_hex(4)}"
+    )
+    tx = {
+        "id": tx_id,
+        "date": date_str,
+        "amount": round(signed_amt, 2),
+        "applicant_name": note or category,
+        "purpose": purpose,
+        "account_id": f"manual:{account}",
+        "payment_method": payment_method,
+        "note": note,
+        "detail": detail,
+        "source": "manual",
+        "category": category,
+        "mm_category": category,
+        "is_internal": msg["tx_type"] == "transfer",
+    }
+    history_store.upsert_transactions(tx["account_id"], [tx], source="manual")
+    return tx_id, False
+
+
+def delete_manual_tx(history_store: Any, tx_id: str) -> bool:
+    """Delete a transaction only if it is a manual entry; return True if removed."""
+    txs = history_store.data.get("transactions")
+    if not isinstance(txs, dict):
+        return False
+    existing = txs.get(str(tx_id))
+    if not isinstance(existing, dict) or str(existing.get("source") or "") != "manual":
+        return False
+    txs.pop(str(tx_id), None)
+    return True

@@ -449,7 +449,7 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             portfolio=portfolio,
             analytics=analytics,
             xray=xray_payload,
-            transactions=all_txs,
+            transactions=hygiene["enriched_txs"],
             manual_accounts=self.history_store.data.get("manual_accounts", {}),
             goals=list(self.history_store.data.get("financial_goals") or []),
             snapshots=snapshots_365d,
@@ -487,10 +487,9 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "contract_merge_candidates": hygiene["contract_merge_candidates"],
             "insurances_summary": hygiene["insurances_summary"],
             "unclear_queue": hygiene["unclear_queue"],
-            "life_areas": hygiene["life_areas"],
-            "tax_summary": hygiene["tax_summary"],
-            "hidden_accounts": hygiene["hidden_accounts"],
-            "reimbursements": hygiene["reimbursements"],
+            "life_areas": hygiene["life_areas"], "tax_summary": hygiene["tax_summary"],
+            "hidden_accounts": hygiene["hidden_accounts"], "reimbursements": hygiene["reimbursements"],
+            "paired_transfer_ids": hygiene["paired_transfer_ids"],
         }
         if not hasattr(self, "_sent_cancel_alerts"):
             self._sent_cancel_alerts: set[tuple[str, str]] = set()

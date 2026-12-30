@@ -21,7 +21,7 @@ _LOGGER = logging.getLogger(__name__)
 TR_AUTH_LOGIN_URL = "https://api.traderepublic.com/api/v2/auth/web/login"
 TR_USER_AGENT = (
     os.environ.get("TR_USER_AGENT")
-    or "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36"
+    or "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36"
 )
 _TR_USER_AGENT = TR_USER_AGENT
 _TR_APP_VERSION = os.environ.get("TR_APP_VERSION") or "2.2631.13"
@@ -53,12 +53,17 @@ def _build_tr_web_headers(device_id: str | None = None) -> dict[str, str]:
     else:
         seed = "|".join([socket.gethostname(), platform.machine(), platform.system()])
         stable_id = hashlib.sha512(seed.encode()).hexdigest()
+    import re
+
+    m_ver = re.search(r"Chrome/(\d+(?:\.\d+)*)", TR_USER_AGENT)
+    chrome_ver = m_ver.group(1) if m_ver else "136.0.0.0"
+    major_ver = chrome_ver.split(".")[0]
     offset = datetime.now().astimezone().utcoffset()
     device = {
         "stableDeviceId": stable_id,
         "browser": "Chrome",
-        "browserVersion": "146.0.0.0",
-        "model": "Linux x86_64",
+        "browserVersion": chrome_ver,
+        "model": os.environ.get("TR_DEVICE_MODEL") or "Linux x86_64",
         "os": "Linux",
         "osVersion": "6.12.0",
         "timezone": "Europe/Berlin",
@@ -72,6 +77,9 @@ def _build_tr_web_headers(device_id: str | None = None) -> dict[str, str]:
         "X-TR-Device-Info": base64.b64encode(json.dumps(device).encode()).decode(),
         "X-TR-App-Version": _TR_APP_VERSION,
         "X-Tr-Platform": _TR_PLATFORM,
+        "Sec-CH-UA": f'"Chromium";v="{major_ver}", "Google Chrome";v="{major_ver}", "Not.A/Brand";v="99"',
+        "Sec-CH-UA-Mobile": "?0",
+        "Sec-CH-UA-Platform": '"Linux"',
         "Accept-Language": "de-DE",
     }
 

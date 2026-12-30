@@ -245,6 +245,35 @@ def _sync_local_history_sync(
                 tx_rows,
             )
 
+        for managed_src in ("manual", "paperless_pending"):
+            keep_ids = {
+                str(tx.get("id") or "")[:64]
+                for tx in transactions
+                if tx.get("id")
+                and tx.get("date")
+                and str(tx.get("source") or "") == managed_src
+            }
+            if not keep_ids:
+                conn.execute(
+                    "DELETE FROM fints_transactions WHERE source = ?",
+                    (managed_src,),
+                )
+            else:
+                existing_rows = conn.execute(
+                    "SELECT tx_id FROM fints_transactions WHERE source = ?",
+                    (managed_src,),
+                ).fetchall()
+                stale_ids = [
+                    str(r[0]) for r in existing_rows if str(r[0]) not in keep_ids
+                ]
+                for i in range(0, len(stale_ids), 500):
+                    chunk = stale_ids[i : i + 500]
+                    placeholders = ",".join(["?"] * len(chunk))
+                    conn.execute(
+                        f"DELETE FROM fints_transactions WHERE source = ? AND tx_id IN ({placeholders})",
+                        (managed_src, *chunk),
+                    )
+
         if retention_days > 0:
             cutoff = (datetime.now(UTC) - timedelta(days=int(retention_days))).strftime(
                 "%Y-%m-%d"
