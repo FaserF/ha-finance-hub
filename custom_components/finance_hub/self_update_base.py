@@ -101,6 +101,7 @@ except ImportError:  # pragma: no cover - minimal non-HA test envs
 
     class UpdateEntity:  # type: ignore[no-redef]
         _attr_has_entity_name = True
+        _attr_should_poll = False
         _attr_in_progress: bool | int = False
         _attr_installed_version: str | None = None
         _attr_latest_version: str | None = None
@@ -168,6 +169,7 @@ class FaserFIntegrationSelfUpdateEntity(UpdateEntity):
     """Native Home Assistant UpdateEntity that self-updates a custom integration."""
 
     _attr_has_entity_name = True
+    _attr_should_poll = False
     _attr_supported_features = (
         UpdateEntityFeature.INSTALL
         | UpdateEntityFeature.PROGRESS

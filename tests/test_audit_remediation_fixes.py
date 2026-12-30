@@ -71,7 +71,9 @@ def test_tr_native_sensor_masks_phone_in_device_info() -> None:
     sensor = TradeRepublicNativeSensor(
         coord, entry, "2.2.8", ("net_value", "Total Account Value", "mdi:cash", "EUR", None)
     )
-    name = sensor.device_info["name"]
+    info = sensor.device_info
+    assert info is not None
+    name = str(info.get("name") or "")
     assert "+491701234567" not in name
     assert "•••4567" in name
 
@@ -99,10 +101,14 @@ def test_fints_delta_cursor_not_poisoned_when_fetch_disabled() -> None:
         coord._delta_store.async_load = AsyncMock(return_value={})
         coord._delta_store.async_save = AsyncMock()
         coord.client.fetch_transactions = False
-        coord.client.async_fetch_all_data = AsyncMock(
-            return_value={"accounts": {"DE123": {"balance": 100.0, "transactions": []}}, "tan_required": False}
-        )
-        await coord._async_update_data()
+        with patch.object(
+            coord.client,
+            "async_fetch_all_data",
+            AsyncMock(
+                return_value={"accounts": {"DE123": {"balance": 100.0, "transactions": []}}, "tan_required": False}
+            ),
+        ):
+            await coord._async_update_data()
         coord._delta_store.async_save.assert_not_awaited()
         assert coord._delta_meta == {}
 
@@ -117,7 +123,7 @@ def test_trading212_caches_info_and_handles_optional_401() -> None:
         client = Trading212Client(session, "key", "secret", env="live")
         calls: list[str] = []
 
-        async def _fake_req(method: str, path: str, *, json_body=None):
+        async def _fake_req(method: str, path: str, *, json_body: dict[str, object] | None = None) -> object:
             calls.append(path)
             if path == "/api/v0/equity/account/cash":
                 return {"free": 10.0, "invested": 5.0, "ppl": 1.0, "total": 16.0}
@@ -156,7 +162,7 @@ def test_trading212_coordinator_default_300s_and_dedups_401_warning() -> None:
         hass = MagicMock()
         captured_kwargs: dict[str, object] = {}
 
-        def _fake_super_init(self, _hass, _logger, **kwargs):
+        def _fake_super_init(self: object, _hass: object, _logger: object, **kwargs: object) -> None:
             captured_kwargs.update(kwargs)
 
         with (
@@ -167,8 +173,10 @@ def test_trading212_coordinator_default_300s_and_dedups_401_warning() -> None:
             ),
         ):
             coord = Trading212Coordinator(hass, entry)
+        from datetime import timedelta
+
         interval = captured_kwargs.get("update_interval")
-        assert interval is not None and interval.total_seconds() == 300
+        assert isinstance(interval, timedelta) and interval.total_seconds() == 300
         coord.hass = hass
         coord.data = {"total_value": 58.13, "stale": False}
         with patch.object(coord.client, "fetch_all", AsyncMock(side_effect=Trading212AuthError("401"))):
