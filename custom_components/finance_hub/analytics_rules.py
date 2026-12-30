@@ -305,6 +305,27 @@ def enrich_transactions(
     return out
 
 
+def is_zero_temp_hold(tx: dict[str, Any]) -> bool:
+    """Return True for 0.00 EUR temporary card pre-authorizations/holds."""
+    if abs(float(tx.get("amount") or 0.0)) >= 0.005:
+        return False
+    text = f"{tx.get('applicant_name') or ''} {tx.get('purpose') or ''}".lower()
+    return any(
+        tok in text
+        for tok in ("temp", "temporary hold", "authorization", "vormerkung")
+    )
+
+
+def pick_last_transaction(tx_list: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Return the most recent non-temp-hold transaction, falling back to tx_list[0]."""
+    if not tx_list:
+        return None
+    for tx in tx_list:
+        if isinstance(tx, dict) and not is_zero_temp_hold(tx):
+            return tx
+    return tx_list[0]
+
+
 def detect_subscriptions(
     transactions: list[dict[str, Any]],
     own_ibans: set[str],

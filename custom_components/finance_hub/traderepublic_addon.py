@@ -323,7 +323,10 @@ class TradeRepublicAddonClient:
                 if resp.status >= 400:
                     _LOGGER.debug("TR add-on POST %s returned HTTP %s", url, resp.status)
                 return resp.status, (body if isinstance(body, dict) else None)
-        except (aiohttp.ClientError, TimeoutError) as err:
+        except TimeoutError as err:
+            _LOGGER.warning("TR add-on POST %s timed out: %s", url, err)
+            return 504, {"error": "addon_login_timeout"}
+        except aiohttp.ClientError as err:
             _LOGGER.debug("TR add-on POST %s failed: %s", url, err)
             return 0, None
 
@@ -471,9 +474,7 @@ class TradeRepublicAddonClient:
     ) -> tuple[int, dict[str, Any] | None]:
         """Start Phone+PIN login inside the add-on, preserving HTTP status."""
         return await self._post_json_with_status(
-            f"{base_url.rstrip('/')}/api/v1/login/init",
-            {"phone_number": phone_number, "pin": pin},
-            timeout_seconds=45.0,
+            f"{base_url.rstrip('/')}/api/v1/login/init", {"phone_number": phone_number, "pin": pin}, timeout_seconds=60.0
         )
 
     async def async_verify_2fa_status(

@@ -270,6 +270,15 @@ class FinTSHistoryStore:
         }
         clean.pop("outlier_reason", None)
         clean.pop("incomplete", None)
+        cls_keys = ("etfs_total", "stocks_total", "crypto_total", "etc_total")
+        if clean["source"] == "live" and all(
+            isinstance(clean.get(k), (int, float)) for k in cls_keys
+        ):
+            cls_sum = round(sum(float(clean[k]) for k in cls_keys), 2)
+            raw_depot = round(float(clean.get("total_depot") or 0.0), 2)
+            if abs(raw_depot - cls_sum) > 0.05 and cls_sum > 0:
+                clean["total_depot"] = cls_sum
+                clean["net_worth"] = round(float(clean.get("total_cash") or 0.0) + cls_sum, 2)
         snapshots[today] = clean
         if self.retention_days > 0:
             cutoff = (

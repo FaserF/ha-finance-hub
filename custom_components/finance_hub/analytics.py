@@ -20,6 +20,7 @@ from .analytics_rules import (
     extract_counterparty_fallback,
     extract_payment_method,
     is_internal_transfer,
+    is_zero_temp_hold,
 )
 from .smart_recurring import apply_annual_amortization
 from .transfer_pairing import apply_reimbursement_adjustment
@@ -490,6 +491,7 @@ def compute_cashflow_analytics(
             for t in active_txs
             if not bool(t.get("is_internal"))
             and str(t.get("id") or "") not in matched_ids
+            and not is_zero_temp_hold(t)
             and not is_internal_transfer(t, own_ibans, own_names)
         ][:20],
     }

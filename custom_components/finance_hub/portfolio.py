@@ -390,6 +390,8 @@ def compute_portfolio_analytics(
         "tagesgeld_total": round(by_cash_category["tagesgeld"], 2),
         "festgeld_total": round(by_cash_category["festgeld"], 2),
         "verrechnungskonto_total": round(by_cash_category["verrechnungskonto"], 2),
+        "bargeld_total": round(by_cash_category["bargeld"], 2),
+        "receivable_total": round(by_cash_category["receivable"], 2),
         "ecb_deposit_rate": round(ecb_deposit_rate, 2),
         "expected_annual_interest": round(expected_annual_interest, 2),
         "expected_monthly_interest": round(expected_monthly_interest, 2),

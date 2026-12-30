@@ -68,11 +68,15 @@ def map_tr_addon_login_error(status: int, body: dict[str, Any] | None) -> str:
     """Map add-on login HTTP status and JSON body to a config flow error key."""
     if status == 0:
         return "cannot_connect_addon"
+    if status == 504:
+        return "addon_login_timeout"
     if status == 426:
         return "addon_api_outdated"
     err_raw = ""
     if isinstance(body, dict):
         err_raw = f"{body.get('error', '')} {body.get('detail', '')}".lower()
+    if "addon_login_timeout" in err_raw:
+        return "addon_login_timeout"
     if any(tok in err_raw for tok in ("timeout", "expired", "2 minutes")):
         return "timeout_expired"
     if status in (405, 422) or any(

@@ -78,12 +78,19 @@ class ProvidersFlowMixin:
             try:
                 info = await client.verify()
                 acc_id = str(info.get("id") or api_key[:8])
+                existing_poll = (
+                    self._reauth_entry.options.get(
+                        "poll_interval", self._reauth_entry.data.get("poll_interval", 300)
+                    )
+                    if self._reauth_entry is not None
+                    else 300
+                )
                 data_out = {
                     CONF_CONNECTION_TYPE: CONNECTION_TYPE_TRADING212,
                     "api_key": api_key,
                     "api_secret": api_secret,
                     "environment": env,
-                    "poll_interval": 60,
+                    "poll_interval": max(60, int(existing_poll or 300)),
                 }
                 if self._reauth_entry is not None:
                     from ..config_flow_fints import clear_auth_repair_issues

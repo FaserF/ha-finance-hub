@@ -300,24 +300,37 @@ class FinTSDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         if not new_data.get("tan_required"):
             self._clear_auth_repair_issue()
-            max_tx_dt = ""
-            for acc in (new_data.get("accounts") or {}).values():
-                if not isinstance(acc, dict):
-                    continue
-                for tx in acc.get("transactions") or []:
-                    if isinstance(tx, dict):
-                        dt = str(tx.get("date") or "")[:10]
-                        if len(dt) == 10 and dt > max_tx_dt:
-                            max_tx_dt = dt
-            new_delta_meta = {
-                "initial_full_sync_done": True,
-                "last_tx_date": max_tx_dt or now.strftime("%Y-%m-%d"),
-            }
-            delta_changed = new_delta_meta != self._delta_meta
-            self._delta_meta = new_delta_meta
-            self._force_full_sync = False
-            if delta_changed:
-                await self._delta_store.async_save(self._delta_meta)
+            if self.client.fetch_transactions:
+                max_tx_dt = ""
+                for acc in (new_data.get("accounts") or {}).values():
+                    if not isinstance(acc, dict):
+                        continue
+                    for tx in acc.get("transactions") or []:
+                        if isinstance(tx, dict):
+                            dt = str(tx.get("date") or "")[:10]
+                            if len(dt) == 10 and dt > max_tx_dt:
+                                max_tx_dt = dt
+                prev_dt = str((self._delta_meta or {}).get("last_tx_date") or "")[:10]
+                if max_tx_dt:
+                    new_delta_meta = {
+                        "initial_full_sync_done": True,
+                        "last_tx_date": max_tx_dt,
+                    }
+                elif prev_dt:
+                    new_delta_meta = {
+                        "initial_full_sync_done": True,
+                        "last_tx_date": prev_dt,
+                    }
+                else:
+                    new_delta_meta = {
+                        "initial_full_sync_done": True,
+                        "last_tx_date": (now - timedelta(days=7)).strftime("%Y-%m-%d"),
+                    }
+                delta_changed = new_delta_meta != self._delta_meta
+                self._delta_meta = new_delta_meta
+                self._force_full_sync = False
+                if delta_changed:
+                    await self._delta_store.async_save(self._delta_meta)
 
         if self._psd2_store is not None:
             new_data["stale"] = False

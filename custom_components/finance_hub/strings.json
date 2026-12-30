@@ -321,6 +321,7 @@
       "invalid_url": "Invalid URL format.",
       "no_results": "No matching results found. Please adjust your search.",
       "cannot_connect_addon": "Could not reach the Trade Republic companion add-on. Ensure it is started or use the direct fallback login.",
+      "addon_login_timeout": "Trade Republic companion add-on is reachable, but the browser login timed out. Please retry or restart the add-on.",
       "addon_not_installed": "The Trade Republic companion add-on is not installed. Install it via My Home Assistant App Store or use the direct fallback login.",
       "addon_stopped": "The Trade Republic companion add-on is installed but not running. Start it in Home Assistant Apps and try again.",
       "invalid_phone": "Please enter a valid international phone number (e.g. +491701234567).",

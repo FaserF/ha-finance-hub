@@ -21,6 +21,7 @@ try:
 except ImportError:
     UpdateFailedUnreachable = UpdateFailed
 
+from .analytics_rules import pick_last_transaction
 from .const import DEFAULT_FETCH_TRANSACTIONS, DEFAULT_TRANSACTION_DAYS
 
 _LOGGER = logging.getLogger(__name__)
@@ -450,7 +451,7 @@ class EnableBankingClient:
                 "credit_limit": 0.0,
                 "available": bal_amt,
                 "transactions": tx_list,
-                "last_transaction": tx_list[0] if tx_list else None,
+                "last_transaction": pick_last_transaction(tx_list),
                 "scheduled_debits": [],
                 "scheduled_debits_count": 0,
             }

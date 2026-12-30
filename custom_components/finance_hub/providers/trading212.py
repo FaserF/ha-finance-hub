@@ -75,6 +75,8 @@ class Trading212Client:
         self._instruments_cache: dict[str, dict[str, Any]] = {}
         self._instruments_updated_at: float = 0.0
         self._account_currency: str = "EUR"
+        self._account_info_updated_at: float = 0.0
+        self._optional_cache: dict[str, tuple[float, Any]] = {}
 
     async def _request(
         self, method: str, path: str, *, json_body: dict[str, Any] | None = None
@@ -147,36 +149,49 @@ class Trading212Client:
             _LOGGER.debug("Trading 212 instrument metadata skipped: %s", err)
         return self._instruments_cache
 
-    async def _fetch_optional(self, path: str, default: Any) -> Any:
+    async def _fetch_optional(
+        self, path: str, default: Any, *, ttl_seconds: float = 300.0
+    ) -> Any:
+        import time
+
+        now = time.monotonic()
+        cached = self._optional_cache.get(path)
+        if cached and (now - cached[0]) < ttl_seconds:
+            return cached[1]
         try:
-            return await self._request("GET", path)
-        except Trading212PermissionError as err:
-            _LOGGER.debug("Trading 212 optional endpoint %s forbidden: %s", path, err)
-            return default
+            data = await self._request("GET", path)
+            self._optional_cache[path] = (now, data)
+            return data
+        except (Trading212AuthError, Trading212PermissionError) as err:
+            _LOGGER.debug("Trading 212 optional endpoint %s auth/scope skip: %s", path, err)
+            return cached[1] if cached else default
         except (UpdateFailed, TimeoutError, aiohttp.ClientError) as err:
             _LOGGER.debug("Trading 212 optional endpoint %s skipped: %s", path, err)
-            return default
+            return cached[1] if cached else default
 
     async def fetch_all(self) -> dict[str, Any]:
         """Fetch cash, summary, positions, pies & open orders."""
-        cash_raw, pos_raw, orders_raw, pies_raw = await asyncio.gather(
-            self._request("GET", "/api/v0/equity/account/cash"),
-            self._request("GET", "/api/v0/equity/portfolio"),
-            self._fetch_optional("/api/v0/equity/orders", []),
-            self._fetch_optional("/api/v0/equity/pies", []),
-        )
-        try:
-            info = await self.verify()
-            if info.get("currencyCode"):
-                self._account_currency = str(info["currencyCode"]).upper()
-        except (
-            Trading212AuthError,
-            Trading212PermissionError,
-            UpdateFailed,
-            TimeoutError,
-            aiohttp.ClientError,
-        ) as err:
-            _LOGGER.debug("Trading 212 account info skipped: %s", err)
+        import time
+
+        cash_raw = await self._request("GET", "/api/v0/equity/account/cash")
+        pos_raw = await self._request("GET", "/api/v0/equity/portfolio")
+        orders_raw = await self._fetch_optional("/api/v0/equity/orders", [], ttl_seconds=300.0)
+        pies_raw = await self._fetch_optional("/api/v0/equity/pies", [], ttl_seconds=300.0)
+        now = time.monotonic()
+        if not self._account_info_updated_at or (now - self._account_info_updated_at) >= 86400.0:
+            try:
+                info = await self.verify()
+                if info.get("currencyCode"):
+                    self._account_currency = str(info["currencyCode"]).upper()
+                self._account_info_updated_at = now
+            except (
+                Trading212AuthError,
+                Trading212PermissionError,
+                UpdateFailed,
+                TimeoutError,
+                aiohttp.ClientError,
+            ) as err:
+                _LOGGER.debug("Trading 212 account info skipped: %s", err)
 
         cash = cash_raw if isinstance(cash_raw, dict) else {}
         raw_positions = pos_raw if isinstance(pos_raw, list) else []
@@ -321,11 +336,12 @@ class Trading212Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.connection_type = "native_trading212"
         env = str(entry.data.get("environment") or "live")
         interval = max(
-            30,
+            60,
             int(
-                entry.options.get("poll_interval", entry.data.get("poll_interval", 60))
+                entry.options.get("poll_interval", entry.data.get("poll_interval", 300))
             ),
         )
+        self._auth_failed_logged: bool = False
         self.client = Trading212Client(
             async_get_clientsession(hass),
             str(entry.data.get("api_key") or ""),
@@ -353,18 +369,26 @@ class Trading212Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         try:
             data = await self.client.fetch_all()
             data["stale"] = False
+            self._auth_failed_logged = False
             if data != self.data:
                 await self._store.async_save(data)
             return data
         except Trading212AuthError as err:
-            _LOGGER.warning(
-                "Trading 212 authentication failed (HTTP 401) for %s — check if the "
-                "API key was revoked/expired or restricted to an old IP address in "
-                "Trading 212 Settings -> API: %s",
-                self.config_entry.title,
-                err,
-            )
-            self.config_entry.async_start_reauth(self.hass)
+            if not getattr(self, "_auth_failed_logged", False):
+                self._auth_failed_logged = True
+                _LOGGER.warning(
+                    "Trading 212 authentication failed (HTTP 401) for %s — check if the "
+                    "API key was revoked/expired or restricted to an old IP address in "
+                    "Trading 212 Settings -> API: %s",
+                    self.config_entry.title,
+                    err,
+                )
+                self.config_entry.async_start_reauth(self.hass)
+            else:
+                _LOGGER.debug(
+                    "Trading 212 still returning HTTP 401 for %s (reauth already triggered)",
+                    self.config_entry.title,
+                )
             if (
                 self.config_entry.options.get("keep_cached_on_unavailable", True)
                 and self.data

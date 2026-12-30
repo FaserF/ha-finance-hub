@@ -107,11 +107,13 @@ def _serialize_hub_entry(hass: HomeAssistant, entry: Any) -> dict[str, Any]:
         "mariadb_password_set": bool(opts.get(CONF_MARIADB_PASSWORD)),
         "destatis_token_set": bool(opts.get(CONF_DESTATIS_API_TOKEN)),
         "options": {
-            CONF_INCLUDED_FINTS_ENTRIES: list(
-                opts.get(
+            CONF_INCLUDED_FINTS_ENTRIES: [
+                eid
+                for eid in opts.get(
                     CONF_INCLUDED_FINTS_ENTRIES, [f["entry_id"] for f in fints_entries]
                 )
-            ),
+                if eid != entry.entry_id
+            ],
             CONF_DISCOVER_TRADEREPUBLIC: bool(
                 opts.get(CONF_DISCOVER_TRADEREPUBLIC, True)
             ),
@@ -366,6 +368,19 @@ def async_register_options_ws(hass: HomeAssistant, websocket_api: Any) -> None:
                 incoming[CONF_PWA_ALLOWED_GROUPS] or DEFAULT_PWA_ALLOWED_GROUPS
             ).strip()
 
+        if CONF_INCLUDED_FINTS_ENTRIES in incoming and isinstance(
+            incoming[CONF_INCLUDED_FINTS_ENTRIES], list
+        ):
+            hub_ids = {
+                e.entry_id
+                for e in hass.config_entries.async_entries(DOMAIN)
+                if dict(e.data or {}).get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_HUB
+            }
+            incoming[CONF_INCLUDED_FINTS_ENTRIES] = [
+                eid
+                for eid in incoming[CONF_INCLUDED_FINTS_ENTRIES]
+                if eid != entry.entry_id and eid not in hub_ids
+            ]
         updated.update(incoming)
         hass.config_entries.async_update_entry(entry, options=updated)
         safe_opts = {

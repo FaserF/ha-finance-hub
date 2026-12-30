@@ -89,6 +89,8 @@ ANALYTICS_SENSOR_DESCRIPTIONS: tuple[FinTSAnalyticsSensorDescription, ...] = (
             "verrechnungskonto_total": d.get("portfolio", {}).get(
                 "verrechnungskonto_total"
             ),
+            "bargeld_total": d.get("portfolio", {}).get("bargeld_total"),
+            "receivable_total": d.get("portfolio", {}).get("receivable_total"),
             "ecb_deposit_rate": d.get("portfolio", {}).get("ecb_deposit_rate"),
             "expected_annual_interest": d.get("portfolio", {}).get(
                 "expected_annual_interest"

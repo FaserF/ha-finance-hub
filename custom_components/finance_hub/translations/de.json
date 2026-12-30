@@ -316,6 +316,7 @@
       "invalid_pin": "PIN muss 4-6 Ziffern lang sein.",
       "invalid_code": "Ungültiger Bestätigungscode.",
       "cannot_connect_addon": "Trade Republic Companion Add-on nicht erreichbar. Prüfe, ob das Add-on läuft, oder nutze den direkten Fallback-Login.",
+      "addon_login_timeout": "Das Trade Republic Companion-Add-on ist erreichbar, aber der Browser-Login hat das Zeitlimit überschritten. Bitte erneut versuchen oder das Add-on neu starten.",
       "addon_not_installed": "Das Trade Republic Companion Add-on ist nicht installiert. Installiere es über den Home Assistant App Store oder nutze den direkten Fallback-Login.",
       "addon_stopped": "Das Trade Republic Companion Add-on ist installiert, aber gestoppt. Starte es unter Home Assistant Apps und versuche es erneut.",
       "approval_pending": "Anmeldung noch nicht in der Trade Republic App bestätigt.",

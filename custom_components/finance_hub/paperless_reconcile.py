@@ -230,6 +230,13 @@ def reconcile_invoices_with_history(
         if str(t.get("source") or "") == "paperless_pending"
         and t.get("paperless_doc_id") is None
     ]
+    from .paperless_sync import _NON_TX_DOC_TYPES
+
+    for tx in existing:
+        if str(tx.get("source") or "") == "paperless_pending" and tx.get("id"):
+            hay = f"{tx.get('purpose') or ''} {tx.get('applicant_name') or ''}".lower()
+            if any(k in hay for k in _NON_TX_DOC_TYPES):
+                stale_pending_ids.add(str(tx["id"]))
 
     for inv in invoices:
         if inv.get("paperless_doc_id") is None:

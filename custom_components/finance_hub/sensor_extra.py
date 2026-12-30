@@ -221,6 +221,10 @@ class TradeRepublicNativeSensor(
         super().__init__(coordinator)
         self._key, name, icon, unit, dev_cls = spec
         phone = str(entry.data.get(CONF_TR_PHONE_NUMBER, entry.entry_id))
+        digits = "".join(ch for ch in phone if ch.isdigit())
+        display_name = (
+            f"Trade Republic (•••{digits[-4:]})" if len(digits) >= 4 else "Trade Republic"
+        )
         self._attr_unique_id = f"{entry.entry_id}_tr_{self._key}"
         self._attr_name = name
         self._attr_icon = icon
@@ -232,7 +236,7 @@ class TradeRepublicNativeSensor(
             self._attr_state_class = SensorStateClass.MEASUREMENT
         self._attr_device_info = get_bank_device_info(
             bank_code=f"tr_{phone.replace('+', '')}",
-            bank_name=f"Trade Republic ({phone})",
+            bank_name=display_name,
             version=version,
         )
 

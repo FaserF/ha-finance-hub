@@ -227,7 +227,9 @@ def fetch_balance_account_data(
                 )
 
     tx_list.sort(key=lambda t: t.get("date", ""), reverse=True)
-    last_tx = tx_list[0] if tx_list else None
+    from .analytics_rules import pick_last_transaction
+
+    last_tx = pick_last_transaction(tx_list)
 
     debits_list: list[dict[str, Any]] = []
     try:

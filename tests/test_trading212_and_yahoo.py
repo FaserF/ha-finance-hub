@@ -193,14 +193,23 @@ async def test_trading212_fetch_all_tolerates_optional_403_but_raises_401() -> N
     assert data["orders"] == []
     assert data["pies"] == []
 
-    def _handler_401(method: str, url: str, kw: object) -> _FakeT212Resp:
+    def _handler_opt_401(method: str, url: str, kw: object) -> _FakeT212Resp:
         if url.endswith("/orders"):
             return _FakeT212Resp(401)
         if url.endswith("/account/cash"):
             return _FakeT212Resp(200, {"free": 0.0})
         return _FakeT212Resp(200, [])
 
-    client_401 = Trading212Client(_FakeT212Session(_handler_401), "k", "s", env="live")
+    client_opt_401 = Trading212Client(_FakeT212Session(_handler_opt_401), "k", "s", env="live")
+    opt_data = await client_opt_401.fetch_all()
+    assert opt_data["orders"] == []
+
+    def _handler_core_401(method: str, url: str, kw: object) -> _FakeT212Resp:
+        if url.endswith("/account/cash"):
+            return _FakeT212Resp(401)
+        return _FakeT212Resp(200, [])
+
+    client_401 = Trading212Client(_FakeT212Session(_handler_core_401), "k", "s", env="live")
     with pytest.raises(Trading212AuthError):
         await client_401.fetch_all()
 
