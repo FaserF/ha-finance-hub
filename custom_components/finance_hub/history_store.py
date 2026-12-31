@@ -153,6 +153,49 @@ def parse_csv_transactions(
     return results
 
 
+_PRESERVE_WHEN_EMPTY = frozenset({
+    "applicant_name",
+    "purpose",
+    "category",
+    "display_name",
+    "payment_method",
+})
+_PROTECTED_USER_KEYS = frozenset({
+    "mm_category",
+    "display_name",
+    "mm_note",
+    "detail",
+    "payment_method",
+    "is_internal",
+    "reviewed",
+    "reviewed_at",
+    "category",
+    "user_edited",
+    "paperless_doc_id",
+    "paperless_url",
+    "paperless_title",
+    "paperless_matched_at",
+    "paperless_match_score",
+    "paperless_match_method",
+    "invoice_ref",
+    "doc_kind",
+    "gross_amount",
+    "net_amount",
+    "vat_amount",
+    "vendor_iban",
+    "gross_salary",
+    "net_salary",
+    "receipt_id",
+    "receipt_provider",
+    "receipt_store",
+    "receipt_items",
+    "receipt_url",
+    "receipt_subtotal",
+    "receipt_matched_at",
+    "discounts_total",
+})
+
+
 class FinTSHistoryStore:
     """Manage persistent transactions, daily snapshots, manual accounts, and rules."""
 
@@ -185,14 +228,17 @@ class FinTSHistoryStore:
         }
 
     async def async_load(self) -> None:
-        """Load persisted history from HA .storage."""
+        """Load persisted history from HA .storage, preserving dynamic keys."""
         if self._loaded:
             return
         stored = await self._store.async_load()
         if isinstance(stored, dict):
-            for key in self.data:
-                if key in stored and isinstance(stored[key], type(self.data[key])):
-                    self.data[key] = stored[key]
+            for key, val in stored.items():
+                if key in self.data:
+                    if isinstance(val, type(self.data[key])):
+                        self.data[key] = val
+                elif val is not None:
+                    self.data[key] = val
         self._loaded = True
 
     async def async_save(self) -> None:
@@ -227,9 +273,20 @@ class FinTSHistoryStore:
                     tx[extra_k] = extra_v
             if not str(tx.get("tx_id") or "").strip():
                 tx["tx_id"] = tx_id
-            if tx_id not in tx_map:
+            existing = tx_map.get(tx_id)
+            if existing is None:
                 added += 1
-            tx_map[tx_id] = tx
+                tx_map[tx_id] = tx
+            else:
+                merged = dict(existing)
+                for k, v in tx.items():
+                    if k in _PRESERVE_WHEN_EMPTY and (v is None or v == ""):
+                        continue
+                    if k in _PROTECTED_USER_KEYS and k in existing and existing[k] not in (None, ""):
+                        if k not in raw or raw[k] in (None, ""):
+                            continue
+                    merged[k] = v
+                tx_map[tx_id] = merged
 
         if self.retention_days > 0:
             cutoff = (
@@ -313,6 +370,10 @@ class FinTSHistoryStore:
             entry["interest_rate"] = interest_rate
         self.data["manual_accounts"][account_id] = entry
 
+    def delete_manual_account(self, account_id: str) -> bool:
+        """Delete a manual account by ID. Returns True if removed."""
+        return self.data["manual_accounts"].pop(account_id, None) is not None
+
     def set_category_rule(self, pattern: str, category: str) -> None:
         """Add or update a transaction categorization rule."""
         rules: list[dict[str, str]] = self.data["category_rules"]
@@ -323,14 +384,35 @@ class FinTSHistoryStore:
                 return
         rules.append({"pattern": norm_pat, "category": category.strip()})
 
+    def delete_category_rule(self, pattern: str) -> bool:
+        """Delete a categorization rule by normalized pattern. Returns True if removed."""
+        norm_pat = pattern.strip().lower()
+        rules: list[dict[str, str]] = self.data["category_rules"]
+        before = len(rules)
+        self.data["category_rules"] = [
+            r for r in rules if str(r.get("pattern") or "").strip().lower() != norm_pat
+        ]
+        return len(self.data["category_rules"]) < before
+
     def set_budget(self, category: str, monthly_limit: float) -> None:
         """Set a monthly budget limit for a category."""
         self.data["budgets"][category.strip()] = round(float(monthly_limit), 2)
+
+    def delete_budget(self, category: str) -> bool:
+        """Delete a monthly budget by category. Returns True if removed."""
+        return self.data["budgets"].pop(category.strip(), None) is not None
 
     def set_asset_override(self, identifier: str, asset_class: str) -> None:
         """Override asset class (etf, stock, crypto, other) for an ISIN/ticker."""
         self.data["asset_overrides"][identifier.strip().upper()] = (
             asset_class.strip().lower()
+        )
+
+    def delete_asset_override(self, identifier: str) -> bool:
+        """Delete an asset class override by ISIN/ticker. Returns True if removed."""
+        return (
+            self.data["asset_overrides"].pop(identifier.strip().upper(), None)
+            is not None
         )
 
     def set_account_interest_rate(

@@ -64,6 +64,12 @@ _KV_KEYS = (
     "life_areas",
     "tax_overrides",
     "hidden_accounts",
+    "reviewed_tx_ids",
+    "snapshot_migration_version",
+    "ff_backfill_last_run",
+    "ecb_deposit_cache",
+    "interest_rate_overrides",
+    "sent_cancel_alerts",
 )
 
 
@@ -102,6 +108,12 @@ def hydrate_store_from_db(store_data: dict[str, Any], loaded: dict[str, Any]) ->
     for kv_k in _KV_KEYS:
         if kv_k in loaded and not store_data.get(kv_k):
             store_data[kv_k] = loaded[kv_k]
+    if isinstance(loaded.get("inflation_cache"), dict) and not store_data.get("inflation_cache"):
+        store_data["inflation_cache"] = loaded["inflation_cache"]
+    if isinstance(loaded.get("interest_rate_overrides"), dict):
+        overrides = store_data.setdefault("interest_rate_overrides", {})
+        for key, val in loaded["interest_rate_overrides"].items():
+            overrides.setdefault(key, val)
     if isinstance(loaded.get("exclusions"), list) and not store_data.get("exclusions"):
         store_data["exclusions"] = loaded["exclusions"]
 
@@ -423,6 +435,8 @@ async def async_run_hub_db_sync(
                 budgets=history_store.data.get("budgets", {}),
                 asset_overrides=history_store.data.get("asset_overrides", {}),
                 inflation_cache=history_store.data.get("inflation_cache"),
+                extra_kv={k: history_store.data.get(k) for k in _KV_KEYS},
+                exclusions=list(history_store.data.get("exclusions") or []),
                 repaired_snapshots=history_store.data.get("snapshots", {}),
                 retention_days=retention_days,
                 record_today_snapshot=can_record_today,
