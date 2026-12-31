@@ -26,6 +26,7 @@ GET_TRANSACTIONS_SCHEMA = vol.Schema(
         vol.Optional("start_date"): cv.date,
         vol.Optional("end_date"): cv.date,
         vol.Optional("limit", default=50): cv.positive_int,
+        vol.Optional("status"): cv.string,
     }
 )
 
@@ -61,6 +62,7 @@ UPSERT_MANUAL_ACCOUNT_SCHEMA = vol.Schema(
                 "festgeld",
                 "verrechnungskonto",
                 "depot",
+                "real_estate",
                 "other",
             ]
         ),

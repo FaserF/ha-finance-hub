@@ -8,33 +8,32 @@ files = {
     'de.json': 'custom_components/finance_hub/translations/de.json'
 }
 
+def check_section(obj, missing, total_desc, prefix=''):
+    if isinstance(obj, dict):
+        if 'data' in obj and 'data_description' in obj:
+            for field in obj['data']:
+                if field not in obj['data_description']:
+                    missing.append(f'{prefix}.data[{field}]')
+                else:
+                    total_desc[0] += 1
+        for k, v in obj.items():
+            if k not in ('data', 'data_description'):
+                check_section(v, missing, total_desc, f'{prefix}.{k}')
+
+
 all_ok = True
 for name, path in files.items():
     with open(path) as f:
         data = json.load(f)
-    
+
     missing = []
-    total_desc = 0
-    
-    def check_section(obj, prefix=''):
-        nonlocal missing, total_desc
-        if isinstance(obj, dict):
-            if 'data' in obj and 'data_description' in obj:
-                for field in obj['data']:
-                    if field not in obj['data_description']:
-                        missing.append(f'{prefix}.data[{field}]')
-                    else:
-                        total_desc += 1
-            for k, v in obj.items():
-                if k not in ('data', 'data_description'):
-                    check_section(v, f'{prefix}.{k}')
-    
-    check_section(data)
-    
+    total_desc = [0]
+    check_section(data, missing, total_desc)
+
     status = 'OK' if not missing else 'FAIL'
     if missing:
         all_ok = False
-    print(f'{name}: {status} - {total_desc} data_description entries, {len(missing)} missing fields')
+    print(f'{name}: {status} - {total_desc[0]} data_description entries, {len(missing)} missing fields')
     if missing:
         for m in missing[:5]:
             print(f'  MISSING: {m}')

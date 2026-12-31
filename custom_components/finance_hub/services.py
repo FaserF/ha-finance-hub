@@ -100,8 +100,14 @@ async def async_setup_services(hass: HomeAssistant) -> None:
             if not target_coordinator:
                 raise HomeAssistantError(f"Config entry '{entry_id}' not found.")
         else:
-            for coord in coordinators.values():
-                if coord.data and iban in coord.data.get("accounts", {}):
+            for key, coord in coordinators.items():
+                if (
+                    not key.startswith("_")
+                    and hasattr(coord, "data")
+                    and hasattr(coord, "client")
+                    and isinstance(coord.data, dict)
+                    and iban in coord.data.get("accounts", {})
+                ):
                     target_coordinator = coord
                     break
 
@@ -146,10 +152,16 @@ async def async_setup_services(hass: HomeAssistant) -> None:
             if not target_coordinator:
                 raise HomeAssistantError(f"Config entry '{entry_id}' not found.")
         else:
-            for coord in coordinators.values():
-                if coord.data and (
-                    account in coord.data.get("holdings_accounts", {})
-                    or account in coord.data.get("accounts", {})
+            for key, coord in coordinators.items():
+                if (
+                    not key.startswith("_")
+                    and hasattr(coord, "data")
+                    and hasattr(coord, "client")
+                    and isinstance(coord.data, dict)
+                    and (
+                        account in coord.data.get("holdings_accounts", {})
+                        or account in coord.data.get("accounts", {})
+                    )
                 ):
                     target_coordinator = coord
                     break
@@ -317,8 +329,13 @@ async def async_setup_services(hass: HomeAssistant) -> None:
 
 
 async def async_unload_services(hass: HomeAssistant) -> None:
-    """Unload FinTS services if no entries remain."""
-    if not hass.data.get(DOMAIN):
+    """Unload FinTS services if no config entries remain loaded."""
+    domain_data = hass.data.get(DOMAIN, {})
+    has_active = any(
+        not k.startswith("_") and hasattr(v, "async_request_refresh")
+        for k, v in domain_data.items()
+    )
+    if not has_active:
         for svc in (
             SERVICE_SYNC,
             SERVICE_GET_TRANSACTIONS,

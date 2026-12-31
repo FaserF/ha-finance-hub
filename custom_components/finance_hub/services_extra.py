@@ -119,12 +119,17 @@ def register_extended_services(hass: HomeAssistant) -> None:
         hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
         if hub is None or not hasattr(hub, "history_store"):
             raise HomeAssistantError("Finance Hub coordinator not ready")
+        await hub.history_store.async_load()
         base_url = str(call.data["paperless_url"])
         token = str(call.data["api_token"])
         doc_id = call.data.get("document_id")
         dry_run = bool(call.data.get("dry_run", False))
         reset_links = bool(call.data.get("reset_links", False))
-        entry_opts = getattr(getattr(hub, "config_entry", None), "options", {}) or {}
+        entry_opts = (
+            hub._get_hub_options()
+            if hasattr(hub, "_get_hub_options")
+            else (getattr(getattr(hub, "config_entry", None), "options", {}) or {})
+        )
         pending_max_age = int(
             call.data.get(
                 "pending_max_age_days",
@@ -209,7 +214,12 @@ def register_extended_services(hass: HomeAssistant) -> None:
         hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
         if hub is None or not hasattr(hub, "history_store"):
             raise HomeAssistantError("Finance Hub coordinator not ready")
-        entry_opts = getattr(getattr(hub, "config_entry", None), "options", {}) or {}
+        await hub.history_store.async_load()
+        entry_opts = (
+            hub._get_hub_options()
+            if hasattr(hub, "_get_hub_options")
+            else (getattr(getattr(hub, "config_entry", None), "options", {}) or {})
+        )
         ai_entity = str(
             call.data.get("ai_entity_id") or entry_opts.get(CONF_AI_ENTITY_ID) or ""
         ).strip()
@@ -223,7 +233,10 @@ def register_extended_services(hass: HomeAssistant) -> None:
         insights = await async_generate_ai_insights(
             hass, hub, ai_entity, kind=kind, year=year, notify_service=notify_svc
         )
-        hub.async_update_listeners()
+        if hasattr(hub, "async_recompute"):
+            await hub.async_recompute()
+        else:
+            hub.async_update_listeners()
         return {
             "ok": True,
             "kind": kind,
@@ -243,6 +256,7 @@ def register_extended_services(hass: HomeAssistant) -> None:
                 vol.Optional("dry_run", default=False): cv.boolean,
                 vol.Optional("reset_links", default=False): cv.boolean,
                 vol.Optional("pending_max_age_days"): vol.Coerce(int),
+                vol.Optional("ai_entity_id"): cv.string,
             }
         ),
         supports_response=SupportsResponse.OPTIONAL,
@@ -342,6 +356,7 @@ def register_extended_services(hass: HomeAssistant) -> None:
         hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
         if hub is None or not hasattr(hub, "history_store"):
             raise HomeAssistantError("Finance Hub coordinator not ready")
+        await hub.history_store.async_load()
         item_type = str(call.data["item_type"])
         item_id = str(call.data["item_id"])
         action = str(call.data.get("action", "exclude"))
@@ -379,6 +394,7 @@ def register_extended_services(hass: HomeAssistant) -> None:
         hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
         if hub is None or not hasattr(hub, "history_store"):
             raise HomeAssistantError("Finance Hub coordinator not ready")
+        await hub.history_store.async_load()
         item_id = str(call.data["item_id"])
         decision = str(call.data["decision"])
         q_map: dict[str, dict[str, Any]] = hub.history_store.data.setdefault(
@@ -407,6 +423,7 @@ def register_extended_services(hass: HomeAssistant) -> None:
         hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
         if hub is None or not hasattr(hub, "history_store"):
             raise HomeAssistantError("Finance Hub coordinator not ready")
+        await hub.history_store.async_load()
         months = int(call.data.get("months", 6))
         data = hub.data or {}
         existing = hub.history_store.data.get("budgets", {})
