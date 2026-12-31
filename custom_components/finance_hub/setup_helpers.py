@@ -120,7 +120,9 @@ async def async_setup_hub_entry(
     entry.async_on_unload(await async_setup_frontend(hass))
     if (unload_llm := await async_setup_llm_api(hass)) is not None:
         entry.async_on_unload(unload_llm)
-    await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
+    await hass.config_entries.async_forward_entry_setups(
+        entry, [Platform.SENSOR, Platform.BINARY_SENSOR]
+    )
     entry.async_on_unload(entry.add_update_listener(update_listener))
     return True
 

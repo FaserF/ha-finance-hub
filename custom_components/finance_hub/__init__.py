@@ -300,7 +300,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         except Exception as err:  # noqa: BLE001
             _LOGGER.debug("Pre-unload TR rotation skipped: %s", err)
     platforms = (
-        [Platform.SENSOR]
+        [Platform.SENSOR, Platform.BINARY_SENSOR]
         if entry.data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_HUB
         else PLATFORMS
     )
@@ -308,7 +308,13 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if unload_ok:
         domain_data.pop(entry.entry_id, None)
         domain_data.pop(f"{entry.entry_id}_tr_keeper", None)
-        remaining_banks = [k for k in domain_data if not k.startswith("_")]
+        from .providers.yahoo_watchlist import YAHOO_WATCHLIST_KEY
+
+        remaining_banks = [
+            k
+            for k in domain_data
+            if not k.startswith("_") and k != YAHOO_WATCHLIST_KEY
+        ]
         if not remaining_banks:
             domain_data.pop(HUB_COORDINATOR_KEY, None)
             domain_data.pop(HUB_ENTITIES_ADDED_KEY, None)
@@ -326,6 +332,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         return
     phone = str(entry.data.get(CONF_TR_PHONE_NUMBER) or "").replace("+", "")
     keys = [
+        f"{DOMAIN}.delta.{entry.entry_id}",
         f"{DOMAIN}_tr_tokens_{entry.entry_id}",
         f"{DOMAIN}.psd2_cache.{entry.entry_id}",
         f"{DOMAIN}_ff_tokens_{entry.entry_id}",
@@ -343,6 +350,25 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
             await HubStore(hass, 1, key).async_remove()
         except Exception as err:  # noqa: BLE001
             _LOGGER.debug("Failed to remove cache store %s: %s", key, err)
+
+    hub_coord = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
+    if hub_coord is not None and hasattr(hub_coord, "history_store"):
+        lkg = hub_coord.history_store.data.get("provider_lkg_cache")
+        if isinstance(lkg, dict):
+            removed_key = entry.entry_id
+            changed = lkg.pop(removed_key, None) is not None
+            ctype = str(entry.data.get(CONF_CONNECTION_TYPE) or "")
+            if ctype and isinstance(lkg.get("external_brokers"), dict):
+                brokers_map = lkg["external_brokers"]
+                for bk in list(brokers_map.keys()):
+                    if bk == removed_key or (
+                        isinstance(brokers_map[bk], dict)
+                        and brokers_map[bk].get("entry_id") == removed_key
+                    ):
+                        brokers_map.pop(bk, None)
+                        changed = True
+            if changed:
+                await hub_coord.history_store.async_save()
 
 
 async def async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:

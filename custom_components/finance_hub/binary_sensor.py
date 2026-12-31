@@ -13,6 +13,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from .analytics_sensor import get_portfolio_hub_device_info
 from .const import (
     ATTR_BANK_CODE,
     ATTR_BANK_NAME,
@@ -169,7 +170,7 @@ class FinanceHubCancellationDueBinarySensor(CoordinatorEntity[Any], BinarySensor
         super().__init__(coordinator)
         self._attr_unique_id = f"{entry.entry_id}_contract_cancellation_due"
         self._attr_name = "Contract Cancellation Due"
-        self._attr_device_info = get_bank_device_info(entry, version)
+        self._attr_device_info = get_portfolio_hub_device_info(version)
 
     def _due_contracts(self) -> list[dict[str, Any]]:
         data = self.coordinator.data or {}
