@@ -30,9 +30,10 @@ triggers:
     for:
       minutes: 5
   - trigger: event
-    event_type: repairs_issue_created
+    event_type: repairs_issue_registry_updated
     event_data:
       domain: finance_hub
+      action: create
 
 variables:
   notify_service: !input notify_service
@@ -56,13 +57,22 @@ conditions:
       {{ quiet_hours_entity | length == 0 or not is_state(quiet_hours_entity, 'on') }}
 
 actions:
-  - if:
-      - condition: template
-        value_template: "{{ notify_service | length > 0 }}"
-    then:
-      - action: "{{ notify_service }}"
-        data:
-          title: "{{ alert_title }}"
-          message: "{{ alert_msg }}"
-          data:
-            url: "/finance-hub"
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: "{{ notify_service == 'notify.persistent_notification' }}"
+        sequence:
+          - action: "{{ notify_service }}"
+            data:
+              title: "{{ alert_title }}"
+              message: "{{ alert_msg }}"
+      - conditions:
+          - condition: template
+            value_template: "{{ notify_service | length > 0 }}"
+        sequence:
+          - action: "{{ notify_service }}"
+            data:
+              title: "{{ alert_title }}"
+              message: "{{ alert_msg }}"
+              data:
+                url: "/finance-hub"

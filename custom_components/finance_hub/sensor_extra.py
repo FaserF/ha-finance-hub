@@ -156,6 +156,8 @@ class FinTSLastTransactionSensor(
             ATTR_IBAN: mask_iban(self._account_data.get("iban", self.account_key)),
             ATTR_DATE: tx.get("date") or "None",
             ATTR_PURPOSE: tx.get("purpose") or "None",
+            "amount": float(tx.get("amount", 0.0)) if tx else 0.0,
+            "currency": str(tx.get("currency") or self._account_data.get("currency") or "EUR"),
         }
 
 

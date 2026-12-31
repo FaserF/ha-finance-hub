@@ -43,9 +43,9 @@ variables:
   notify_service: !input notify_service
   quiet_hours_entity: !input quiet_hours_entity
   bank_name: "{{ trigger.to_state.attributes.get('friendly_name', trigger.entity_id) }}"
-  amount: "{{ trigger.to_state.attributes.get('amount', 0) }}"
-  currency: "{{ trigger.to_state.attributes.get('currency', 'EUR') }}"
-  counterparty: "{{ trigger.to_state.attributes.get('applicant_name', trigger.to_state.state) }}"
+  amount: "{{ trigger.to_state.attributes.get('amount', trigger.to_state.state) }}"
+  currency: "{{ trigger.to_state.attributes.get('currency', trigger.to_state.attributes.get('unit_of_measurement', 'EUR')) }}"
+  counterparty: "{{ trigger.to_state.attributes.get('applicant_name') or trigger.to_state.attributes.get('purpose', 'Unknown') }}"
   purpose: "{{ trigger.to_state.attributes.get('purpose', '') }}"
   msg_text: >
     {{ bank_name }}: {{ amount }} {{ currency }}
@@ -59,17 +59,26 @@ conditions:
          and trigger.from_state is not none
          and trigger.to_state.state not in ['unknown', 'unavailable', '']
          and trigger.to_state.state != trigger.from_state.state
-         and (trigger.to_state.attributes.get('amount', 0) | float(0) | abs) >= (min_amount | float(0))
+         and (trigger.to_state.attributes.get('amount', trigger.to_state.state) | float(0) | abs) >= (min_amount | float(0))
          and (quiet_hours_entity | length == 0 or not is_state(quiet_hours_entity, 'on')) }}
 
 actions:
-  - if:
-      - condition: template
-        value_template: "{{ notify_service | length > 0 }}"
-    then:
-      - action: "{{ notify_service }}"
-        data:
-          title: "New transaction ({{ bank_name }})"
-          message: "{{ msg_text }}"
-          data:
-            url: "/finance-hub"
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: "{{ notify_service == 'notify.persistent_notification' }}"
+        sequence:
+          - action: "{{ notify_service }}"
+            data:
+              title: "New transaction ({{ bank_name }})"
+              message: "{{ msg_text }}"
+      - conditions:
+          - condition: template
+            value_template: "{{ notify_service | length > 0 }}"
+        sequence:
+          - action: "{{ notify_service }}"
+            data:
+              title: "New transaction ({{ bank_name }})"
+              message: "{{ msg_text }}"
+              data:
+                url: "/finance-hub"
