@@ -32,8 +32,8 @@ def compute_hub_analytics_and_hygiene(
 ) -> dict[str, Any]:
     """Compute auto-budgets, cashflow analytics, transfer pairing, contracts lifecycle, and unclear queue."""
     ref = today or date.today()
-    hidden_accounts = {str(a) for a in (store_data.get("hidden_accounts") or []) if str(a)}
-    eff_excluded_accounts = excluded_accounts | hidden_accounts
+    hidden_accounts = {str(a).lower() for a in (store_data.get("hidden_accounts") or []) if str(a)}
+    eff_excluded_accounts = {str(a).lower() for a in excluded_accounts} | hidden_accounts
     reimbursements = dict(store_data.get("reimbursements") or {})
     contracts_meta = dict(store_data.get("contracts_meta") or {})
     custom_rules = list(store_data.get("category_rules") or [])

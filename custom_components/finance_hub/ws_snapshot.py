@@ -251,10 +251,10 @@ def build_copilot_snapshot(hass: HomeAssistant, hub: Any) -> dict[str, Any]:
         if e.get("item_type") == "tx" and e.get("status") == "excluded"
     }
     excluded_accounts = {
-        str(e.get("item_id"))
+        str(e.get("item_id")).lower()
         for e in exclusions
         if e.get("item_type") == "account" and e.get("status") == "excluded"
-    } | {str(a) for a in (hub.history_store.data.get("hidden_accounts") or []) if str(a)}
+    } | {str(a).lower() for a in (hub.history_store.data.get("hidden_accounts") or []) if str(a)}
     reimbursements = dict(hub.history_store.data.get("reimbursements") or {})
 
     # Keep newest 1500 transactions plus all manual bookings for Haushaltsbuch history
@@ -286,10 +286,11 @@ def build_copilot_snapshot(hass: HomeAssistant, hub: Any) -> dict[str, Any]:
     cache_key = (
         len(all_raw_txs),
         str(all_raw_txs[0].get("id") or "") if all_raw_txs else "",
-        len(custom_rules),
+        round(sum(float(t.get("amount") or 0.0) for t in all_raw_txs[:200]), 2),
+        tuple((str(r.get("pattern") or ""), str(r.get("category") or "")) for r in custom_rules),
         len(paired_ids),
-        len(excluded_tx_ids),
-        len(excluded_accounts),
+        tuple(sorted(excluded_tx_ids)),
+        tuple(sorted(excluded_accounts)),
         len(reimbursements),
         now_utc.strftime("%Y-%m-%d"),
     )
@@ -328,7 +329,7 @@ def build_copilot_snapshot(hass: HomeAssistant, hub: Any) -> dict[str, Any]:
                     t.get("is_internal")
                     or tid in paired_ids
                     or tid in excluded_tx_ids
-                    or aid in excluded_accounts
+                    or aid.lower() in excluded_accounts
                     or str(t.get("source") or "").lower() == "paperless_pending"
                 ):
                     continue

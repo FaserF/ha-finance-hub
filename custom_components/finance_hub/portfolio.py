@@ -113,6 +113,8 @@ def compute_portfolio_analytics(
         )
         cash_accounts.append(
             {
+                "id": str(a.get("id") or acc_iban or f"{bank_name}:{acc_name}").lower(),
+                "account_id": str(a.get("account_id") or a.get("id") or acc_iban or f"{bank_name}:{acc_name}"),
                 "name": acc_name,
                 "iban": acc_iban,
                 "broker": bank_name,
@@ -151,6 +153,8 @@ def compute_portfolio_analytics(
             )
             cash_accounts.append(
                 {
+                    "id": str(ext_acc.get("id") or ext_iban or f"{broker}:{acc_name}").lower(),
+                    "account_id": str(ext_acc.get("account_id") or ext_acc.get("id") or ext_iban or f"{broker}:{acc_name}"),
                     "name": acc_name,
                     "iban": ext_iban,
                     "broker": broker,
@@ -190,6 +194,8 @@ def compute_portfolio_analytics(
             )
             cash_accounts.append(
                 {
+                    "id": str(acc.get("id") or f"manual:{acc_name}").lower(),
+                    "account_id": str(acc.get("id") or f"manual:{acc_name}"),
                     "name": acc_name,
                     "broker": "Manual",
                     "account_category": cat,
