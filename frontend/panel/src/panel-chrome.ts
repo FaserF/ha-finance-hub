@@ -252,6 +252,8 @@ export function buildPanelViewContext(host: any, lang: Lang, locale: string): Pa
         onOpenSettings: () => { host._sysSubTab = "config"; },
       },
     ),
+    hass: host.hass,
+    setToast: (msg: string, isErr = false) => host._setToast(msg, isErr),
     setTab: (t: TabId, sub?: MoreSubTab) => host._setTab(t, sub),
     loadConfig: (eid?: string) => void host._loadConfig(eid),
     setState: (patch: Record<string, unknown>) => { Object.assign(host, patch); },

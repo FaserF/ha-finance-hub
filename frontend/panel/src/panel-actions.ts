@@ -44,9 +44,26 @@ export async function lookupInformerAction(host: any, query: string): Promise<vo
 }
 
 export async function loadConfigAction(host: any, entryId?: string): Promise<void> {
-  if (!host.hass?.callApi) return;
   host._cfg = { ...host._cfg, loading: true, error: "", savedMsg: "" };
   try {
+    if (!host.hass?.callApi) {
+      if (host.hass?.callWS) {
+        const res = await host.hass.callWS({ type: "finance_hub/get_all_options" });
+        const entries = (res?.entries ?? []) as Array<Record<string, any>>;
+        host._allOptions = res;
+        host._cfg = {
+          ...host._cfg,
+          entries,
+          selectedEntryId: entryId || entries[0]?.entry_id || "",
+          values: res?.hub?.options ?? {},
+          initialValues: res?.hub?.options ?? {},
+          loading: false,
+        };
+      } else {
+        host._cfg = { ...host._cfg, loading: false };
+      }
+      return;
+    }
     const entries = host._cfg.entries?.length
       ? host._cfg.entries
       : await host.hass.callApi("GET", `config/config_entries/entry?domain=${encodeURIComponent(repoMeta.domain)}`);
@@ -56,13 +73,15 @@ export async function loadConfigAction(host: any, entryId?: string): Promise<voi
     }
     const target = entries.find((e: any) => e.entry_id === entryId) ?? entries[0];
     const flow = await host.hass.callApi("POST", "config/config_entries/options/flow", { handler: target.entry_id });
+    const vals = extractFlowValues(flow);
     host._cfg = {
       ...host._cfg,
       entries,
       selectedEntryId: target.entry_id,
       flow,
       stepHistory: flow?.step_id ? [flow.step_id] : [],
-      values: extractFlowValues(flow),
+      values: vals,
+      initialValues: { ...vals },
       loading: false,
     };
   } catch (err) {

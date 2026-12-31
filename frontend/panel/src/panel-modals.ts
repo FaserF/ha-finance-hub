@@ -50,6 +50,7 @@ export function renderBookingModal(p: BookingModalProps): TemplateResult | typeo
   const modalTitle = p.txEditId ? tr(lang, "edit_booking") : tr(lang, "new_booking");
   const catLbl = lang === "de" ? "Kategorie" : "Category";
   const accLbl = lang === "de" ? "Konto" : "Account";
+  const payLbl = lang === "de" ? "Zahlungsart" : "Payment Method";
   const noteLbl = lang === "de" ? "Notiz / Empfänger" : "Note / Recipient";
   const dateLbl = lang === "de" ? "Datum" : "Date";
   const amtLbl = lang === "de" ? "Betrag (€)" : "Amount (€)";
@@ -72,6 +73,7 @@ export function renderBookingModal(p: BookingModalProps): TemplateResult | typeo
           </div>
           <input aria-label=${catLbl} placeholder=${catLbl} .value=${p.txCat} @input=${(e: Event) => p.onPatch({ _txCat: (e.target as HTMLInputElement).value })} />
           <input aria-label=${accLbl} placeholder=${accLbl} .value=${p.txAcc} @input=${(e: Event) => p.onPatch({ _txAcc: (e.target as HTMLInputElement).value })} />
+          <input aria-label=${payLbl} placeholder=${payLbl} .value=${p.txPaymentMethod} @input=${(e: Event) => p.onPatch({ _txPaymentMethod: (e.target as HTMLInputElement).value })} />
           <input aria-label=${noteLbl} placeholder=${noteLbl} .value=${p.txNote} @input=${(e: Event) => { const v = (e.target as HTMLInputElement).value; p.onPatch({ _txNote: v }); p.onNoteInput?.(v); }} />
           <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:4px;">
             <button type="button" class="sm" @click=${p.onClose}>${tr(lang, "cancel")}</button>

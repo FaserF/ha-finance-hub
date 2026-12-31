@@ -104,6 +104,8 @@ export interface PanelViewContext {
   setUiState: (patch: Record<string, unknown>) => void;
 
   // Helpers & Callbacks
+  hass?: { callWS?: <T = any>(msg: Record<string, unknown>) => Promise<T> };
+  setToast: (msg: string, isErr?: boolean) => void;
   setTab: (tab: TabId, moreSub?: MoreSubTab) => void;
   loadConfig: (entryId?: string) => void;
   setState: (patch: Record<string, unknown>) => void;

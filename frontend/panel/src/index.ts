@@ -201,6 +201,7 @@ export class FinTSCopilotPanel extends LitElement {
       this._xrayDrilldown = null;
       this._detailPos = null;
       this._bookingModalOpen = false;
+      this._pwaModalOpen = false;
       this._moreMenuOpen = false;
     }
   };
@@ -413,6 +414,7 @@ export class FinTSCopilotPanel extends LitElement {
       this._txAmt = String(Math.abs(amt));
       this._txDate = String(tx.date || "").slice(0, 10) || new Date().toISOString().slice(0, 10);
       this._txCat = tx.category || "Other";
+      this._txAcc = String(tx.account_id || "").replace(/^manual:/, "") || this._txAcc;
       this._txPaymentMethod = String(tx.payment_method || "");
       this._txNote = tx.display_name || tx.applicant_name || "";
     } else {
@@ -449,7 +451,7 @@ export class FinTSCopilotPanel extends LitElement {
         ${!viewCtx
           ? this._busy
             ? html`<div class="ha-tab-enter">${renderSkeletonCards(4, 92)}${renderSkeletonRows(3, 110)}</div>`
-            : html`<div class="card"><div class="empty">${this._loadFailed ? (this._error || "Load failed") : tr(lang, "waiting_ha")}<div style="margin-top:10px;"><button type="button" class="primary sm" @click=${() => void this._load()}>Retry</button></div></div></div>`
+            : html`<div class="card"><div class="empty">${this._loadFailed ? (this._error || tr(lang, "load_failed")) : tr(lang, "waiting_ha")}<div style="margin-top:10px;"><button type="button" class="primary sm" @click=${() => void this._load()}>${tr(lang, "retry")}</button></div></div></div>`
           : html`<div class="ha-tab-enter">${this._tab === "overview" ? renderOverviewView(viewCtx) : this._tab === "banking" ? renderBankingView(viewCtx) : this._tab === "portfolio" ? renderPortfolioView(viewCtx) : this._tab === "cashflow" ? renderCashflowView(viewCtx) : renderMoreView(viewCtx)}</div>`}
       </div>
       ${renderHaNav(
@@ -460,7 +462,7 @@ export class FinTSCopilotPanel extends LitElement {
         {
           active: this._tab === "more",
           label: tr(lang, "nav_more"),
-          onClick: () => this._setTab("more", this._moreTab === "settings" ? "settings" : "moneymanager"),
+          onClick: () => this._setTab("more", this._moreTab || "moneymanager"),
         },
       )}
       ${renderBookingModal({

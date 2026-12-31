@@ -46,8 +46,8 @@ export function renderCashflowContractsView(ctx: PanelViewContext): TemplateResu
                     <div class="sub">${fmtDate(m.candidate_date, locale)} · ${fmtEur(m.candidate_amount, 2, locale)} · ${Math.round(Number(m.similarity || 0) * 100)}%</div>
                   </span>
                   <span style="display:flex;gap:6px;">
-                    <button type="button" class="primary sm" @click=${() => void ctx.callAction({ type: "finance_hub/contract_merge", contract_key: m.contract_key, candidate_key: m.candidate_key, accept: true }, "Merged")}>${lang === "de" ? "Ja" : "Yes"}</button>
-                    <button type="button" class="sm" @click=${() => void ctx.callAction({ type: "finance_hub/contract_merge", contract_key: m.contract_key, candidate_key: m.candidate_key, accept: false }, "Dismissed")}>${lang === "de" ? "Nein" : "No"}</button>
+                    <button type="button" class="primary sm" @click=${() => void ctx.callAction({ type: "finance_hub/contract_merge", contract_key: m.contract_key, candidate_key: m.candidate_key, accept: true }, lang === "de" ? "Zusammengeführt" : "Merged")}>${lang === "de" ? "Ja" : "Yes"}</button>
+                    <button type="button" class="sm" @click=${() => void ctx.callAction({ type: "finance_hub/contract_merge", contract_key: m.contract_key, candidate_key: m.candidate_key, accept: false }, lang === "de" ? "Verworfen" : "Dismissed")}>${lang === "de" ? "Nein" : "No"}</button>
                   </span>
                 </div>
               `,
