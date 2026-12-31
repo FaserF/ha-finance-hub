@@ -107,7 +107,7 @@ export function renderIncomeExpenseBars(
         <strong>${active.month}</strong>
         <span style="color:var(--pos);">${tr(lang, "income")}: <strong class="privacy-val">${fmtEur(active.income, 0, locale)}</strong></span>
         <span style="color:var(--neg);">${tr(lang, "expenses")}: <strong class="privacy-val">${fmtEur(active.expenses, 0, locale)}</strong></span>
-        <span class="${net >= 0 ? "pos" : "neg"}">Netto: <strong class="privacy-val">${fmtEur(net, 0, locale)}</strong> (${savRate.toFixed(1)}%)</span>
+        <span class="${net >= 0 ? "pos" : "neg"}">${lang === "de" ? "Netto" : "Net"}: <strong class="privacy-val">${fmtEur(net, 0, locale)}</strong> (${savRate.toFixed(1)}%)</span>
       </div>
       <div style="overflow-x:auto;padding-bottom:4px;">
         <div style="display:grid;grid-template-columns:repeat(${series.length},${scrollable ? "minmax(42px,1fr)" : "minmax(0,1fr)"});gap:6px;align-items:end;height:138px;padding-top:8px;${scrollable ? `min-width:${series.length * 46}px;` : ""}">

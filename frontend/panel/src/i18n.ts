@@ -288,6 +288,8 @@ const STRINGS: Record<string, { de: string; en: string }> = {
   tax_memberships: { de: "Mitgliedsbeiträge", en: "Memberships" },
   tax_insurances: { de: "Versicherungen", en: "Insurances" },
   tax_payments: { de: "Steuerzahlungen / Finanzamt", en: "Tax Payments / Authority" },
+  delete: { de: "Löschen", en: "Delete" },
+  contract_rejected: { de: "Abgelehnt", en: "Rejected" },
 };
 
 export function tr(
