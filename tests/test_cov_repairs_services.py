@@ -45,7 +45,7 @@ def _ensure_repairs_base() -> None:
             def async_abort(self, *, reason: str) -> dict[str, Any]:
                 return {"type": "abort", "reason": reason}
 
-        repairs_mod.RepairsFlow = _FakeRepairsFlow
+        setattr(repairs_mod, "RepairsFlow", _FakeRepairsFlow)
 
 
 _ensure_repairs_base()
@@ -186,24 +186,23 @@ async def test_repair_flow_psd2_paths(mock_hass: MagicMock) -> None:
     flow.hass = mock_hass
     with patch.object(repairs, "EnableBankingClient", return_value=eb_client):
         res = await flow.async_step_init()
-        assert (
-            res["step_id"] == "renew_psd2" and res["errors"]["base"] == "cannot_connect"
-        )
+        assert res["step_id"] == "renew_psd2"
+        assert res["errors"] is not None and res["errors"]["base"] == "cannot_connect"
 
         eb_client.async_start_auth = AsyncMock(return_value="https://bank/auth")
         res = await flow.async_step_renew_psd2({"eb_code": "   "})
-        assert res["errors"]["eb_code"] == "missing_auth_code"
+        assert res["errors"] is not None and res["errors"]["eb_code"] == "missing_auth_code"
         assert flow._auth_url == "https://bank/auth"
 
         res = await flow.async_step_renew_psd2(
             {"eb_code": "https://cb/?code=ok&state=wrong"}
         )
-        assert res["errors"]["base"] == "invalid_auth"
+        assert res["errors"] is not None and res["errors"]["base"] == "invalid_auth"
 
         res = await flow.async_step_renew_psd2(
             {"eb_code": f"https://cb/?code=ok&state={flow._oauth_state}"}
         )
-        assert res["errors"]["base"] == "cannot_connect"
+        assert res["errors"] is not None and res["errors"]["base"] == "cannot_connect"
 
         eb_client.async_create_session = AsyncMock(
             return_value={"session_id": "s2", "access": {"valid_until": "2027-01-01"}}
@@ -237,9 +236,8 @@ async def test_repair_flow_fints_and_legacy(mock_hass: MagicMock) -> None:
     flow.hass = mock_hass
     with patch.object(repairs, "FinTSClient", return_value=fints_client):
         assert (await flow.async_step_init())["step_id"] == "renew_fints"
-        assert (await flow.async_step_renew_fints({CONF_PIN: "new"}))["errors"][
-            "base"
-        ] == "invalid_auth"
+        err_res = await flow.async_step_renew_fints({CONF_PIN: "new"})
+        assert err_res["errors"] is not None and err_res["errors"]["base"] == "invalid_auth"
         fints_client.async_fetch_all_data = AsyncMock(return_value={})
         with patch.object(repairs.ir, "async_delete_issue"):
             res = await flow.async_step_renew_fints(
@@ -283,10 +281,10 @@ def test_ai_insights_sensors() -> None:
     )
     forecast, yoy, anomalies = build_ai_insight_sensors(hub_full)
     assert forecast.native_value == 1234.57
-    assert forecast.extra_state_attributes["note"] == "ok"
+    assert forecast.extra_state_attributes is not None and forecast.extra_state_attributes["note"] == "ok"
     assert yoy.native_value == 21.4
-    assert yoy.extra_state_attributes["savings_rate_pct"] == 21.36
-    assert anomalies.native_value == 3 and anomalies.extra_state_attributes[
+    assert yoy.extra_state_attributes is not None and yoy.extra_state_attributes["savings_rate_pct"] == 21.36
+    assert anomalies.native_value == 3 and anomalies.extra_state_attributes is not None and anomalies.extra_state_attributes[
         "items"
     ] == ["x"]
 
@@ -359,7 +357,7 @@ async def test_services_extra_hub_services(mock_hass: MagicMock) -> None:
         with pytest.raises(HomeAssistantError):
             await handlers[f"{DOMAIN}.{name}"](SimpleNamespace(data={}))
 
-    txs = {
+    txs: dict[str, Any] = {
         "p1": {"source": "paperless_pending"},
         "t1": {"paperless_doc_id": 5, "invoice_ref": "INV-1", "amount": -10},
     }
