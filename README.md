@@ -29,7 +29,7 @@ Unified Home Assistant Finance & Banking Hub (FinTS 3.0, PayPal & Klarna via PSD
 
 > Explore the documentation at **[https://faserf.github.io/ha-finance-hub/](https://faserf.github.io/ha-finance-hub/)** — configuration guides, usage examples, and troubleshooting.
 
-[🚀 Getting Started](https://faserf.github.io/ha-finance-hub/getting-started/) · [🛠️ Troubleshooting](https://faserf.github.io/ha-finance-hub/troubleshooting/) · [🛡️ Security](https://faserf.github.io/ha-finance-hub/security/) · [📄 Blueprints](https://faserf.github.io/ha-finance-hub/blueprints/) · [📄 Mcp](https://faserf.github.io/ha-finance-hub/mcp/) · [📄 Panel And Pwa](https://faserf.github.io/ha-finance-hub/panel-and-pwa/) · [📄 Paperless And Ai](https://faserf.github.io/ha-finance-hub/paperless-and-ai/) · [📄 Providers](https://faserf.github.io/ha-finance-hub/providers/)
+[🚀 Getting Started](https://faserf.github.io/ha-finance-hub/getting-started/) · [🛠️ Troubleshooting](https://faserf.github.io/ha-finance-hub/troubleshooting/) · [🛡️ Security](https://faserf.github.io/ha-finance-hub/security/) · [📄 Blueprints](https://faserf.github.io/ha-finance-hub/blueprints/) · [📄 Mcp](https://faserf.github.io/ha-finance-hub/mcp/) · [📄 Panel And Pwa](https://faserf.github.io/ha-finance-hub/panel-and-pwa/) · [📄 Paperless And Ai](https://faserf.github.io/ha-finance-hub/paperless-and-ai/) · [📄 Providers](https://faserf.github.io/ha-finance-hub/providers/) · [📄 Services](https://faserf.github.io/ha-finance-hub/services/)
 <!-- readme:docs-end -->
 
 <!-- readme:auto-start -->
@@ -42,7 +42,7 @@ Unified Home Assistant Finance & Banking Hub (FinTS 3.0, PayPal & Klarna via PSD
 
 ## 📋 Prerequisites
 
-- Home Assistant `2025.1.0+`
+- Home Assistant `2026.12.0+`
 - HACS / Home Assistant Marketplace (recommended) or manual copy
 
 ## 🚀 Quickstart

@@ -14,10 +14,10 @@ Open **Settings → Devices & Services → Finance Hub → Configure**:
 | `mcp_allow_trading` | `false` | Opt-in gate required for Trading 212 and Alpaca real-money order placement/cancellation. |
 | `yahoo_watchlist_symbols` | `""` | Comma-separated Yahoo symbols polled every 15 min as HA sensors. |
 
-## Tools (22)
+## Tools (24)
 
-- **Portfolio (5):** `finance_get_net_worth`, `finance_get_accounts`, `finance_get_portfolio_holdings`, `finance_get_portfolio_xray`, `finance_get_dividends`
-- **Banking & Analytics (6):** `finance_get_transactions`, `finance_get_cashflow_summary`, `finance_get_recurring_payments`, `finance_get_ai_insights`, `finance_trigger_sync`, `finance_upsert_manual_account`
+- **Portfolio (6):** `finance_get_net_worth`, `finance_get_net_worth_history`, `finance_get_accounts`, `finance_get_portfolio_holdings`, `finance_get_portfolio_xray`, `finance_get_dividends`
+- **Banking & Analytics (7):** `finance_get_transactions`, `finance_get_cashflow_summary`, `finance_get_recurring_payments`, `finance_get_ai_insights`, `finance_trigger_sync`, `finance_upsert_manual_account`, `finance_get_mail_documents`
 - **Yahoo Market Data (4):** `finance_get_quote`, `finance_search_ticker`, `finance_get_historical_data`, `finance_get_market_overview`
 - **Trading 212 Orders (4):** `finance_t212_get_orders` (read-only), plus gated `finance_t212_place_market_order`, `finance_t212_place_limit_order`, `finance_t212_cancel_order` (`confirm_live=true` required on live accounts)
 - **Alpaca Orders (3):** gated `finance_alpaca_place_order`, `finance_alpaca_cancel_order`, `finance_alpaca_close_position` (`confirm_live=true` required on live accounts)
