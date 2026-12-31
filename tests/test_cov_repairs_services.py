@@ -103,6 +103,7 @@ def _make_hub(
 ) -> MagicMock:
     store = MagicMock(
         data=store_data if store_data is not None else {},
+        async_load=AsyncMock(),
         async_save=AsyncMock(),
         get_all_transactions=MagicMock(return_value=[]),
     )
@@ -110,6 +111,7 @@ def _make_hub(
         last_update_success=True,
         data=data or {},
         config_entry=MagicMock(options={"ai_notify_service": "notify.mobile"}),
+        _get_hub_options=MagicMock(return_value={"ai_notify_service": "notify.mobile"}),
         history_store=store,
         async_update_listeners=MagicMock(),
         async_recompute=AsyncMock(),
