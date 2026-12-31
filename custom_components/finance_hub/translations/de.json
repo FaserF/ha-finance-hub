@@ -301,6 +301,22 @@
         "data_description": {
           "reauth_action": "Wähle die Erneuerung über das erkannte Companion Add-on oder den Direkt-Login."
         }
+      },
+      "moneymanager": {
+        "title": "MoneyManager (Haushaltsbuch) verbinden",
+        "description": "Verbinde deinen lokalen MoneyManager HTTP-Server.",
+        "data": {
+          "host": "Host / IP",
+          "port": "Port",
+          "passcode": "Passcode (optional)",
+          "use_ssl": "HTTPS verwenden"
+        },
+        "data_description": {
+          "host": "Hostname oder IP-Adresse von MoneyManager.",
+          "port": "TCP-Port des MoneyManager-Servers.",
+          "passcode": "Optionaler Passcode falls auf dem Server aktiv.",
+          "use_ssl": "TLS/HTTPS-Verbindung aktivieren."
+        }
       }
     },
     "error": {
@@ -338,7 +354,8 @@
       "invalid_auth": "Ungültige Zugangsdaten oder falsche PIN von der Bank abgewiesen.",
       "reconfigure_successful": "Konfiguration erfolgreich aktualisiert.",
       "single_instance_allowed": "Es wird nur eine Instanz unterstützt.",
-      "unknown": "Ein unerwarteter Fehler ist aufgetreten."
+      "unknown": "Ein unerwarteter Fehler ist aufgetreten.",
+      "invalid_server_url": "Die FinTS-Server-URL muss mit https:// beginnen."
     },
     "progress": {
       "connecting": "Verbindung wird hergestellt und Konfiguration wird geprüft...",
@@ -393,19 +410,16 @@
           "mcp_enabled": "Finance-Hub-MCP-Server aktivieren (/api/finance_hub/mcp)",
           "mcp_api_token": "MCP-API-Token (wird bei Aktivierung automatisch erzeugt, wenn leer)",
           "mcp_read_only": "MCP-Schreibschutzmodus",
-          "mcp_allow_trading": "Echtgeld-Trading-212-Order-Tools über MCP erlauben (Opt-in)"
-        },
-        "sections": {
-          "github_api": {
-            "name": "GitHub API (Optional)",
-            "description": "Optionaler GitHub-API-Token für höhere Limits (5.000 Anfr./h). Wenn HA Sentinel installiert und mit GitHub verbunden ist, wird es automatisch genutzt.",
-            "data": {
-              "github_token": "GitHub Personal Access Token (optionales Override)"
-            },
-            "data_description": {
-              "github_token": "Optionales GitHub Personal Access Token zur Erhöhung der API-Limits für Update-Prüfungen."
-            }
-          }
+          "mcp_allow_trading": "Echtgeld-Trading-212-Order-Tools über MCP erlauben (Opt-in)",
+          "paperless_pending_max_age_days": "Paperless Offene Rechnungen Max. Alter (Tage)",
+          "ai_enabled": "KI-Funktionen aktivieren",
+          "ai_entity_id": "KI-Konversations-Entität",
+          "ai_doc_matching_enabled": "KI-Abgleich für Paperless-Belege",
+          "ai_forecast_enabled": "KI-12-Monats-Prognose",
+          "ai_yoy_review_enabled": "KI-Jahresrückblick (YoY)",
+          "ai_categorization_enabled": "KI-Kategorisierung",
+          "ai_refresh_hours": "KI-Aktualisierungsintervall (Stunden)",
+          "ai_notify_service": "KI-Benachrichtigungsdienst"
         },
         "data_description": {
           "scan_interval": "Abfrageintervall in Sekunden zwischen automatischen Aktualisierungen.",
@@ -446,7 +460,16 @@
           "mcp_enabled": "Den Finance-Hub-MCP-Server-Endpunkt in Home Assistant aktivieren.",
           "mcp_api_token": "Bearer-Token zum Schutz des MCP-Endpunkts; wird bei leerem Feld automatisch erzeugt.",
           "mcp_read_only": "MCP-Tools auf reine Leseabfragen ohne Schreib- oder Orderaktionen beschränken.",
-          "mcp_allow_trading": "Explizites Opt-in für Echtgeld-Trading-212-Order-Tools über MCP."
+          "mcp_allow_trading": "Explizites Opt-in für Echtgeld-Trading-212-Order-Tools über MCP.",
+          "paperless_pending_max_age_days": "Tage bis offene, nicht zugeordnete Paperless-Belege verfallen.",
+          "ai_enabled": "Hauptschalter für Home Assistant KI-Funktionen.",
+          "ai_entity_id": "Conversation- oder AI-Task-Entität für Abgleich und Zusammenfassungen.",
+          "ai_doc_matching_enabled": "KI als Fallback beim Zuordnen von Paperless-Rechnungen nutzen.",
+          "ai_forecast_enabled": "KI-Zusammenfassungen für die 12-Monats-Prognose erzeugen.",
+          "ai_yoy_review_enabled": "KI-Zusammenfassungen für Jahresrückblicke erzeugen.",
+          "ai_categorization_enabled": "KI-Vorschläge für unklare Buchungskategorien erlauben.",
+          "ai_refresh_hours": "Mindestabstand in Stunden zwischen automatischen KI-Auswertungen.",
+          "ai_notify_service": "Optionaler Notify-Service für KI-Insights mit notify=true."
         }
       }
     }

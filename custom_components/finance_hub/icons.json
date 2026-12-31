@@ -19,12 +19,6 @@
       "net_worth": {
         "default": "mdi:scale-balance"
       },
-      "bank_name": {
-        "default": "mdi:domain"
-      },
-      "active_tan_mechanism": {
-        "default": "mdi:shield-key-outline"
-      },
       "holdings_account": {
         "default": "mdi:chart-pie"
       }
@@ -33,8 +27,8 @@
       "connection": {
         "default": "mdi:bank-check"
       },
-      "tan_required": {
-        "default": "mdi:security"
+      "contract_cancellation_due": {
+        "default": "mdi:calendar-alert"
       }
     },
     "button": {
@@ -52,6 +46,24 @@
     },
     "get_holdings": {
       "service": "mdi:chart-timeline-variant"
+    },
+    "import_transactions": {
+      "service": "mdi:file-import"
+    },
+    "sync_paperless": {
+      "service": "mdi:file-document-check"
+    },
+    "generate_ai_insights": {
+      "service": "mdi:creation"
+    },
+    "ingest_receipt": {
+      "service": "mdi:receipt-text"
+    },
+    "upsert_manual_account": {
+      "service": "mdi:bank-plus"
+    },
+    "set_budget": {
+      "service": "mdi:wallet-outline"
     }
   }
 }

@@ -301,6 +301,22 @@
         "data_description": {
           "reauth_action": "Select how to renew your session using the detected companion add-on or direct login."
         }
+      },
+      "moneymanager": {
+        "title": "Connect MoneyManager (Haushaltsbuch)",
+        "description": "Connect your local MoneyManager HTTP server.",
+        "data": {
+          "host": "Host / IP",
+          "port": "Port",
+          "passcode": "Passcode (optional)",
+          "use_ssl": "Use HTTPS"
+        },
+        "data_description": {
+          "host": "Hostname or IP address of MoneyManager.",
+          "port": "TCP port of the MoneyManager server.",
+          "passcode": "Optional passcode if enabled on server.",
+          "use_ssl": "Enable TLS/HTTPS connection."
+        }
       }
     },
     "error": {
@@ -338,7 +354,8 @@
       "invalid_auth": "Invalid bank credentials or PIN rejected by the bank.",
       "reconfigure_successful": "Configuration updated successfully.",
       "single_instance_allowed": "Only a single instance is supported.",
-      "unknown": "Unexpected error occurred."
+      "unknown": "Unexpected error occurred.",
+      "invalid_server_url": "FinTS server URL must start with https://."
     },
     "progress": {
       "connecting": "Connecting and validating configuration...",
@@ -393,19 +410,16 @@
           "mcp_enabled": "Enable Finance Hub MCP Server (/api/finance_hub/mcp)",
           "mcp_api_token": "MCP API Token (auto-generated if empty when enabled)",
           "mcp_read_only": "MCP Read-Only Mode",
-          "mcp_allow_trading": "Allow real-money Trading 212 order tools via MCP (opt-in)"
-        },
-        "sections": {
-          "github_api": {
-            "name": "GitHub API (Optional)",
-            "description": "Optional GitHub API token for higher rate limits (5,000 req/h). If HA Sentinel is installed and connected to GitHub, it is used automatically.",
-            "data": {
-              "github_token": "GitHub Personal Access Token (optional override)"
-            },
-            "data_description": {
-              "github_token": "Optional GitHub Personal Access Token to raise API rate limits for update checks."
-            }
-          }
+          "mcp_allow_trading": "Allow real-money Trading 212 order tools via MCP (opt-in)",
+          "paperless_pending_max_age_days": "Paperless Pending Max Age (days)",
+          "ai_enabled": "Enable AI Features",
+          "ai_entity_id": "AI Conversation Entity",
+          "ai_doc_matching_enabled": "AI Paperless Document Matching",
+          "ai_forecast_enabled": "AI 12-Month Forecast",
+          "ai_yoy_review_enabled": "AI Year-in-Review (YoY)",
+          "ai_categorization_enabled": "AI Transaction Categorization",
+          "ai_refresh_hours": "AI Refresh Interval (hours)",
+          "ai_notify_service": "AI Insights Notify Service"
         },
         "data_description": {
           "scan_interval": "Polling interval in seconds between automatic provider refreshes.",
@@ -446,7 +460,16 @@
           "mcp_enabled": "Expose the Finance Hub MCP server endpoint inside Home Assistant.",
           "mcp_api_token": "Bearer token protecting the MCP endpoint; auto-generated when left blank.",
           "mcp_read_only": "Restrict MCP tools to read-only queries without modifying state or orders.",
-          "mcp_allow_trading": "Explicit opt-in allowing real-money Trading 212 order tools via MCP."
+          "mcp_allow_trading": "Explicit opt-in allowing real-money Trading 212 order tools via MCP.",
+          "paperless_pending_max_age_days": "Days before unmatched pending Paperless invoices expire from cashflow.",
+          "ai_enabled": "Master toggle for Home Assistant AI/conversation enrichment.",
+          "ai_entity_id": "Conversation or AI Task entity ID used for matching and summaries.",
+          "ai_doc_matching_enabled": "Use AI fallback when matching Paperless-ngx invoices to bookings.",
+          "ai_forecast_enabled": "Generate AI narrative summaries for 12-month savings forecasts.",
+          "ai_yoy_review_enabled": "Generate AI narrative summaries for Year-in-Review reports.",
+          "ai_categorization_enabled": "Allow AI-assisted categorization suggestions for unclear bookings.",
+          "ai_refresh_hours": "Minimum hours between automatic AI insight refreshes.",
+          "ai_notify_service": "Optional notify service called when generate_ai_insights uses notify=true."
         }
       }
     }
