@@ -7,10 +7,10 @@ from datetime import date
 from typing import Any
 
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import storage
 
 from .const import DOMAIN
 from .hub_coordinator import HUB_COORDINATOR_KEY
+from .mariadb_kv import HubStore
 from .paperless_sync import find_matching_transaction
 
 _LOGGER = logging.getLogger(__name__)
@@ -91,7 +91,7 @@ async def async_ingest_grocery_receipt(
         return {"status": "invalid", "error": "Missing receipt_id or non-zero total"}
 
     composite_key = f"{rec['provider']}:{rec['receipt_id']}"
-    meta_store: storage.Store[dict[str, Any]] = storage.Store(hass, 1, _SYNC_STORE_KEY)
+    meta_store = HubStore(hass, 1, _SYNC_STORE_KEY)
     meta = await meta_store.async_load()
     synced_map: dict[str, Any] = dict(meta) if isinstance(meta, dict) else {}
 
@@ -102,10 +102,12 @@ async def async_ingest_grocery_receipt(
             "matched_tx_id": synced_map[composite_key].get("tx_id"),
         }
 
+    hub_coord = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
     store = history_store
     if store is None:
-        hub_coord = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
         store = getattr(hub_coord, "history_store", None)
+    if store is not None and hasattr(store, "async_load"):
+        await store.async_load()
 
     existing_txs: list[dict[str, Any]] = []
     if store is not None and hasattr(store, "get_all_transactions"):
@@ -123,6 +125,8 @@ async def async_ingest_grocery_receipt(
             )
             if hasattr(store, "async_save"):
                 await store.async_save()
+            if hub_coord is not None and hasattr(hub_coord, "async_recompute"):
+                await hub_coord.async_recompute()
         synced_map[composite_key] = {"status": "enriched", "tx_id": tx_id}
         await meta_store.async_save(synced_map)
         _LOGGER.debug(
@@ -157,6 +161,8 @@ async def async_ingest_grocery_receipt(
         )
         if hasattr(store, "async_save"):
             await store.async_save()
+        if hub_coord is not None and hasattr(hub_coord, "async_recompute"):
+            await hub_coord.async_recompute()
 
     synced_map[composite_key] = {"status": "created", "tx_id": standalone_id}
     await meta_store.async_save(synced_map)

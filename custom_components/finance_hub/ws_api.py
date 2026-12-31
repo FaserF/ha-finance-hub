@@ -100,6 +100,7 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
                     "festgeld",
                     "verrechnungskonto",
                     "depot",
+                    "real_estate",
                     "other",
                 ]
             ),
@@ -342,12 +343,68 @@ def async_setup_ws_api(hass: HomeAssistant) -> None:
         await hub.async_recompute()
         connection.send_result(msg["id"], {"ok": True, "safe_to_spend_config": cfg})
 
+    @websocket_api.websocket_command({"type": "finance_hub/delete_manual_account", vol.Required("account_id"): str})
+    @websocket_api.require_admin
+    @websocket_api.async_response
+    async def ws_delete_manual_account(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+        hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
+        if hub is None:
+            connection.send_error(msg["id"], "not_ready", "Finance Hub is not loaded")
+            return
+        await hub.history_store.async_load()
+        removed = hub.history_store.delete_manual_account(msg["account_id"].strip())
+        await hub.async_recompute()
+        connection.send_result(msg["id"], {"ok": True, "removed": removed})
+
+    @websocket_api.websocket_command({"type": "finance_hub/delete_category_rule", vol.Required("pattern"): str})
+    @websocket_api.require_admin
+    @websocket_api.async_response
+    async def ws_delete_category_rule(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+        hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
+        if hub is None:
+            connection.send_error(msg["id"], "not_ready", "Finance Hub is not loaded")
+            return
+        await hub.history_store.async_load()
+        removed = hub.history_store.delete_category_rule(msg["pattern"])
+        await hub.async_recompute()
+        connection.send_result(msg["id"], {"ok": True, "removed": removed})
+
+    @websocket_api.websocket_command({"type": "finance_hub/delete_budget", vol.Required("category"): str})
+    @websocket_api.require_admin
+    @websocket_api.async_response
+    async def ws_delete_budget(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+        hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
+        if hub is None:
+            connection.send_error(msg["id"], "not_ready", "Finance Hub is not loaded")
+            return
+        await hub.history_store.async_load()
+        removed = hub.history_store.delete_budget(msg["category"])
+        await hub.async_recompute()
+        connection.send_result(msg["id"], {"ok": True, "removed": removed})
+
+    @websocket_api.websocket_command({"type": "finance_hub/delete_asset_override", vol.Required("identifier"): str})
+    @websocket_api.require_admin
+    @websocket_api.async_response
+    async def ws_delete_asset_override(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+        hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
+        if hub is None:
+            connection.send_error(msg["id"], "not_ready", "Finance Hub is not loaded")
+            return
+        await hub.history_store.async_load()
+        removed = hub.history_store.delete_asset_override(msg["identifier"])
+        await hub.async_recompute()
+        connection.send_result(msg["id"], {"ok": True, "removed": removed})
+
     websocket_api.async_register_command(hass, ws_copilot_snapshot)
     websocket_api.async_register_command(hass, ws_sync_now)
     websocket_api.async_register_command(hass, ws_upsert_manual_account)
+    websocket_api.async_register_command(hass, ws_delete_manual_account)
     websocket_api.async_register_command(hass, ws_set_budget)
+    websocket_api.async_register_command(hass, ws_delete_budget)
     websocket_api.async_register_command(hass, ws_set_category_rule)
+    websocket_api.async_register_command(hass, ws_delete_category_rule)
     websocket_api.async_register_command(hass, ws_set_asset_override)
+    websocket_api.async_register_command(hass, ws_delete_asset_override)
     websocket_api.async_register_command(hass, ws_set_account_interest_rate)
     websocket_api.async_register_command(hass, ws_set_safe_to_spend_config)
     websocket_api.async_register_command(hass, ws_security_detail)

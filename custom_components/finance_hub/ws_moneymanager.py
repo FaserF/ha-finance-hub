@@ -351,6 +351,7 @@ def async_register_moneymanager_ws(hass: HomeAssistant, websocket_api: Any) -> N
         if hub is None:
             connection.send_error(msg["id"], "not_ready", "Finance Hub is not loaded")
             return
+        await hub.history_store.async_load()
         tags = dict(hub.history_store.data.get("position_tags") or {})
         clean_tag = str(msg["tag"]).strip()
         if clean_tag:
@@ -383,6 +384,7 @@ def async_register_moneymanager_ws(hass: HomeAssistant, websocket_api: Any) -> N
         if hub is None:
             connection.send_error(msg["id"], "not_ready", "Finance Hub is not loaded")
             return
+        await hub.history_store.async_load()
         goal_id = str(msg.get("goal_id") or "").strip() or f"goal_{secrets.token_hex(4)}"
         goals = [
             g
@@ -417,6 +419,7 @@ def async_register_moneymanager_ws(hass: HomeAssistant, websocket_api: Any) -> N
         if hub is None:
             connection.send_error(msg["id"], "not_ready", "Finance Hub is not loaded")
             return
+        await hub.history_store.async_load()
         hub.history_store.data["financial_goals"] = [
             g
             for g in (hub.history_store.data.get("financial_goals") or [])
@@ -444,34 +447,26 @@ def async_register_moneymanager_ws(hass: HomeAssistant, websocket_api: Any) -> N
         connection.send_result(msg["id"], res)
 
     @websocket_api.websocket_command(
-        {
-            "type": "finance_hub/mark_tx_reviewed",
-            vol.Optional("tx_ids"): [str],
-            vol.Optional("mark_all", default=False): bool,
-        }
+        {"type": "finance_hub/mark_tx_reviewed", vol.Optional("tx_id"): str, vol.Optional("reviewed"): bool, vol.Optional("tx_ids"): [str], vol.Optional("mark_all", default=False): bool}
     )
     @websocket_api.require_admin
     @websocket_api.async_response
-    async def ws_mark_tx_reviewed(
-        hass: HomeAssistant,
-        connection: websocket_api.ActiveConnection,
-        msg: dict[str, Any],
-    ) -> None:
+    async def ws_mark_tx_reviewed(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
         hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
         if hub is None:
             connection.send_error(msg["id"], "not_ready", "Finance Hub is not loaded")
             return
+        await hub.history_store.async_load()
         reviewed = set(hub.history_store.data.get("reviewed_tx_ids") or [])
         if msg.get("mark_all"):
-            for tx in (hub.data or {}).get(
-                "transactions"
-            ) or hub.history_store.get_all_transactions():
-                if tx.get("id"):
-                    reviewed.add(str(tx["id"]))
-        for tid in msg.get("tx_ids") or []:
-            reviewed.add(str(tid))
+            reviewed.update(str(tx["id"]) for tx in ((hub.data or {}).get("transactions") or hub.history_store.get_all_transactions()) if tx.get("id"))
+        if msg.get("tx_id"):
+            tid = str(msg["tx_id"])
+            reviewed.add(tid) if msg.get("reviewed", True) else reviewed.discard(tid)
+        reviewed.update(str(tid) for tid in (msg.get("tx_ids") or []))
         hub.history_store.data["reviewed_tx_ids"] = sorted(reviewed)
         await hub.history_store.async_save()
+        await hub.async_recompute()
         connection.send_result(msg["id"], {"ok": True, "count": len(reviewed)})
 
     for cmd in (

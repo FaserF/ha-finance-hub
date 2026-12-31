@@ -29,6 +29,7 @@ class _FakeStore:
 async def test_ingest_receipt_enriches_matching_bank_tx() -> None:
     """Matching bank/card booking is enriched without creating a duplicate tx."""
     hass = MagicMock()
+    hass.data = {}
     store = MagicMock()
     store.get_all_transactions.return_value = [
         {
@@ -41,11 +42,12 @@ async def test_ingest_receipt_enriches_matching_bank_tx() -> None:
             "source": "fints",
         }
     ]
+    store.async_load = AsyncMock()
     store.async_save = AsyncMock()
     fake = _FakeStore()
 
     with patch(
-        "custom_components.finance_hub.receipt_sync.storage.Store",
+        "custom_components.finance_hub.receipt_sync.HubStore",
         return_value=fake,
     ):
         res = await async_ingest_grocery_receipt(
@@ -74,13 +76,15 @@ async def test_ingest_receipt_enriches_matching_bank_tx() -> None:
 async def test_ingest_receipt_creates_standalone_for_cash() -> None:
     """Unmatched cash receipt creates a deduplicated standalone transaction."""
     hass = MagicMock()
+    hass.data = {}
     store = MagicMock()
     store.get_all_transactions.return_value = []
+    store.async_load = AsyncMock()
     store.async_save = AsyncMock()
     fake = _FakeStore()
 
     with patch(
-        "custom_components.finance_hub.receipt_sync.storage.Store",
+        "custom_components.finance_hub.receipt_sync.HubStore",
         return_value=fake,
     ):
         res = await async_ingest_grocery_receipt(
@@ -107,11 +111,13 @@ async def test_ingest_receipt_creates_standalone_for_cash() -> None:
 async def test_ingest_receipt_deduplicates() -> None:
     """Already-ingested receipt returns duplicate without writing."""
     hass = MagicMock()
+    hass.data = {}
     store = MagicMock()
+    store.async_load = AsyncMock()
     fake = _FakeStore({"lidl:lidl_99": {"status": "enriched", "tx_id": "bank_tx_1"}})
 
     with patch(
-        "custom_components.finance_hub.receipt_sync.storage.Store",
+        "custom_components.finance_hub.receipt_sync.HubStore",
         return_value=fake,
     ):
         res = await async_ingest_grocery_receipt(

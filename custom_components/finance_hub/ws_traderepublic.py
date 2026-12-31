@@ -235,6 +235,11 @@ def async_register_tr_ws(hass: HomeAssistant, websocket_api: Any) -> None:
         tok = msg["session_token"].strip().strip('"').strip("'")
         rtok = str(msg.get("refresh_token") or "").strip().strip('"').strip("'")
         _apply_tr_tokens(hass, coord, tok, rtok)
+        keeper = hass.data.get(DOMAIN, {}).get(
+            f"{coord.config_entry.entry_id}_tr_keeper"
+        )
+        if keeper is not None:
+            await keeper.async_save_tokens()
         await coord.async_request_refresh()
         hub = hass.data.get(DOMAIN, {}).get(HUB_COORDINATOR_KEY)
         if hub is not None:

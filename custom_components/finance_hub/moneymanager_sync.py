@@ -325,7 +325,10 @@ def delete_manual_tx(history_store: Any, tx_id: str) -> bool:
     if not isinstance(txs, dict):
         return False
     existing = txs.get(str(tx_id))
-    if not isinstance(existing, dict) or str(existing.get("source") or "") != "manual":
+    if not isinstance(existing, dict) or str(existing.get("source") or "") not in (
+        "manual",
+        "manual_recurring",
+    ):
         return False
     txs.pop(str(tx_id), None)
     return True
