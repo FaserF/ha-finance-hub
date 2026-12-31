@@ -38,7 +38,14 @@ class _FakeConn:
 def _make_ws_api() -> tuple[dict[str, Any], Any]:
     handlers: dict[str, Any] = {}
     ws = MagicMock()
-    ws.websocket_command = lambda schema: (lambda fn: (setattr(fn, "_schema", schema), fn)[1])
+    def _attach_schema(schema: Any) -> Any:
+        def _wrap(fn: Any) -> Any:
+            fn._schema = schema
+            return fn
+
+        return _wrap
+
+    ws.websocket_command = _attach_schema
     ws.require_admin = lambda fn: fn
     ws.async_response = lambda fn: fn
 
@@ -56,8 +63,8 @@ def _make_hass_with_hub() -> tuple[Any, Any]:
     hass.config.path = lambda *parts: "/tmp/" + "/".join(parts)
     hub = MagicMock()
     store = FinTSHistoryStore(hass, "portfolio_hub")
-    store._store.async_load = AsyncMock(return_value=None)
-    store._store.async_save = AsyncMock()
+    store._store.async_load = AsyncMock(return_value=None)  # type: ignore[method-assign]
+    store._store.async_save = AsyncMock()  # type: ignore[method-assign]
     hub.history_store = store
     hub.async_recompute = AsyncMock()
     hub.data = {"transactions": [{"id": "t1"}, {"id": "t2"}]}

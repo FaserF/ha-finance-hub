@@ -8,7 +8,7 @@ files = {
     'de.json': 'custom_components/finance_hub/translations/de.json'
 }
 
-def check_section(obj, missing, total_desc, prefix=''):
+def check_section(obj: object, missing: list[str], total_desc: list[int], prefix: str = '') -> None:
     if isinstance(obj, dict):
         if 'data' in obj and 'data_description' in obj:
             for field in obj['data']:
@@ -26,8 +26,8 @@ for name, path in files.items():
     with open(path) as f:
         data = json.load(f)
 
-    missing = []
-    total_desc = [0]
+    missing: list[str] = []
+    total_desc: list[int] = [0]
     check_section(data, missing, total_desc)
 
     status = 'OK' if not missing else 'FAIL'

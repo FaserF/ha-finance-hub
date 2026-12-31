@@ -47,7 +47,7 @@ async def test_history_store_async_load_preserves_dynamic_keys() -> None:
         "ff_backfill_last_run": "2026-12-01T00:00:00+00:00",
         "sent_cancel_alerts": [["c1", "2026-12-31"]],
     }
-    store._store.async_load = AsyncMock(return_value=stored)
+    store._store.async_load = AsyncMock(return_value=stored)  # type: ignore[method-assign]
     await store.async_load()
 
     for key, val in stored.items():
