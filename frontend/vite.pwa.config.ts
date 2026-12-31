@@ -6,4 +6,7 @@ export default defineHaPanelConfig({
   entry: "pwa/src/main.ts",
   outDir: "../custom_components/finance_hub/static/pwa",
   fileName: "finance-hub-pwa.js",
+  extra: {
+    publicDir: "pwa/public",
+  },
 });

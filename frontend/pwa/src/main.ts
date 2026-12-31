@@ -29,28 +29,32 @@ function showBanner(message: string, actionLabel?: string, onAction?: () => void
 }
 
 async function bootstrapStandalonePwa(): Promise<void> {
+  const isDe = (navigator.language || "").toLowerCase().startsWith("de");
   const hass = createStandaloneHass({
     rpcUrl: "/api/finance_hub/pwa/rpc",
     sessionUrl: "/api/finance_hub/pwa/session",
-    authRedirectUrl: "/oauth2/start",
   });
 
   const net = new NetworkSupervisor();
   net.subscribe((snap) => {
     if (snap.status === "offline") {
-      showBanner("Offline — cached data shown.");
+      showBanner(isDe ? "Offline — gespeicherte Daten angezeigt." : "Offline — cached data shown.");
     } else {
       document.getElementById("fh-pwa-banner")?.remove();
     }
   });
 
   registerFaserfSW({
-    swUrl: "/sw.js",
-    scope: "/",
+    swUrl: "/api/finance_hub/static/pwa/sw.js",
+    scope: "/api/finance_hub/static/pwa/",
     onNeedRefresh: (detail) => {
-      showBanner("Update available", "Reload", () => {
-        void detail.update();
-      });
+      showBanner(
+        isDe ? "Update verfügbar" : "Update available",
+        isDe ? "Neu laden" : "Reload",
+        () => {
+          void detail.update();
+        },
+      );
     },
   });
   void SW_NEED_REFRESH_EVENT;
@@ -58,10 +62,14 @@ async function bootstrapStandalonePwa(): Promise<void> {
   try {
     await hass.loadSession();
   } catch (err) {
-    const msg = err instanceof Error ? err.message : "Session unavailable";
-    showBanner(`Sign-in required (${msg})`, "Sign in", () => {
-      window.location.assign("/oauth2/start");
-    });
+    const msg = err instanceof Error ? err.message : (isDe ? "Sitzung nicht verfügbar" : "Session unavailable");
+    showBanner(
+      isDe ? `Anmeldung erforderlich (${msg})` : `Sign-in required (${msg})`,
+      isDe ? "Neu versuchen" : "Retry",
+      () => {
+        window.location.reload();
+      },
+    );
   }
 
   const el = document.querySelector("finance-hub-panel") as (HTMLElement & { hass?: unknown; standalone?: boolean }) | null;

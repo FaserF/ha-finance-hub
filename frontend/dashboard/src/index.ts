@@ -56,17 +56,24 @@ const cardStyles = [
 abstract class FinanceHubCardBase extends HaDashboardCardBase {
   static styles = cardStyles;
 
-  protected findNum(suffix: string): number | null {
+  protected findNum(suffixes: string | string[]): number | null {
+    const list = Array.isArray(suffixes) ? suffixes : [suffixes];
     const states = this.hass?.states ?? {};
-    for (const [eid, obj] of Object.entries(states)) {
-      if (eid.startsWith("sensor.") && eid.endsWith(suffix)) {
-        const raw = obj?.state;
-        if (raw === "unavailable" || raw === "unknown" || raw === undefined || raw === "") continue;
-        const n = Number(raw);
-        if (Number.isFinite(n)) return n;
+    for (const suffix of list) {
+      for (const [eid, obj] of Object.entries(states)) {
+        if (eid.startsWith("sensor.") && eid.endsWith(suffix)) {
+          const raw = obj?.state;
+          if (raw === "unavailable" || raw === "unknown" || raw === undefined || raw === "") continue;
+          const n = Number(raw);
+          if (Number.isFinite(n)) return n;
+        }
       }
     }
     return null;
+  }
+
+  static getStubConfig(): Record<string, unknown> {
+    return {};
   }
 
   getCardSize(): number { return 3; }
@@ -80,9 +87,9 @@ export class FinanceHubNetWorthCard extends FinanceHubCardBase {
   render() {
     if (!this.hass) return html`<ha-card><div class="muted">—</div></ha-card>`;
     const de = isDe(this.hass);
-    const nw = this.findNum("_total_net_worth");
-    const depot = this.findNum("_total_depot");
-    const cash = this.findNum("_total_cash");
+    const nw = this.findNum(["_aggregated_net_worth", "_total_net_worth"]);
+    const depot = this.findNum(["_aggregated_depot_value", "_total_depot"]);
+    const cash = this.findNum(["_total_cash_savings", "_total_cash"]);
     return html`
       <ha-card>
         <div class="hdr">
@@ -102,11 +109,11 @@ export class FinanceHubAllocationCard extends FinanceHubCardBase {
     if (!this.hass) return html`<ha-card><div class="muted">—</div></ha-card>`;
     const de = isDe(this.hass);
     const parts = [
-      { label: "ETFs", val: this.findNum("_etfs_total") ?? 0, color: "var(--faserf-accent, var(--primary-color))" },
-      { label: de ? "Aktien" : "Stocks", val: this.findNum("_stocks_total") ?? 0, color: "var(--faserf-ok, var(--success-color))" },
-      { label: de ? "ETCs / Gold" : "ETCs / Gold", val: this.findNum("_etc_total") ?? 0, color: "var(--faserf-warn, var(--warning-color))" },
-      { label: de ? "Krypto" : "Crypto", val: this.findNum("_crypto_total") ?? 0, color: "var(--faserf-purple, #8b5cf6)" },
-      { label: "Cash", val: this.findNum("_total_cash") ?? 0, color: "var(--faserf-info, var(--info-color))" },
+      { label: "ETFs", val: this.findNum(["_etfs_total_value", "_etfs_total"]) ?? 0, color: "var(--faserf-accent, var(--primary-color))" },
+      { label: de ? "Aktien" : "Stocks", val: this.findNum(["_stocks_total_value", "_stocks_total"]) ?? 0, color: "var(--faserf-ok, var(--success-color))" },
+      { label: de ? "ETCs / Gold" : "ETCs / Gold", val: this.findNum(["_etcs_commodities_total_value", "_etc_total"]) ?? 0, color: "var(--faserf-warn, var(--warning-color))" },
+      { label: de ? "Krypto" : "Crypto", val: this.findNum(["_crypto_total_value", "_crypto_total"]) ?? 0, color: "var(--faserf-purple, #8b5cf6)" },
+      { label: "Cash", val: this.findNum(["_total_cash_savings", "_total_cash"]) ?? 0, color: "var(--faserf-info, var(--info-color))" },
     ];
     const total = parts.reduce((s, p) => s + p.val, 0);
     return html`
@@ -135,9 +142,9 @@ export class FinanceHubCashflowCard extends FinanceHubCardBase {
   render() {
     if (!this.hass) return html`<ha-card><div class="muted">—</div></ha-card>`;
     const de = isDe(this.hass);
-    const inc = this.findNum("_monthly_income");
-    const exp = this.findNum("_monthly_expenses");
-    const sr = this.findNum("_monthly_savings_rate");
+    const inc = this.findNum(["_income_30d", "_monthly_income"]);
+    const exp = this.findNum(["_expenses_30d", "_monthly_expenses"]);
+    const sr = this.findNum(["_savings_rate_30d", "_monthly_savings_rate"]);
     return html`
       <ha-card>
         <div class="hdr">

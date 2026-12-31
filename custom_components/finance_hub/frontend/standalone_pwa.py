@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ..const import (
@@ -17,6 +19,16 @@ from . import static_files
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
+
+
+def _read_manifest_version() -> str:
+    """Read integration version from manifest.json."""
+    try:
+        manifest_path = Path(__file__).resolve().parent.parent / "manifest.json"
+        data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        return str(data.get("version") or "2.2.8")
+    except Exception:  # noqa: BLE001
+        return "2.2.8"
 
 
 def _find_hub_options(hass: HomeAssistant) -> dict[str, object]:
@@ -70,12 +82,12 @@ async def async_setup_finance_standalone_pwa(hass: HomeAssistant) -> None:
         static_pwa_dir=static_files.STATIC_PATH / "pwa",
         entry_js="finance-hub-pwa.js",
         ws_prefix="finance_hub/",
-        icon_192_url=f"{static_files.STATIC_URL}/brand/icon-192.png",
-        icon_512_url=f"{static_files.STATIC_URL}/brand/icon-512.png",
+        icon_192_url=f"{static_files.STATIC_URL}/brand/icon.png",
+        icon_512_url=f"{static_files.STATIC_URL}/brand/icon@2x.png",
         get_auth_mode=get_pwa_auth_mode,
         get_allowed_groups=get_pwa_allowed_groups,
         theme_color="#03a9f4",
         background_color="#070a0f",
-        version="2.1.0",
+        version=_read_manifest_version(),
     )
     await async_setup_standalone_pwa(hass, config)
