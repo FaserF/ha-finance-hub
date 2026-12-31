@@ -13,21 +13,32 @@ from homeassistant.core import HomeAssistant
 
 from .analytics import (
     categorize_transaction,
+    extract_counterparty_fallback,
     extract_payment_method,
     is_internal_transfer,
 )
+from .db_helpers import (
+    MANAGED_TX_SOURCES,
+    apply_tx_metadata,
+    safe_float_or_none,
+    serialize_tx_metadata,
+)
 
 _LOGGER = logging.getLogger(__name__)
+_INITIALIZED_DBS: set[str] = set()
 
 SQLITE_SCHEMA = (
-    "CREATE TABLE IF NOT EXISTS fints_snapshots (snapshot_date TEXT PRIMARY KEY, net_worth REAL NOT NULL, total_cash REAL NOT NULL, total_depot REAL NOT NULL, etfs_total REAL DEFAULT NULL, stocks_total REAL DEFAULT NULL, crypto_total REAL DEFAULT NULL, etc_total REAL DEFAULT NULL, snapshot_source TEXT DEFAULT '', backfilled INTEGER DEFAULT 0, interpolated INTEGER DEFAULT 0, outlier_reason TEXT DEFAULT '', updated_at TEXT DEFAULT CURRENT_TIMESTAMP)",
+    "CREATE TABLE IF NOT EXISTS fints_snapshots (snapshot_date TEXT PRIMARY KEY, net_worth REAL NOT NULL, total_cash REAL NOT NULL, total_depot REAL NOT NULL, etfs_total REAL DEFAULT NULL, stocks_total REAL DEFAULT NULL, crypto_total REAL DEFAULT NULL, etc_total REAL DEFAULT NULL, snapshot_source TEXT DEFAULT '', backfilled INTEGER DEFAULT 0, interpolated INTEGER DEFAULT 0, outlier_reason TEXT DEFAULT '', incomplete INTEGER DEFAULT 0, updated_at TEXT DEFAULT CURRENT_TIMESTAMP)",
     "CREATE TABLE IF NOT EXISTS fints_positions (position_id TEXT NOT NULL, broker TEXT NOT NULL, isin TEXT DEFAULT '', ticker TEXT DEFAULT '', name TEXT NOT NULL, asset_class TEXT NOT NULL, quantity REAL NOT NULL, current_price REAL NOT NULL, market_value REAL NOT NULL, invested REAL NOT NULL, profit_loss REAL NOT NULL, profit_loss_percent REAL NOT NULL, updated_at TEXT DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (position_id, broker))",
-    "CREATE TABLE IF NOT EXISTS fints_transactions (tx_id TEXT PRIMARY KEY, account_id TEXT NOT NULL, tx_date TEXT NOT NULL, amount REAL NOT NULL, currency TEXT NOT NULL, purpose TEXT, applicant_name TEXT DEFAULT '', category TEXT DEFAULT 'Other', is_internal INTEGER DEFAULT 0, source TEXT DEFAULT 'fints', payment_method TEXT DEFAULT '')",
+    "CREATE TABLE IF NOT EXISTS fints_transactions (tx_id TEXT PRIMARY KEY, account_id TEXT NOT NULL, tx_date TEXT NOT NULL, amount REAL NOT NULL, currency TEXT NOT NULL, purpose TEXT, applicant_name TEXT DEFAULT '', category TEXT DEFAULT 'Other', is_internal INTEGER DEFAULT 0, source TEXT DEFAULT 'fints', payment_method TEXT DEFAULT '', metadata_json TEXT DEFAULT '')",
     "CREATE INDEX IF NOT EXISTS idx_tx_date ON fints_transactions (tx_date)",
-    "CREATE TABLE IF NOT EXISTS fints_manual_accounts (account_id TEXT PRIMARY KEY, name TEXT NOT NULL, balance REAL NOT NULL, account_type TEXT NOT NULL, currency TEXT NOT NULL, iban TEXT DEFAULT '', updated_at TEXT DEFAULT '')",
+    "CREATE INDEX IF NOT EXISTS idx_tx_source ON fints_transactions (source)",
+    "CREATE INDEX IF NOT EXISTS idx_tx_account ON fints_transactions (account_id)",
+    "CREATE TABLE IF NOT EXISTS fints_manual_accounts (account_id TEXT PRIMARY KEY, name TEXT NOT NULL, balance REAL NOT NULL, account_type TEXT NOT NULL, currency TEXT NOT NULL, iban TEXT DEFAULT '', interest_rate REAL DEFAULT NULL, updated_at TEXT DEFAULT '')",
     "CREATE TABLE IF NOT EXISTS fints_category_rules (pattern TEXT PRIMARY KEY, category TEXT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS fints_budgets (category TEXT PRIMARY KEY, monthly_limit REAL NOT NULL)",
     "CREATE TABLE IF NOT EXISTS fints_kv_store (store_key TEXT PRIMARY KEY, payload TEXT NOT NULL, updated_at TEXT DEFAULT CURRENT_TIMESTAMP)",
+    "CREATE TABLE IF NOT EXISTS fints_exclusions (item_type TEXT NOT NULL, item_id TEXT NOT NULL, reason TEXT DEFAULT '', status TEXT NOT NULL DEFAULT 'excluded', payload_json TEXT, updated_at TEXT DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (item_type, item_id))",
 )
 
 
@@ -48,23 +59,22 @@ def _open_sqlite(db_path: str) -> sqlite3.Connection:
     if parent:
         os.makedirs(parent, exist_ok=True)
     conn = sqlite3.connect(db_path, timeout=10)
-    for stmt in SQLITE_SCHEMA:
-        conn.execute(stmt)
-    cols = {str(r[1]) for r in conn.execute("PRAGMA table_info(fints_transactions)")}
-    if "payment_method" not in cols:
-        conn.execute(
-            "ALTER TABLE fints_transactions ADD COLUMN payment_method TEXT DEFAULT ''"
-        )
-    scols = {str(r[1]) for r in conn.execute("PRAGMA table_info(fints_snapshots)")}
-    for col, ddl in (
-        ("etc_total", "REAL DEFAULT NULL"),
-        ("snapshot_source", "TEXT DEFAULT ''"),
-        ("backfilled", "INTEGER DEFAULT 0"),
-        ("interpolated", "INTEGER DEFAULT 0"),
-        ("outlier_reason", "TEXT DEFAULT ''"),
-    ):
-        if col not in scols:
-            conn.execute(f"ALTER TABLE fints_snapshots ADD COLUMN {col} {ddl}")
+    conn.execute("PRAGMA busy_timeout=5000")
+    if db_path not in _INITIALIZED_DBS or not os.path.exists(db_path):
+        conn.execute("PRAGMA journal_mode=WAL")
+        for stmt in SQLITE_SCHEMA:
+            conn.execute(stmt)
+        for tbl, additions in (
+            ("fints_transactions", (("payment_method", "TEXT DEFAULT ''"), ("metadata_json", "TEXT DEFAULT ''"))),
+            ("fints_manual_accounts", (("interest_rate", "REAL DEFAULT NULL"),)),
+            ("fints_snapshots", (("etc_total", "REAL DEFAULT NULL"), ("snapshot_source", "TEXT DEFAULT ''"), ("backfilled", "INTEGER DEFAULT 0"), ("interpolated", "INTEGER DEFAULT 0"), ("outlier_reason", "TEXT DEFAULT ''"), ("incomplete", "INTEGER DEFAULT 0"))),
+        ):
+            existing = {str(r[1]) for r in conn.execute(f"PRAGMA table_info({tbl})")}
+            for col, ddl in additions:
+                if col not in existing:
+                    conn.execute(f"ALTER TABLE {tbl} ADD COLUMN {col} {ddl}")
+        conn.commit()
+        _INITIALIZED_DBS.add(db_path)
     return conn
 
 
@@ -124,6 +134,8 @@ def _sync_local_history_sync(
     budgets: dict[str, float],
     asset_overrides: dict[str, str] | None = None,
     inflation_cache: dict[str, Any] | None = None,
+    extra_kv: dict[str, Any] | None = None,
+    exclusions: list[dict[str, Any]] | None = None,
     repaired_snapshots: dict[str, dict[str, Any]] | None = None,
     retention_days: int = 0,
     record_today_snapshot: bool = True,
@@ -170,17 +182,20 @@ def _sync_local_history_sync(
                     1 if s.get("backfilled") else 0,
                     1 if s.get("interpolated") else 0,
                     str(s.get("outlier_reason") or "")[:64],
+                    1 if s.get("incomplete") else 0,
                 )
                 for s_dt, s in repaired_snapshots.items()
                 if isinstance(s, dict)
             ]
             if s_rows:
                 conn.executemany(
-                    "INSERT INTO fints_snapshots (snapshot_date, net_worth, total_cash, total_depot, etfs_total, stocks_total, crypto_total, etc_total, snapshot_source, backfilled, interpolated, outlier_reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(snapshot_date) DO UPDATE SET net_worth=excluded.net_worth, total_cash=excluded.total_cash, total_depot=excluded.total_depot, etfs_total=excluded.etfs_total, stocks_total=excluded.stocks_total, crypto_total=excluded.crypto_total, etc_total=excluded.etc_total, snapshot_source=excluded.snapshot_source, backfilled=excluded.backfilled, interpolated=excluded.interpolated, outlier_reason=excluded.outlier_reason",
+                    "INSERT INTO fints_snapshots (snapshot_date, net_worth, total_cash, total_depot, etfs_total, stocks_total, crypto_total, etc_total, snapshot_source, backfilled, interpolated, outlier_reason, incomplete) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(snapshot_date) DO UPDATE SET net_worth=excluded.net_worth, total_cash=excluded.total_cash, total_depot=excluded.total_depot, etfs_total=excluded.etfs_total, stocks_total=excluded.stocks_total, crypto_total=excluded.crypto_total, etc_total=excluded.etc_total, snapshot_source=excluded.snapshot_source, backfilled=excluded.backfilled, interpolated=excluded.interpolated, outlier_reason=excluded.outlier_reason, incomplete=excluded.incomplete",
                     s_rows,
                 )
 
-        conn.execute("DELETE FROM fints_positions")
+        all_pos = portfolio.get("all_positions", [])
+        if record_today_snapshot or all_pos:
+            conn.execute("DELETE FROM fints_positions")
         pos_rows = [
             (
                 str(p.get("id") or p.get("name") or "")[:128],
@@ -221,31 +236,23 @@ def _sync_local_history_sync(
                 float(tx.get("amount") or 0.0),
                 str(tx.get("currency") or "EUR")[:8],
                 str(tx.get("purpose") or ""),
-                str(tx.get("applicant_name") or "")[:255],
+                (extract_counterparty_fallback(tx) or str(tx.get("applicant_name") or ""))[:255],
                 categorize_transaction(tx, category_rules)[:64],
-                1 if is_internal_transfer(tx, own_ibans, own_names) else 0,
+                1 if (tx.get("is_internal") or is_internal_transfer(tx, own_ibans, own_names)) else 0,
                 str(tx.get("source") or "fints")[:32],
                 extract_payment_method(tx)[:64],
+                serialize_tx_metadata(tx),
             )
             for tx in transactions
             if tx.get("id") and tx.get("date")
         ]
         if tx_rows:
             conn.executemany(
-                """
-                INSERT INTO fints_transactions
-                    (tx_id, account_id, tx_date, amount, currency, purpose,
-                     applicant_name, category, is_internal, source, payment_method)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(tx_id) DO UPDATE SET
-                    category=excluded.category,
-                    is_internal=excluded.is_internal,
-                    payment_method=excluded.payment_method
-                """,
+                "INSERT INTO fints_transactions (tx_id, account_id, tx_date, amount, currency, purpose, applicant_name, category, is_internal, source, payment_method, metadata_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(tx_id) DO UPDATE SET account_id=excluded.account_id, tx_date=excluded.tx_date, amount=excluded.amount, currency=excluded.currency, purpose=excluded.purpose, applicant_name=excluded.applicant_name, category=excluded.category, is_internal=excluded.is_internal, payment_method=excluded.payment_method, metadata_json=excluded.metadata_json",
                 tx_rows,
             )
 
-        for managed_src in ("manual", "paperless_pending"):
+        for managed_src in MANAGED_TX_SOURCES:
             keep_ids = {
                 str(tx.get("id") or "")[:64]
                 for tx in transactions
@@ -286,11 +293,7 @@ def _sync_local_history_sync(
         conn.execute("DELETE FROM fints_manual_accounts")
         if manual_accounts:
             conn.executemany(
-                """
-                INSERT INTO fints_manual_accounts
-                    (account_id, name, balance, account_type, currency, iban, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-                """,
+                "INSERT INTO fints_manual_accounts (account_id, name, balance, account_type, currency, iban, interest_rate, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 [
                     (
                         aid[:64],
@@ -299,6 +302,7 @@ def _sync_local_history_sync(
                         str(acc.get("type") or "cash")[:32],
                         str(acc.get("currency") or "EUR")[:8],
                         str(acc.get("iban") or "")[:64],
+                        safe_float_or_none(acc.get("interest_rate")),
                         str(acc.get("updated_at") or "")[:64],
                     )
                     for aid, acc in manual_accounts.items()
@@ -334,13 +338,22 @@ def _sync_local_history_sync(
             ensure_ascii=False,
         )
         conn.execute(
-            """
-            INSERT INTO fints_kv_store (store_key, payload)
-            VALUES (?, ?)
-            ON CONFLICT(store_key) DO UPDATE SET payload = excluded.payload
-            """,
+            "INSERT INTO fints_kv_store (store_key, payload, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(store_key) DO UPDATE SET payload = excluded.payload, updated_at = CURRENT_TIMESTAMP",
             ("history:meta", meta_payload),
         )
+        for kv_key, kv_val in (extra_kv or {}).items():
+            if kv_val is not None:
+                conn.execute(
+                    "INSERT INTO fints_kv_store (store_key, payload, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(store_key) DO UPDATE SET payload = excluded.payload, updated_at = CURRENT_TIMESTAMP",
+                    (f"hub:{kv_key}"[:191], json.dumps(kv_val, ensure_ascii=False)),
+                )
+        if exclusions is not None:
+            conn.execute("DELETE FROM fints_exclusions")
+            if exclusions:
+                conn.executemany(
+                    "INSERT INTO fints_exclusions (item_type, item_id, reason, status, payload_json) VALUES (?, ?, ?, ?, ?)",
+                    [(str(ex.get("item_type") or "tx")[:32], str(ex.get("item_id") or "")[:128], str(ex.get("reason") or "")[:128], str(ex.get("status") or "excluded")[:32], json.dumps(ex.get("payload") or {}, ensure_ascii=False)) for ex in exclusions if ex.get("item_id")],
+                )
         conn.commit()
     finally:
         conn.close()
@@ -358,52 +371,40 @@ def _load_local_history_sync(db_path: str) -> dict[str, Any]:
             "asset_overrides": {},
         }
         for row in conn.execute(
-            "SELECT tx_id, account_id, tx_date, amount, currency, purpose, applicant_name, category, source, payment_method FROM fints_transactions"
+            "SELECT tx_id, account_id, tx_date, amount, currency, purpose, applicant_name, category, is_internal, source, payment_method, metadata_json FROM fints_transactions"
         ):
             tx_id = str(row[0])
-            out["transactions"][tx_id] = {
-                "id": tx_id,
-                "account_id": str(row[1]),
-                "date": str(row[2])[:10],
-                "amount": float(row[3]),
-                "currency": str(row[4] or "EUR"),
-                "purpose": str(row[5] or ""),
-                "applicant_name": str(row[6] or ""),
-                "category": str(row[7] or "Other"),
-                "source": str(row[8] or "fints"),
-                "payment_method": str(row[9] or "") if len(row) > 9 else "",
+            tx_item: dict[str, Any] = {
+                "id": tx_id, "tx_id": tx_id, "account_id": str(row[1]), "date": str(row[2])[:10],
+                "amount": float(row[3]), "currency": str(row[4] or "EUR"), "purpose": str(row[5] or ""),
+                "applicant_name": str(row[6] or ""), "category": str(row[7] or "Other"),
+                "is_internal": bool(row[8]), "source": str(row[9] or "fints"),
+                "payment_method": str(row[10] or "") if len(row) > 10 else "",
             }
+            out["transactions"][tx_id] = apply_tx_metadata(tx_item, row[11] if len(row) > 11 else "")
         for row in conn.execute(
-            "SELECT snapshot_date, net_worth, total_cash, total_depot, etfs_total, stocks_total, crypto_total, etc_total, snapshot_source, backfilled, interpolated, outlier_reason FROM fints_snapshots"
+            "SELECT snapshot_date, net_worth, total_cash, total_depot, etfs_total, stocks_total, crypto_total, etc_total, snapshot_source, backfilled, interpolated, outlier_reason, incomplete FROM fints_snapshots"
         ):
             dt_str = str(row[0])[:10]
             out["snapshots"][dt_str] = {
-                "date": dt_str,
-                "net_worth": float(row[1]),
-                "total_net_worth": float(row[1]),
-                "total_cash": float(row[2]),
-                "total_depot": float(row[3]),
+                "date": dt_str, "net_worth": float(row[1]), "total_net_worth": float(row[1]),
+                "total_cash": float(row[2]), "total_depot": float(row[3]),
                 "etfs_total": None if row[4] is None else float(row[4]),
                 "stocks_total": None if row[5] is None else float(row[5]),
                 "crypto_total": None if row[6] is None else float(row[6]),
                 "etc_total": None if row[7] is None else float(row[7]),
-                "source": str(row[8] or ""),
-                "backfilled": bool(row[9]),
-                "interpolated": bool(row[10]),
+                "source": str(row[8] or ""), "backfilled": bool(row[9]), "interpolated": bool(row[10]),
                 **({"outlier_reason": str(row[11])} if row[11] else {}),
+                **({"incomplete": True} if len(row) > 12 and row[12] else {}),
             }
         for row in conn.execute(
-            "SELECT account_id, name, balance, account_type, currency, iban, updated_at FROM fints_manual_accounts"
+            "SELECT account_id, name, balance, account_type, currency, iban, interest_rate, updated_at FROM fints_manual_accounts"
         ):
             aid = str(row[0])
             out["manual_accounts"][aid] = {
-                "id": aid,
-                "name": str(row[1]),
-                "balance": float(row[2]),
-                "type": str(row[3]),
-                "currency": str(row[4]),
-                "iban": str(row[5] or ""),
-                "updated_at": str(row[6] or ""),
+                "id": aid, "name": str(row[1]), "balance": float(row[2]), "type": str(row[3]),
+                "currency": str(row[4]), "iban": str(row[5] or ""), "updated_at": str(row[7] or ""),
+                **({"interest_rate": float(row[6])} if row[6] is not None else {}),
             }
         out["category_rules"] = [
             {"pattern": str(r[0]), "category": str(r[1])}
@@ -422,6 +423,13 @@ def _load_local_history_sync(db_path: str) -> dict[str, Any]:
                 out["asset_overrides"] = meta["asset_overrides"]
             if isinstance(meta.get("inflation_cache"), dict):
                 out["inflation_cache"] = meta["inflation_cache"]
+        for k_row in conn.execute("SELECT store_key, payload FROM fints_kv_store WHERE store_key LIKE 'hub:%'"):
+            if k_row[1]:
+                out[str(k_row[0])[4:]] = json.loads(k_row[1])
+        out["exclusions"] = [
+            {"item_type": str(r[0]), "item_id": str(r[1]), "reason": str(r[2] or ""), "status": str(r[3] or "excluded"), "payload": json.loads(r[4]) if r[4] else {}}
+            for r in conn.execute("SELECT item_type, item_id, reason, status, payload_json FROM fints_exclusions")
+        ]
         return out
     finally:
         conn.close()
@@ -439,6 +447,8 @@ async def async_sync_local_db(
     budgets: dict[str, float],
     asset_overrides: dict[str, str] | None = None,
     inflation_cache: dict[str, Any] | None = None,
+    extra_kv: dict[str, Any] | None = None,
+    exclusions: list[dict[str, Any]] | None = None,
     repaired_snapshots: dict[str, dict[str, Any]] | None = None,
     retention_days: int = 0,
     record_today_snapshot: bool = True,
@@ -454,8 +464,8 @@ async def async_sync_local_db(
                 own_ibans=own_ibans, own_names=own_names,
                 manual_accounts=manual_accounts, category_rules=category_rules,
                 budgets=budgets, asset_overrides=asset_overrides,
-                inflation_cache=inflation_cache,
-                repaired_snapshots=repaired_snapshots,
+                inflation_cache=inflation_cache, extra_kv=extra_kv,
+                exclusions=exclusions, repaired_snapshots=repaired_snapshots,
                 retention_days=retention_days,
                 record_today_snapshot=record_today_snapshot,
             )

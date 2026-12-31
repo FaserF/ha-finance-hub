@@ -21,12 +21,7 @@ from .const import (
     CONF_INFLATION_MODE,
     CONF_INFLATION_RATE,
     CONF_MACRO_SCAN_INTERVAL_DAYS,
-    CONF_MARIADB_DATABASE,
     CONF_MARIADB_ENABLED,
-    CONF_MARIADB_HOST,
-    CONF_MARIADB_PASSWORD,
-    CONF_MARIADB_PORT,
-    CONF_MARIADB_USER,
     CONF_RETENTION_DAYS,
     CONNECTION_TYPE_ENABLE_BANKING,
     CONNECTION_TYPE_FINTS,
@@ -35,13 +30,10 @@ from .const import (
     DEFAULT_INFLATION_MODE,
     DEFAULT_INFLATION_RATE,
     DEFAULT_MACRO_SCAN_INTERVAL_DAYS,
-    DEFAULT_MARIADB_DATABASE,
-    DEFAULT_MARIADB_HOST,
-    DEFAULT_MARIADB_PORT,
-    DEFAULT_MARIADB_USER,
     DEFAULT_RETENTION_DAYS,
     DOMAIN,
 )
+from .db_helpers import async_hydrate_hub_store
 from .dedup import deduplicate_transactions
 from .discovery import discover_external_brokers
 from .history_backfill import (
@@ -63,14 +55,11 @@ from .hub_coordinator_helpers import (
     compute_portfolio_daily_pnl,
     compute_yield_by_range,
     enrich_empty_psd2_transactions,
-    hydrate_store_from_db,
     update_hub_device_metadata,
 )
 from .hub_hygiene import compute_hub_analytics_and_hygiene, dispatch_cancellation_events
-from .local_db import async_load_history_from_local_db
 from .macro_client import MacroDataClient
 from .mail_hub_source import async_fetch_mail_hub_documents
-from .mariadb_sync import async_load_history_from_mariadb
 from .moneymanager_sync import (
     compute_multi_year_summary,
     materialize_recurring_transactions,
@@ -105,9 +94,16 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.xray_engine = FinTSXRayEngine(hass)
         self.macro_client = MacroDataClient(hass)
         self._mariadb_hydrated = False
+        self._last_mariadb_on: bool | None = None
         self._recompute_lock = asyncio.Lock()
         self._recompute_pending = False
         self._db_sync_task: asyncio.Task[Any] | None = None
+        self._db_sync_dirty = False
+
+    def _maybe_reschedule_db_sync(self) -> None:
+        if self._db_sync_dirty and not getattr(self.hass, "is_stopping", False):
+            self._db_sync_dirty = False
+            self._recompute_pending = True
 
     def cancel_background_tasks(self) -> None:
         """Cancel pending background DB sync tasks during shutdown."""
@@ -120,25 +116,18 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Return only FinTS / Enable Banking (PSD2) bank coordinators."""
         domain_data = self.hass.data.get(DOMAIN, {})
         bank_types = {CONNECTION_TYPE_FINTS, CONNECTION_TYPE_ENABLE_BANKING}
-        return [
-            (entry_id, coord)
-            for entry_id, coord in domain_data.items()
-            if not entry_id.startswith("_")
-            and getattr(coord, "connection_type", None) in bank_types
-        ]
+        return [(eid, c) for eid, c in domain_data.items() if not eid.startswith("_") and getattr(c, "connection_type", None) in bank_types]
 
     def _get_hub_options(self) -> dict[str, Any]:
         """Read hub aggregation options from the Hub config entry (with fallback)."""
-        for entry in self.hass.config_entries.async_entries(DOMAIN):
-            if (
-                entry.disabled_by is None
-                and entry.data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_HUB
-            ):
+        entries = self.hass.config_entries.async_entries(DOMAIN)
+        for entry in entries:
+            if entry.disabled_by is None and entry.data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_HUB:
                 return dict(entry.options or {})
         for _, coord in self._get_bank_coordinators():
             if hasattr(coord, "entry") and coord.entry.options:
                 return dict(coord.entry.options)
-        for entry in self.hass.config_entries.async_entries(DOMAIN):
+        for entry in entries:
             if entry.options:
                 return dict(entry.options)
         return {}
@@ -238,29 +227,21 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         self.history_store.unlimited = True
         self.history_store.retention_days = retention_days
+        if self._last_mariadb_on is False and mariadb_on:
+            self._mariadb_hydrated = False
+        self._last_mariadb_on = mariadb_on
         if not self._mariadb_hydrated:
-            self._mariadb_hydrated = True
-            loaded = (
-                await async_load_history_from_mariadb(
-                    self.hass,
-                    host=str(options.get(CONF_MARIADB_HOST, DEFAULT_MARIADB_HOST)),
-                    port=int(options.get(CONF_MARIADB_PORT, DEFAULT_MARIADB_PORT)),
-                    database=str(
-                        options.get(CONF_MARIADB_DATABASE, DEFAULT_MARIADB_DATABASE)
-                    ),
-                    user=str(options.get(CONF_MARIADB_USER, DEFAULT_MARIADB_USER)),
-                    password=str(options.get(CONF_MARIADB_PASSWORD, "")),
-                )
-                if mariadb_on
-                else await async_load_history_from_local_db(self.hass)
+            self._mariadb_hydrated = await async_hydrate_hub_store(
+                self.hass, options, self.history_store.data
             )
-            if isinstance(loaded, dict):
-                hydrate_store_from_db(self.history_store.data, loaded)
 
         store_data = self.history_store.data
         cache_mgr = ProviderCacheManager(store_data)
         bank_coords = self._get_bank_coordinators()
+        included_ids = set(options.get(CONF_INCLUDED_FINTS_ENTRIES) or [])
         excluded_ids: set[str] = set(options.get("excluded_fints_entries") or [])
+        if included_ids:
+            excluded_ids |= {eid for eid, _ in bank_coords if eid not in included_ids}
         include_paper = bool(
             options.get(CONF_INCLUDE_PAPER_TRADING, DEFAULT_INCLUDE_PAPER_TRADING)
         )
@@ -424,16 +405,16 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         await self.history_store.async_save()
         update_hub_device_metadata(self.hass)
 
-        if not getattr(self.hass, "is_stopping", False) and (
-            self._db_sync_task is None or self._db_sync_task.done()
-        ):
-            self._db_sync_task = self.hass.async_create_background_task(
-                async_run_hub_db_sync(
-                    self.hass, options, self.history_store, portfolio,
-                    all_txs, own_ibans, own_names, retention_days, can_record_today,
-                ),
-                name="finance_hub_db_sync",
-            )
+        if not getattr(self.hass, "is_stopping", False):
+            if self._db_sync_task is None or self._db_sync_task.done():
+                self._db_sync_dirty = False
+                self._db_sync_task = self.hass.async_create_background_task(
+                    async_run_hub_db_sync(self.hass, options, self.history_store, portfolio, all_txs, own_ibans, own_names, retention_days, can_record_today),
+                    name="finance_hub_db_sync",
+                )
+                self._db_sync_task.add_done_callback(lambda _: self._maybe_reschedule_db_sync())
+            else:
+                self._db_sync_dirty = True
 
         snapshots_365d = self.history_store.get_recent_snapshots(365)
         xray_payload = await self.xray_engine.async_compute(
@@ -492,7 +473,14 @@ class FinTSPortfolioHubCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "paired_transfer_ids": hygiene["paired_transfer_ids"],
         }
         if not hasattr(self, "_sent_cancel_alerts"):
-            self._sent_cancel_alerts: set[tuple[str, str]] = set()
+            raw_alerts = store_data.get("sent_cancel_alerts") or []
+            self._sent_cancel_alerts: set[tuple[str, str]] = {
+                (str(a[0]), str(a[1])) for a in raw_alerts if isinstance(a, (list, tuple)) and len(a) == 2
+            }
+        prev_len = len(self._sent_cancel_alerts)
         dispatch_cancellation_events(self.hass, hygiene["contracts_lifecycle"], self._sent_cancel_alerts)
+        if len(self._sent_cancel_alerts) != prev_len:
+            store_data["sent_cancel_alerts"] = sorted([a, b] for a, b in self._sent_cancel_alerts)
+            await self.history_store.async_save()
         self.async_set_updated_data(payload)
         return payload

@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from .db_helpers import apply_tx_metadata
+
 SCHEMA_STATEMENTS = (
     """
     CREATE TABLE IF NOT EXISTS fints_snapshots (
@@ -20,6 +22,7 @@ SCHEMA_STATEMENTS = (
         backfilled TINYINT(1) DEFAULT 0,
         interpolated TINYINT(1) DEFAULT 0,
         outlier_reason VARCHAR(64) DEFAULT '',
+        incomplete TINYINT(1) DEFAULT 0,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     """,
@@ -54,7 +57,10 @@ SCHEMA_STATEMENTS = (
         is_internal TINYINT(1) DEFAULT 0,
         source VARCHAR(32) DEFAULT 'fints',
         payment_method VARCHAR(64) DEFAULT '',
-        INDEX idx_tx_date (tx_date)
+        metadata_json LONGTEXT,
+        INDEX idx_tx_date (tx_date),
+        INDEX idx_tx_source (source),
+        INDEX idx_tx_account (account_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     """,
     """
@@ -65,6 +71,7 @@ SCHEMA_STATEMENTS = (
         account_type VARCHAR(32) NOT NULL,
         currency VARCHAR(8) NOT NULL,
         iban VARCHAR(64) DEFAULT '',
+        interest_rate DECIMAL(10,4) DEFAULT NULL,
         updated_at VARCHAR(64) DEFAULT ''
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     """,
@@ -116,10 +123,19 @@ def ensure_snapshot_columns(cur: Any) -> None:
         ("backfilled", "TINYINT(1) DEFAULT 0"),
         ("interpolated", "TINYINT(1) DEFAULT 0"),
         ("outlier_reason", "VARCHAR(64) DEFAULT ''"),
+        ("incomplete", "TINYINT(1) DEFAULT 0"),
     ):
         cur.execute(f"SHOW COLUMNS FROM fints_snapshots LIKE '{col}'")
         if not cur.fetchone():
             cur.execute(f"ALTER TABLE fints_snapshots ADD COLUMN {col} {ddl}")
+    for tbl, col, ddl in (
+        ("fints_transactions", "payment_method", "VARCHAR(64) DEFAULT ''"),
+        ("fints_transactions", "metadata_json", "LONGTEXT"),
+        ("fints_manual_accounts", "interest_rate", "DECIMAL(10,4) DEFAULT NULL"),
+    ):
+        cur.execute(f"SHOW COLUMNS FROM {tbl} LIKE '{col}'")
+        if not cur.fetchone():
+            cur.execute(f"ALTER TABLE {tbl} ADD COLUMN {col} {ddl}")
 
 
 def _load_history_from_mariadb_sync(
@@ -162,12 +178,13 @@ def _load_history_from_mariadb_sync(
             ensure_snapshot_columns(cur)
 
             cur.execute(
-                "SELECT tx_id, account_id, tx_date, amount, currency, purpose, applicant_name, category, source, payment_method FROM fints_transactions"
+                "SELECT tx_id, account_id, tx_date, amount, currency, purpose, applicant_name, category, is_internal, source, payment_method, metadata_json FROM fints_transactions"
             )
             for row in cur.fetchall():
                 tx_id = str(row[0])
-                out["transactions"][tx_id] = {
+                tx_item: dict[str, Any] = {
                     "id": tx_id,
+                    "tx_id": tx_id,
                     "account_id": str(row[1]),
                     "date": str(row[2])[:10],
                     "amount": float(row[3]),
@@ -175,12 +192,16 @@ def _load_history_from_mariadb_sync(
                     "purpose": str(row[5] or ""),
                     "applicant_name": str(row[6] or ""),
                     "category": str(row[7] or "Other"),
-                    "source": str(row[8] or "fints"),
-                    "payment_method": str(row[9] or "") if len(row) > 9 else "",
+                    "is_internal": bool(row[8]),
+                    "source": str(row[9] or "fints"),
+                    "payment_method": str(row[10] or "") if len(row) > 10 else "",
                 }
+                out["transactions"][tx_id] = apply_tx_metadata(
+                    tx_item, row[11] if len(row) > 11 else ""
+                )
 
             cur.execute(
-                "SELECT snapshot_date, net_worth, total_cash, total_depot, etfs_total, stocks_total, crypto_total, etc_total, snapshot_source, backfilled, interpolated, outlier_reason FROM fints_snapshots"
+                "SELECT snapshot_date, net_worth, total_cash, total_depot, etfs_total, stocks_total, crypto_total, etc_total, snapshot_source, backfilled, interpolated, outlier_reason, incomplete FROM fints_snapshots"
             )
             for row in cur.fetchall():
                 dt_str = str(row[0])[:10]
@@ -198,10 +219,11 @@ def _load_history_from_mariadb_sync(
                     "backfilled": bool(row[9]),
                     "interpolated": bool(row[10]),
                     **({"outlier_reason": str(row[11])} if row[11] else {}),
+                    **({"incomplete": True} if len(row) > 12 and row[12] else {}),
                 }
 
             cur.execute(
-                "SELECT account_id, name, balance, account_type, currency, iban, updated_at FROM fints_manual_accounts"
+                "SELECT account_id, name, balance, account_type, currency, iban, interest_rate, updated_at FROM fints_manual_accounts"
             )
             for row in cur.fetchall():
                 aid = str(row[0])
@@ -212,7 +234,8 @@ def _load_history_from_mariadb_sync(
                     "type": str(row[3]),
                     "currency": str(row[4]),
                     "iban": str(row[5] or ""),
-                    "updated_at": str(row[6] or ""),
+                    "updated_at": str(row[7] or ""),
+                    **({"interest_rate": float(row[6])} if row[6] is not None else {}),
                 }
 
             cur.execute("SELECT pattern, category FROM fints_category_rules")

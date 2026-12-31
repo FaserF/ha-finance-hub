@@ -15,6 +15,7 @@ from .analytics import (
     extract_payment_method,
     is_internal_transfer,
 )
+from .db_helpers import MANAGED_TX_SOURCES, safe_float_or_none, serialize_tx_metadata
 from .mariadb_schema import (
     SCHEMA_STATEMENTS,
     _load_history_from_mariadb_sync,
@@ -99,7 +100,9 @@ def _sync_to_mariadb(
                     ),
                 )
 
-            cur.execute("DELETE FROM fints_positions")
+            all_pos = portfolio.get("all_positions", [])
+            if record_today_snapshot or all_pos:
+                cur.execute("DELETE FROM fints_positions")
             pos_rows = [
                 (
                     str(p.get("id") or p.get("name") or "")[:128],
@@ -145,35 +148,32 @@ def _sync_to_mariadb(
                         or str(tx.get("applicant_name") or "")
                     )[:255],
                     categorize_transaction(tx, category_rules)[:64],
-                    1 if is_internal_transfer(tx, own_ibans, own_names) else 0,
+                    1 if (tx.get("is_internal") or is_internal_transfer(tx, own_ibans, own_names)) else 0,
                     str(tx.get("source") or "fints")[:32],
                     extract_payment_method(tx)[:64],
+                    serialize_tx_metadata(tx),
                 )
                 for tx in transactions
                 if tx.get("id") and tx.get("date")
             ]
-            cur.execute("SHOW COLUMNS FROM fints_transactions LIKE 'payment_method'")
-            if not cur.fetchone():
-                cur.execute(
-                    "ALTER TABLE fints_transactions ADD COLUMN payment_method VARCHAR(64) DEFAULT ''"
-                )
             for i in range(0, len(tx_rows), 1000):
                 cur.executemany(
                     """
                     INSERT INTO fints_transactions
                         (tx_id, account_id, tx_date, amount, currency, purpose,
-                         applicant_name, category, is_internal, source, payment_method)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                         applicant_name, category, is_internal, source, payment_method, metadata_json)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                     ON DUPLICATE KEY UPDATE
-                        applicant_name=VALUES(applicant_name),
-                        category=VALUES(category),
-                        is_internal=VALUES(is_internal),
-                        payment_method=VALUES(payment_method)
+                        account_id=VALUES(account_id), tx_date=VALUES(tx_date),
+                        amount=VALUES(amount), currency=VALUES(currency),
+                        purpose=VALUES(purpose), applicant_name=VALUES(applicant_name),
+                        category=VALUES(category), is_internal=VALUES(is_internal),
+                        payment_method=VALUES(payment_method), metadata_json=VALUES(metadata_json)
                     """,
                     tx_rows[i : i + 1000],
                 )
 
-            for managed_src in ("manual", "paperless_pending"):
+            for managed_src in MANAGED_TX_SOURCES:
                 keep_ids = {
                     str(tx.get("id") or "")[:64]
                     for tx in transactions
@@ -202,23 +202,13 @@ def _sync_to_mariadb(
                             (managed_src, *chunk),
                         )
 
-            if retention_days > 0:
-                cur.execute(
-                    "DELETE FROM fints_transactions WHERE tx_date < DATE_SUB(CURDATE(), INTERVAL %s DAY)",
-                    (int(retention_days),),
-                )
-                cur.execute(
-                    "DELETE FROM fints_snapshots WHERE snapshot_date < DATE_SUB(CURDATE(), INTERVAL %s DAY)",
-                    (int(retention_days),),
-                )
-
             cur.execute("DELETE FROM fints_manual_accounts")
             if manual_accounts:
                 cur.executemany(
                     """
                     INSERT INTO fints_manual_accounts
-                        (account_id, name, balance, account_type, currency, iban, updated_at)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                        (account_id, name, balance, account_type, currency, iban, interest_rate, updated_at)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                     """,
                     [
                         (
@@ -228,6 +218,7 @@ def _sync_to_mariadb(
                             str(acc.get("type") or "cash")[:32],
                             str(acc.get("currency") or "EUR")[:8],
                             str(acc.get("iban") or "")[:64],
+                            safe_float_or_none(acc.get("interest_rate")),
                             str(acc.get("updated_at") or "")[:64],
                         )
                         for aid, acc in manual_accounts.items()
@@ -299,6 +290,7 @@ def _sync_to_mariadb(
                         1 if s_val.get("backfilled") else 0,
                         1 if s_val.get("interpolated") else 0,
                         str(s_val.get("outlier_reason") or "")[:64],
+                        1 if s_val.get("incomplete") else 0,
                     )
                     for s_dt, s_val in repaired_snapshots.items()
                     if isinstance(s_val, dict)
@@ -308,18 +300,28 @@ def _sync_to_mariadb(
                         cur.executemany(
                             """
                             INSERT INTO fints_snapshots
-                                (snapshot_date, net_worth, total_cash, total_depot, etfs_total, stocks_total, crypto_total, etc_total, snapshot_source, backfilled, interpolated, outlier_reason)
-                            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                                (snapshot_date, net_worth, total_cash, total_depot, etfs_total, stocks_total, crypto_total, etc_total, snapshot_source, backfilled, interpolated, outlier_reason, incomplete)
+                            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                             ON DUPLICATE KEY UPDATE
                                 net_worth=VALUES(net_worth), total_cash=VALUES(total_cash),
                                 total_depot=VALUES(total_depot), etfs_total=VALUES(etfs_total),
                                 stocks_total=VALUES(stocks_total), crypto_total=VALUES(crypto_total),
                                 etc_total=VALUES(etc_total), snapshot_source=VALUES(snapshot_source),
                                 backfilled=VALUES(backfilled), interpolated=VALUES(interpolated),
-                                outlier_reason=VALUES(outlier_reason)
+                                outlier_reason=VALUES(outlier_reason), incomplete=VALUES(incomplete)
                             """,
                             snap_rows[i : i + 500],
                         )
+
+            if retention_days > 0:
+                cur.execute(
+                    "DELETE FROM fints_transactions WHERE tx_date < DATE_SUB(CURDATE(), INTERVAL %s DAY)",
+                    (int(retention_days),),
+                )
+                cur.execute(
+                    "DELETE FROM fints_snapshots WHERE snapshot_date < DATE_SUB(CURDATE(), INTERVAL %s DAY)",
+                    (int(retention_days),),
+                )
 
             # Persist full Hub SSoT blobs (LKG cache, AI insights, quarantine queue, goals, recurring, tags)
             for kv_key, kv_val in (extra_kv or {}).items():
