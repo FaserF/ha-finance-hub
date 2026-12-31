@@ -325,27 +325,40 @@ def reconcile_invoices_with_history(
 async def async_fetch_lookup_maps(
     base_url: str,
     api_token: str,
+    *,
+    hass: Any = None,
 ) -> dict[str, dict[int, str]]:
     """Fetch Paperless-ngx ID -> name maps for custom_fields, correspondents, document_types, tags."""
     headers = {"Authorization": f"Token {api_token}"}
     base = base_url.rstrip("/")
     maps: dict[str, dict[int, str]] = {}
-    async with aiohttp.ClientSession(
-        headers=headers, timeout=aiohttp.ClientTimeout(total=20)
-    ) as session:
+    timeout = aiohttp.ClientTimeout(total=20)
+    shared_session = None
+    if hass is not None:
+        from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+        shared_session = async_get_clientsession(hass)
+
+    async def _fetch_all(session: aiohttp.ClientSession) -> None:
         for ep in ("custom_fields", "correspondents", "document_types", "tags"):
             m: dict[int, str] = {}
             url: str | None = f"{base}/api/{ep}/?page_size=200"
             while url:
-                async with session.get(url) as resp:
+                async with session.get(url, headers=headers, timeout=timeout) as resp:
                     if resp.status >= 400:
                         break
                     data = await resp.json()
                 for item in data.get("results", []):
                     if item.get("id") is not None and item.get("name"):
                         m[int(item["id"])] = str(item["name"])
-                url = data.get("next")
+                url = _normalize_next_url(base, data.get("next"))
             maps[ep] = m
+
+    if shared_session is not None:
+        await _fetch_all(shared_session)
+    else:
+        async with aiohttp.ClientSession(headers=headers, timeout=timeout) as session:
+            await _fetch_all(session)
     return maps
 
 
@@ -406,27 +419,41 @@ async def async_fetch_paperless_documents(
     *,
     document_id: int | None = None,
     max_pages: int = 20,
+    hass: Any = None,
 ) -> list[dict[str, Any]]:
     """Fetch one or all Paperless-ngx documents asynchronously."""
     headers = {"Authorization": f"Token {api_token}"}
     base = base_url.rstrip("/")
     docs: list[dict[str, Any]] = []
-    async with aiohttp.ClientSession(
-        headers=headers, timeout=aiohttp.ClientTimeout(total=20)
-    ) as session:
+    timeout = aiohttp.ClientTimeout(total=20)
+    shared_session = None
+    if hass is not None:
+        from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+        shared_session = async_get_clientsession(hass)
+
+    async def _fetch_docs(session: aiohttp.ClientSession) -> None:
         if document_id is not None:
-            async with session.get(f"{base}/api/documents/{document_id}/") as resp:
+            async with session.get(
+                f"{base}/api/documents/{document_id}/", headers=headers, timeout=timeout
+            ) as resp:
                 resp.raise_for_status()
                 docs.append(await resp.json())
-            return docs
+            return
 
         url: str | None = f"{base}/api/documents/?page_size=100&ordering=-created"
         pages = 0
         while url and pages < max_pages:
-            async with session.get(url) as resp:
+            async with session.get(url, headers=headers, timeout=timeout) as resp:
                 resp.raise_for_status()
                 data = await resp.json()
             docs.extend(data.get("results", []))
             url = _normalize_next_url(base, data.get("next"))
             pages += 1
+
+    if shared_session is not None:
+        await _fetch_docs(shared_session)
+    else:
+        async with aiohttp.ClientSession(headers=headers, timeout=timeout) as session:
+            await _fetch_docs(session)
     return docs

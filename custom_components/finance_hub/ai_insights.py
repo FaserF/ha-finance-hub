@@ -232,6 +232,16 @@ async def async_generate_ai_insights(
     notify_service: str = "",
 ) -> dict[str, Any]:
     """Generate Forecast, Year-in-Review (YoY), Anomaly summary & categorization via HA AI."""
+    from .const import (
+        CONF_AI_ENABLED,
+        CONF_AI_FORECAST,
+        CONF_AI_YOY_REVIEW,
+    )
+
+    hub_opts = hub._get_hub_options() if hasattr(hub, "_get_hub_options") else {}
+    ai_on = bool(ai_entity_id) and bool(hub_opts.get(CONF_AI_ENABLED, True))
+    forecast_on = bool(hub_opts.get(CONF_AI_FORECAST, True))
+    yoy_on = bool(hub_opts.get(CONF_AI_YOY_REVIEW, True))
     txs = hub.history_store.get_all_transactions()
     snaps = hub.history_store.data.get("snapshots") or {}
     now_iso = datetime.now(UTC).isoformat()
@@ -244,14 +254,18 @@ async def async_generate_ai_insights(
     baseline = compute_forecast_baseline(txs, snaps)
     anomalies = detect_anomaly_candidates(txs)
 
-    if kind in ("all", "forecast"):
+    if kind in ("all", "forecast") and forecast_on:
         prompt = (
             "Erstelle eine knappe deutsche 12-Monats-Finanzprognose (3-4 Sätze) auf Basis dieser Zahlen. "
             'Antworte NUR als JSON: {"summary": "...", "confidence": "high|medium|low"}.\n'
             f"Daten: {baseline}"
         )
-        llm = await async_call_ha_ai_json(
-            hass, ai_entity_id, prompt, task_name="finance_hub_forecast"
+        llm = (
+            await async_call_ha_ai_json(
+                hass, ai_entity_id, prompt, task_name="finance_hub_forecast"
+            )
+            if ai_on
+            else {}
         )
         insights["forecast"] = {
             **baseline,
@@ -266,15 +280,19 @@ async def async_generate_ai_insights(
             "updated_at": now_iso,
         }
 
-    if kind in ("all", "yoy"):
+    if kind in ("all", "yoy") and yoy_on:
         recent_years = {y: yearly[y] for y in sorted(yearly.keys())[-5:]}
         prompt = (
             f"Erstelle einen prägnanten deutschen Jahresrückblick für {target_year} mit Vergleich zu den Vorjahren (3-5 Sätze). "
             'Antworte NUR als JSON: {"summary": "..."}.\n'
             f"Jahresdaten: {recent_years}"
         )
-        llm = await async_call_ha_ai_json(
-            hass, ai_entity_id, prompt, task_name="finance_hub_yoy"
+        llm = (
+            await async_call_ha_ai_json(
+                hass, ai_entity_id, prompt, task_name="finance_hub_yoy"
+            )
+            if ai_on
+            else {}
         )
         ty = yearly.get(target_year, {})
         insights["yoy"] = {

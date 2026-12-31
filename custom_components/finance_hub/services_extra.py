@@ -104,6 +104,8 @@ def register_extended_services(hass: HomeAssistant) -> None:
 
     async def async_handle_sync_paperless(call: ServiceCall) -> dict[str, Any]:
         from .const import (
+            CONF_AI_DOC_MATCHING,
+            CONF_AI_ENABLED,
             CONF_AI_ENTITY_ID,
             CONF_PAPERLESS_PENDING_MAX_AGE_DAYS,
             DEFAULT_PAPERLESS_PENDING_MAX_AGE_DAYS,
@@ -172,22 +174,13 @@ def register_extended_services(hass: HomeAssistant) -> None:
                         tx_map[k].pop(sk, None)
                     reset_removed += 1
 
-        docs = await async_fetch_paperless_documents(
-            base_url, token, document_id=doc_id
-        )
-        maps = await async_fetch_lookup_maps(base_url, token)
+        docs = await async_fetch_paperless_documents(base_url, token, document_id=doc_id, hass=hass)
+        maps = await async_fetch_lookup_maps(base_url, token, hass=hass)
         resolved = [resolve_document_lookups(d, maps) for d in docs]
-        invoices = [
-            m
-            for d in resolved
-            if (
-                m := extract_invoice_metadata(
-                    d, base_url, custom_fields=maps.get("custom_fields")
-                )
-            )
-            is not None
-        ]
-        ai_entity_id = str(call.data.get("ai_entity_id") or entry_opts.get(CONF_AI_ENTITY_ID) or "").strip() or None
+        invoices = [m for d in resolved if (m := extract_invoice_metadata(d, base_url, custom_fields=maps.get("custom_fields"))) is not None]
+        ai_doc_on = bool(entry_opts.get(CONF_AI_ENABLED, True)) and bool(entry_opts.get(CONF_AI_DOC_MATCHING, True))
+        raw_ai = str(call.data.get("ai_entity_id") or entry_opts.get(CONF_AI_ENTITY_ID) or "").strip()
+        ai_entity_id = (raw_ai or None) if (ai_doc_on or call.data.get("ai_entity_id")) else None
         invoices = [inv for inv in invoices if isinstance(inv, dict) and inv.get("paperless_doc_id") is not None]
         stats = await async_reconcile_invoices_with_ai(
             hass,
