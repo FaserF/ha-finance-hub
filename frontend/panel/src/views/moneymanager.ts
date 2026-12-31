@@ -210,8 +210,8 @@ export function renderMoneyManagerView(ctx: PanelViewContext): TemplateResult {
             </select>
             <input type="date" aria-label="Start date" .value=${ctx.recStart} @change=${(e: Event) => ctx.setState({ _recStart: (e.target as HTMLInputElement).value })} />
             <button type="button" class="primary sm" ?disabled=${ctx.busy || !ctx.recName || !ctx.recAmt}
-              @click=${() => {
-                void ctx.callAction({
+              @click=${async () => {
+                if (await ctx.callAction({
                   type: "finance_hub/set_recurring_rule",
                   rule_id: `rec_${Date.now()}`,
                   name: ctx.recName,
@@ -220,8 +220,9 @@ export function renderMoneyManagerView(ctx: PanelViewContext): TemplateResult {
                   cadence: ctx.recCadence,
                   start_date: ctx.recStart,
                   account: accNames[0] || "Girokonto",
-                }, tr(lang, "save_lbl"));
-                ctx.setState({ _recName: "", _recAmt: "" });
+                }, tr(lang, "save_lbl"))) {
+                  ctx.setState({ _recName: "", _recAmt: "" });
+                }
               }}>${tr(lang, "save_lbl")}</button>
           </div>
           ${(() => {
@@ -255,6 +256,9 @@ export function renderMoneyManagerView(ctx: PanelViewContext): TemplateResult {
                 `
               : nothing}
           </div>
+          ${ctx.mmImportPrompt
+            ? html`<div class="banner ok" style="margin-top:8px;">${ctx.mmImportPrompt.imported} ${lang === "de" ? "neu" : "new"} · ${ctx.mmImportPrompt.skipped} ${lang === "de" ? "Duplikate" : "duplicates"}</div>`
+            : nothing}
         </div>
       </div>
     </div>

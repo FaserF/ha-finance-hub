@@ -340,6 +340,7 @@ export function renderPortfolioView(ctx: PanelViewContext): TemplateResult {
           `)}
           <hr style="border:none;border-top:1px solid var(--border);margin:12px 0;" />
           <div class="k" style="margin-bottom:6px;">${tr(lang, "bookings")} (${bookingItems.length})</div>
+          <input type="search" aria-label=${tr(lang, "search_bookings")} placeholder=${tr(lang, "search_bookings")} .value=${ctx.bookingSearch} @input=${(e: Event) => ctx.setState({ _bookingSearch: (e.target as HTMLInputElement).value })} style="width:100%;max-width:320px;margin-bottom:8px;" />
           ${bookingItems.slice(0, 15).map((item) => html`
             <div class="row-item">
               <span style="min-width:0;"><strong>${item.name}</strong> <span class="pill">${item.kind}</span><div class="sub">${fmtDate(item.date, locale)} · ${item.purpose}</div></span>

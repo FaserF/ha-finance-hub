@@ -19,13 +19,20 @@ export function renderBankingView(ctx: PanelViewContext): TemplateResult {
   if (bkSub === "review") {
     return html`${renderSubTabs()}${renderBankingReviewView(ctx)}`;
   }
-  const hiddenSet = new Set((snap.hidden_accounts ?? []).map(String));
+  const hiddenSet = new Set((snap.hidden_accounts ?? []).map((a) => String(a).toLowerCase()));
+  const showHidden = Boolean(ctx.uiState.showHiddenAccs);
   const p = snap.portfolio;
   const banks = ctx.allBanks();
-  const cashAccs = (p?.cash_accounts ?? []).filter((a) => ctx.matchesBank(a.broker || a.name));
-  const depots = (p?.depots_list ?? []).filter(
-    (d) => d.kind === "depot" && ctx.matchesBank(d.broker || d.name),
-  );
+  const cashAccs = (p?.cash_accounts ?? []).filter((a) => {
+    if (!ctx.matchesBank(a.broker || a.name)) return false;
+    const aid = String((a as { id?: string; account_id?: string }).id || (a as { account_id?: string }).account_id || "").toLowerCase();
+    return showHidden || !aid || !hiddenSet.has(aid);
+  });
+  const depots = (p?.depots_list ?? []).filter((d) => {
+    if (d.kind !== "depot" || !ctx.matchesBank(d.broker || d.name)) return false;
+    const did = String((d as { id?: string }).id || "").toLowerCase();
+    return showHidden || !did || !hiddenSet.has(did);
+  });
   const positions = (p?.all_positions ?? []).filter((pos) => ctx.matchesBank(pos.broker));
   const txs = (snap.transactions ?? []).filter((t) => {
     if (!ctx.globalBank) return true;
@@ -205,6 +212,9 @@ export function renderBankingView(ctx: PanelViewContext): TemplateResult {
       <div class="card">
         <div class="card-head">
           <h3 class="card-title">${tr(lang, "accounts_pockets")} (${activeCash.length + activeDepots.length})</h3>
+          ${hiddenSet.size > 0
+            ? html`<button type="button" class="sm ${showHidden ? "active" : ""}" @click=${() => ctx.setUiState({ showHiddenAccs: !showHidden })}>${showHidden ? (lang === "de" ? "Ausgeblendete verbergen" : "Hide hidden") : `${lang === "de" ? "Ausgeblendete" : "Hidden"} (${hiddenSet.size})`}</button>`
+            : nothing}
         </div>
         ${activeCash.map(renderCashRow)}
         ${activeDepots.map(renderDepotRow)}

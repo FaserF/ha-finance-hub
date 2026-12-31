@@ -347,7 +347,7 @@ export function renderCashflowView(ctx: PanelViewContext): TemplateResult {
       <div class="grid" style="margin-bottom:10px;">
         <div class="kpi"><div class="k">${tr(lang, "income")}</div><div class="v pos privacy-val">${fmtEur(mInc, 2, locale)}</div></div>
         <div class="kpi"><div class="k">${tr(lang, "expenses")}</div><div class="v neg privacy-val">${fmtEur(mExp, 2, locale)}</div></div>
-        <div class="kpi"><div class="k">Saldo</div><div class="v ${mInc - mExp >= 0 ? "pos" : "neg"} privacy-val">${fmtEur(mInc - mExp, 2, locale)}</div></div>
+        <div class="kpi"><div class="k">${lang === "de" ? "Saldo" : "Balance"}</div><div class="v ${mInc - mExp >= 0 ? "pos" : "neg"} privacy-val">${fmtEur(mInc - mExp, 2, locale)}</div></div>
       </div>
       ${dayKeys.length
         ? dayKeys.map((d) => {

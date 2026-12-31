@@ -161,10 +161,10 @@ function renderGoalsSection(ctx: PanelViewContext): TemplateResult {
         <div class="form-grid" style="margin-top:0;">
           <input type="number" placeholder="€/Mo" .value=${ctx.simMonthly} @input=${(e: Event) => ctx.setState({ _simMonthly: (e.target as HTMLInputElement).value, _simMonthlyEdited: true })} />
           <input type="number" step="0.5" placeholder="% p.a." .value=${ctx.simReturn} @input=${(e: Event) => ctx.setState({ _simReturn: (e.target as HTMLInputElement).value })} />
-          <input type="number" placeholder="Jahre" .value=${ctx.simYears} @input=${(e: Event) => ctx.setState({ _simYears: (e.target as HTMLInputElement).value })} />
+          <input type="number" placeholder=${lang === "de" ? "Jahre" : "Years"} .value=${ctx.simYears} @input=${(e: Event) => ctx.setState({ _simYears: (e.target as HTMLInputElement).value })} />
         </div>
         <div class="grid" style="margin-top:12px;margin-bottom:0;">
-          <div class="kpi"><div class="k">Nominal (${yrs}J)</div><div class="v pos privacy-val">${fmtEur(projected, 0, locale)}</div></div>
+          <div class="kpi"><div class="k">Nominal (${yrs}${lang === "de" ? "J" : "Y"})</div><div class="v pos privacy-val">${fmtEur(projected, 0, locale)}</div></div>
           <div class="kpi"><div class="k">${tr(lang, "real_adj")}</div><div class="v privacy-val">${fmtEur(projectedReal, 0, locale)}</div></div>
         </div>
       </div>
@@ -176,7 +176,7 @@ function renderGoalsSection(ctx: PanelViewContext): TemplateResult {
             <div class="card-head"><h3 class="card-title">${tr(lang, "real_estate")}</h3></div>
             ${realEstate.map((re) => html`
               <div class="row-item">
-                <span><strong>${re.name}</strong><div class="sub">Eigenkapital: ${fmtEur(re.equity, 0, locale)}</div></span>
+                <span><strong>${re.name}</strong><div class="sub">${lang === "de" ? "Eigenkapital" : "Equity"}: ${fmtEur(re.equity, 0, locale)}</div></span>
                 <span class="row-amount privacy-val"><strong>${fmtEur(re.current_value, 0, locale)}</strong></span>
               </div>
             `)}
@@ -234,8 +234,15 @@ function renderConnectionsSection(ctx: PanelViewContext): TemplateResult {
               <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
                 <span class="pill ${ctx.trAddonDetected ?? trStatus?.addon_detected ? "pos" : "warn"}">${ctx.trAddonDetected ?? trStatus?.addon_detected ? tr(lang, "tr_addon_ok") : tr(lang, "tr_addon_missing")}</span>
                 <span class="pill ${trStatus?.keep_alive_ok ? "pos" : "warn"}">${trStatus?.keep_alive_ok ? tr(lang, "status_online") : tr(lang, "status_reauth")}</span>
-                <button type="button" class="sm" @click=${() => void ctx.callAction({ type: "finance_hub/tr_addon_status" }, tr(lang, "addon_status"))}>${tr(lang, "addon_status")}</button>
-                <button type="button" class="sm" @click=${() => void ctx.callAction({ type: "finance_hub/test_mariadb" }, tr(lang, "test_mariadb"))}>${tr(lang, "test_mariadb")}</button>
+                <button type="button" class="sm" @click=${async () => {
+                  try {
+                    const res = await ctx.hass?.callWS?.<{ detected?: boolean; is_logged_in?: boolean; url?: string }>({ type: "finance_hub/tr_addon_status" });
+                    ctx.setState({ _trAddonDetected: Boolean(res?.detected) });
+                    ctx.setToast(`${tr(lang, "addon_status")}: ${res?.detected ? (res.is_logged_in ? tr(lang, "status_online") : tr(lang, "tr_addon_ok")) : tr(lang, "tr_addon_missing")}`);
+                  } catch (err) {
+                    ctx.setToast(err instanceof Error ? err.message : String(err), true);
+                  }
+                }}>${tr(lang, "addon_status")}</button>
               </div>
             </div>
             <p class="sub" style="margin:0 0 10px;">${tr(lang, "tr_reauth_hint")}</p>
@@ -265,6 +272,7 @@ function renderConnectionsSection(ctx: PanelViewContext): TemplateResult {
                     </div>
                     ${ctx.trProcessId
                       ? html`
+                          ${ctx.trAction ? html`<div class="sub" style="margin-top:6px;">${ctx.trAction}</div>` : nothing}
                           <div class="form-grid">
                             <input placeholder="2FA Code" .value=${ctx.trCode} @input=${(e: Event) => ctx.setState({ _trCode: (e.target as HTMLInputElement).value })} />
                             <button type="button" class="primary sm" ?disabled=${ctx.busy}
@@ -318,10 +326,17 @@ function renderSettingsSection(ctx: PanelViewContext): TemplateResult {
         </div>
       </div>
       <div class="ha-seg-group" style="margin-bottom:12px;">
-        <button type="button" class="ha-seg-btn ${ctx.sysSubTab === "config" ? "active" : ""}" @click=${() => ctx.setState({ _sysSubTab: "config" })}>${tr(lang, "storage_settings")}</button>
-        <button type="button" class="ha-seg-btn ${ctx.sysSubTab === "about" ? "active" : ""}" @click=${() => ctx.setState({ _sysSubTab: "about" })}>Über &amp; Hilfe</button>
+        <button type="button" class="ha-seg-btn ${ctx.sysSubTab === "config" ? "active" : ""}" @click=${() => { ctx.setState({ _sysSubTab: "config" }); void ctx.loadConfig(); }}>${tr(lang, "storage_settings")}</button>
+        <button type="button" class="ha-seg-btn ${ctx.sysSubTab === "about" ? "active" : ""}" @click=${() => ctx.setState({ _sysSubTab: "about" })}>${lang === "de" ? "Über & Hilfe" : "About & Help"}</button>
       </div>
-      ${ctx.sysSubTab === "config" ? ctx.configContent : ctx.aboutContent}
+      ${ctx.sysSubTab === "config" ? html`<div style="display:flex;justify-content:flex-end;margin-bottom:8px;"><button type="button" class="sm" @click=${async () => {
+        try {
+          const res = await ctx.hass?.callWS?.<{ ok?: boolean; error?: string }>({ type: "finance_hub/test_mariadb" });
+          ctx.setToast(res?.ok ? `${tr(lang, "test_mariadb")}: OK` : `${tr(lang, "test_mariadb")}: ${res?.error || "Error"}`, !res?.ok);
+        } catch (err) {
+          ctx.setToast(err instanceof Error ? err.message : String(err), true);
+        }
+      }}>${tr(lang, "test_mariadb")}</button></div>${ctx.configContent}` : ctx.aboutContent}
     </div>
 
     <div class="grid-2">
@@ -330,22 +345,30 @@ function renderSettingsSection(ctx: PanelViewContext): TemplateResult {
         ${manual.map((m) => html`
           <div class="row-item">
             <span><strong>${m.name}</strong> <span class="pill">${formatAccountCategory(m.type, lang)}</span></span>
-            <strong class="privacy-val">${fmtEur(m.balance, 2, locale)}</strong>
+            <span style="display:flex;align-items:center;gap:6px;">
+              <strong class="privacy-val">${fmtEur(m.balance, 2, locale)}</strong>
+              <button type="button" class="sm" aria-label="Edit" @click=${() => ctx.setState({ _maId: m.id, _maName: m.name, _maBal: String(m.balance), _maType: m.type, _maIban: (m as { iban?: string }).iban || "", _maRate: (m as { interest_rate?: number }).interest_rate != null ? String((m as { interest_rate?: number }).interest_rate) : "" })}>✎</button>
+              <button type="button" class="sm" aria-label=${tr(lang, "delete")} @click=${() => void ctx.callAction({ type: "finance_hub/delete_manual_account", account_id: m.id }, tr(lang, "delete"))}>✕</button>
+            </span>
           </div>
         `)}
         <div class="form-stack">
           <input placeholder="ID" .value=${ctx.maId} @input=${(e: Event) => ctx.setState({ _maId: (e.target as HTMLInputElement).value })} />
           <input placeholder="Name" .value=${ctx.maName} @input=${(e: Event) => ctx.setState({ _maName: (e.target as HTMLInputElement).value })} />
           <div class="form-grid" style="margin-top:0;">
-            <input type="number" step="0.01" placeholder="Saldo €" .value=${ctx.maBal} @input=${(e: Event) => ctx.setState({ _maBal: (e.target as HTMLInputElement).value })} />
+            <input type="number" step="0.01" placeholder=${lang === "de" ? "Saldo €" : "Balance €"} .value=${ctx.maBal} @input=${(e: Event) => ctx.setState({ _maBal: (e.target as HTMLInputElement).value })} />
             <select .value=${ctx.maType} @change=${(e: Event) => ctx.setState({ _maType: (e.target as HTMLSelectElement).value })}>
-              <option value="girokonto">Girokonto</option>
-              <option value="tagesgeld">Tagesgeld</option>
-              <option value="festgeld">Festgeld</option>
-              <option value="depot">Depot</option>
-              <option value="cash">Bargeld</option>
-              <option value="real_estate">Immobilie</option>
+              <option value="girokonto">${lang === "de" ? "Girokonto" : "Checking"}</option>
+              <option value="tagesgeld">${lang === "de" ? "Tagesgeld" : "Savings"}</option>
+              <option value="festgeld">${lang === "de" ? "Festgeld" : "Fixed Deposit"}</option>
+              <option value="depot">${lang === "de" ? "Depot" : "Brokerage"}</option>
+              <option value="cash">${lang === "de" ? "Bargeld" : "Cash"}</option>
+              <option value="real_estate">${lang === "de" ? "Immobilie" : "Real Estate"}</option>
             </select>
+          </div>
+          <div class="form-grid" style="margin-top:0;">
+            <input placeholder="IBAN" .value=${ctx.maIban} @input=${(e: Event) => ctx.setState({ _maIban: (e.target as HTMLInputElement).value })} />
+            <input type="number" step="0.01" placeholder="% p.a." .value=${ctx.maRate} @input=${(e: Event) => ctx.setState({ _maRate: (e.target as HTMLInputElement).value })} />
           </div>
           <button type="button" class="primary sm" ?disabled=${ctx.busy || !ctx.maId || !ctx.maName || !ctx.maBal}
             @click=${async () => {
@@ -364,7 +387,7 @@ function renderSettingsSection(ctx: PanelViewContext): TemplateResult {
           <button type="button" class="sm" ?disabled=${ctx.busy} @click=${ctx.exportMmTsv}>Export TSV</button>
         </div>
         ${ctx.mmImportPrompt
-          ? html`<div class="banner ok">${ctx.mmImportPrompt.imported} neu · ${ctx.mmImportPrompt.skipped} Duplikate</div>`
+          ? html`<div class="banner ok">${ctx.mmImportPrompt.imported} ${lang === "de" ? "neu" : "new"} · ${ctx.mmImportPrompt.skipped} ${lang === "de" ? "Duplikate" : "duplicates"}</div>`
           : nothing}
         <details class="ha-disclosure">
           <summary>CSV / JSON Import</summary>

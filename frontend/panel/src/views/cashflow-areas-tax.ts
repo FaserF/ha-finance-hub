@@ -80,7 +80,13 @@ export function renderCashflowTaxView(ctx: PanelViewContext): TemplateResult {
                     <span>${it.name} <span class="sub">(${it.count}×)</span></span>
                     <span style="display:flex;align-items:center;gap:6px;">
                       <strong class="privacy-val">${fmtEur(it.total ?? 0, 2, locale)}</strong>
-                      ${it.tx_ids?.[0] ? html`<button type="button" class="sm" title=${tr(lang, "tax_exclude")} @click=${() => void ctx.callAction({ type: "finance_hub/tax_override", tx_id: it.tx_ids[0], mode: "exclude" }, tr(lang, "tax_exclude"))}>✕</button>` : nothing}
+                      ${it.tx_ids?.length
+                        ? html`<button type="button" class="sm" title=${tr(lang, "tax_exclude")} @click=${async () => {
+                            for (const id of it.tx_ids as string[]) {
+                              await ctx.callAction({ type: "finance_hub/tax_override", tx_id: id, mode: "exclude" }, tr(lang, "tax_exclude"));
+                            }
+                          }}>✕</button>`
+                        : nothing}
                     </span>
                   </div>
                 `,
