@@ -41,7 +41,7 @@ IMPORT_TRANSACTIONS_SCHEMA = vol.Schema(
     {
         vol.Required("account_id"): cv.string,
         vol.Optional("source_type", default="generic_csv"): vol.In(
-            ["ing_csv", "revolut_csv", "generic_csv", "json"]
+            ["ing_csv", "revolut_csv", "generic_csv", "json", "mt940"]
         ),
         vol.Optional("csv_content"): cv.string,
         vol.Optional("file_path"): cv.string,

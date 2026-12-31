@@ -153,6 +153,7 @@ def register_banking_tools(core: Any, hass: HomeAssistant) -> None:
                 "account_type": {"type": "string", "default": "girokonto"},
                 "currency": {"type": "string", "default": "EUR"},
                 "iban": {"type": "string"},
+                "interest_rate": {"type": "number"},
             },
             "required": ["account_id", "name", "balance"],
         },
@@ -167,6 +168,7 @@ def register_banking_tools(core: Any, hass: HomeAssistant) -> None:
             "account_type",
             "currency",
             "iban",
+            "interest_rate",
         )
         payload = {k: args[k] for k in allowed_keys if k in args}
         await hass.services.async_call(

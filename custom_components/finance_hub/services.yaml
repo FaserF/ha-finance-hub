@@ -20,10 +20,10 @@ get_holdings:
     entry_id: {"description": "Optional config entry ID if multiple banks have identical account numbers.", "example": "01JABCDEF1234567", "required": false, "selector": {"text": {}}}
 
 import_transactions:
-  description: "Import historical transactions from CSV (ING, Revolut, generic) or JSON into persistent storage."
+  description: "Import historical transactions from CSV (ING, Revolut, generic), JSON, or MT940 into persistent storage."
   fields:
     account_id: {"description": "Target account identifier or IBAN.", "example": "revolut_eur", "required": true, "selector": {"text": {}}}
-    source_type: {"description": "Format preset of the import payload.", "default": "generic_csv", "required": false, "selector": {"select": {"options": ["ing_csv", "revolut_csv", "generic_csv", "json"]}}}
+    source_type: {"description": "Format preset of the import payload.", "default": "generic_csv", "required": false, "selector": {"select": {"options": ["ing_csv", "revolut_csv", "generic_csv", "json", "mt940"]}}}
     csv_content: {"description": "Raw CSV or JSON string content to import.", "required": false, "selector": {"text": {"multiline": true}}}
     file_path: {"description": "Optional server file path to read CSV/JSON from.", "example": "/config/revolut.csv", "required": false, "selector": {"text": {}}}
 

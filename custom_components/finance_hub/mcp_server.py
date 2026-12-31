@@ -15,8 +15,6 @@ except ImportError:
     from .mcp_core import McpServerCore
     from .mcp_server_base import HaMcpConfig, async_register_ha_mcp_view
 
-_LOGGER = logging.getLogger(__name__)
-
 from .const import (
     CONF_MCP_ALLOW_TRADING,
     CONF_MCP_API_TOKEN,
@@ -27,6 +25,8 @@ from .const import (
 from .mcp_tools_banking import register_banking_tools
 from .mcp_tools_market_trade import register_market_and_trading_tools
 from .mcp_tools_portfolio import register_portfolio_tools
+
+_LOGGER = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -66,9 +66,10 @@ def build_finance_hub_mcp_core(hass: HomeAssistant) -> McpServerCore:
         server_name="finance-hub",
         server_version="1.0.0",
         instructions=(
-            "Finance Hub MCP server: net worth, accounts, portfolio holdings, X-Ray, dividends, "
-            "transactions, cashflow, recurring payments, AI insights, sync, native Yahoo Finance "
-            "quotes/search/history/market overview, and opt-in Trading 212 order management."
+            "Finance Hub MCP server (24 tools): net worth & net worth history, accounts, portfolio "
+            "holdings, X-Ray, dividends, transactions, cashflow, recurring payments, AI insights, "
+            "Mail Hub documents, sync, manual account upsert, native Yahoo Finance "
+            "quotes/search/history/market overview, and opt-in Trading 212 & Alpaca order management."
         ),
     )
     register_portfolio_tools(core, hass)

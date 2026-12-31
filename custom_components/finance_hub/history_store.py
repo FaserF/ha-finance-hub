@@ -60,7 +60,36 @@ def parse_csv_transactions(
     source_type: str,
     account_id: str,
 ) -> list[dict[str, Any]]:
-    """Parse CSV or JSON backfill content into normalized transaction dicts."""
+    """Parse CSV, JSON, or MT940 backfill content into normalized transaction dicts."""
+    if source_type == "mt940":
+        import mt940
+
+        statements = mt940.parse(csv_content)
+        mt_results: list[dict[str, Any]] = []
+        for stmt in statements:
+            for item in getattr(stmt, "transactions", None) or []:
+                tdata = getattr(item, "data", None) or {}
+                amt_obj = tdata.get("amount")
+                raw_amt = getattr(amt_obj, "amount", amt_obj)
+                if raw_amt is None:
+                    continue
+                cur = str(getattr(amt_obj, "currency", None) or tdata.get("currency") or "EUR").upper()
+                tx_date = _normalize_date(str(tdata.get("date") or tdata.get("entry_date") or ""))
+                if not tx_date:
+                    continue
+                tx = {
+                    "account_id": account_id,
+                    "date": tx_date,
+                    "amount": round(float(raw_amt), 2),
+                    "currency": cur,
+                    "purpose": str(tdata.get("purpose") or tdata.get("transaction_details") or ""),
+                    "applicant_name": str(tdata.get("applicant_name") or ""),
+                    "source": "import_mt940",
+                }
+                tx["id"] = compute_transaction_id(account_id, tx)
+                mt_results.append(tx)
+        return mt_results
+
     if source_type == "json":
         data = json.loads(csv_content)
         items = data if isinstance(data, list) else data.get("transactions", [])

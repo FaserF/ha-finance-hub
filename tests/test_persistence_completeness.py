@@ -234,3 +234,32 @@ def test_local_db_roundtrip_exclusions_extra_kv_metadata_and_edits(tmp_path: Pat
     assert loaded2["transactions"]["m-tx-1"]["amount"] == -35.0
     assert loaded2["transactions"]["m-tx-1"]["purpose"] == "Updated purpose"
     assert loaded2["transactions"]["m-tx-1"]["date"] == "2026-12-02"
+
+
+def test_parse_mt940_transactions() -> None:
+    """parse_csv_transactions supports mt940 STA payloads via mt940 library."""
+    from unittest.mock import patch
+
+    from custom_components.finance_hub.history_store import parse_csv_transactions
+
+    fake_tx = MagicMock()
+    fake_amt = MagicMock()
+    fake_amt.amount = -49.90
+    fake_amt.currency = "EUR"
+    fake_tx.data = {
+        "amount": fake_amt,
+        "date": "2026-12-10",
+        "purpose": "Stromabschlag",
+        "applicant_name": "Stadtwerke",
+    }
+    fake_stmt = MagicMock()
+    fake_stmt.transactions = [fake_tx]
+    fake_mt940 = MagicMock()
+    fake_mt940.parse.return_value = [fake_stmt]
+    with patch.dict("sys.modules", {"mt940": fake_mt940}):
+        out = parse_csv_transactions(":20:START", "mt940", "DE001")
+    assert len(out) == 1
+    assert out[0]["amount"] == -49.9
+    assert out[0]["source"] == "import_mt940"
+    assert out[0]["purpose"] == "Stromabschlag"
+
